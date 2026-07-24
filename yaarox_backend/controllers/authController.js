@@ -1,0 +1,551 @@
+﻿import fs from 'fs';
+import path from 'path';
+import User from '../models/User.js';
+import jwt from 'jsonwebtoken';
+import bcryptjs from 'bcryptjs';
+import { compressImageFile } from '../utils/mediaCompression.js';
+import { saveUser as saveMemoryUser } from '../utils/memoryDB.js';
+import { uploadImageToCloudinary } from '../services/cloudinaryService.js';
+
+// ✅ Helper function to normalize image URLs
+const normalizeImageUrl = (url) => {
+  if (!url) return null;
+  // Convert old localhost URLs to relative paths
+  if (url && url.includes('localhost:5000')) {
+    return url.replace('http://localhost:5000', '');
+  }
+  return url;
+};
+
+const generateToken = (userId) => {
+  return jwt.sign({ id: userId }, process.env.JWT_SECRET || 'your_super_secret_jwt_key_change_this_in_production_12345', {
+    expiresIn: '30d',
+  });
+};
+
+export const signup = async (req, res) => {
+  try {
+    const { username, email, password } = req.body;
+
+    if (!username || !email || !password) {
+      return res.status(400).json({ error: 'Please provide all required fields' });
+    }
+
+    const emailRegex = /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/;
+    if (!emailRegex.test(email)) {
+      return res.status(400).json({ error: 'Please provide a valid email' });
+    }
+
+    const existingUserByEmail = await User.findOne({ email });
+    const existingUserByUsername = await User.findOne({ username });
+    
+    if (existingUserByEmail || existingUserByUsername) {
+      return res.status(409).json({ error: 'User already exists with that email or username' });
+    }
+
+    // Create new user with default profile data
+    const newUser = await User.create({
+      username,
+      email,
+      password: password,
+      bio: 'New user',
+      followers: 0,
+      following: 0,
+      posts: 0,
+      profilePicture: null,
+    });
+
+    // Save to in-memory user DB for offline mode so other services can resolve username
+    try {
+      saveMemoryUser({ id: newUser._id?.toString ? newUser._id.toString() : newUser._id, username: newUser.username, profilePicture: newUser.profilePicture });
+    } catch (e) {
+      // ignore memory DB errors
+    }
+
+    console.log('✅ User created:', newUser.username);
+
+    const token = generateToken(newUser._id);
+
+    res.status(201).json({
+      success: true,
+      message: 'User registered successfully',
+      token,
+      user: {
+        id: newUser._id,
+        username: newUser.username,
+        email: newUser.email,
+        bio: newUser.bio,
+        followers: newUser.followers,
+        following: newUser.following,
+        posts: newUser.posts,
+        profilePicture: newUser.profilePicture,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Signup error:', error.message);
+    res.status(500).json({ error: error.message || 'Server error during registration' });
+  }
+};
+
+export const login = async (req, res) => {
+  try {
+    const { username, email, password } = req.body;
+    const loginIdentifier = username || email;
+    
+    console.log('Login attempt for:', loginIdentifier, 'with password:', password ? '***' : 'none');
+
+    if (!loginIdentifier || !password) {
+      return res.status(400).json({ error: 'Please provide username/email and password' });
+    }
+
+    // Find user by username OR email
+    const user = await User.findOne({
+      $or: [
+        { username: loginIdentifier },
+        { email: loginIdentifier }
+      ]
+    }).select('+password');
+
+    if (!user) {
+      console.log('❌ User not found:', loginIdentifier);
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    console.log('✅ User found:', user.username, 'Email:', user.email);
+    console.log('📦 Stored password hash length:', user.password.length);
+    console.log('🔑 Provided password:', password);
+
+    const isPasswordMatch = await bcryptjs.compare(password, user.password);
+    console.log('🔐 Password match result:', isPasswordMatch);
+    
+    if (!isPasswordMatch) {
+      console.log('❌ Password mismatch for user:', user.username);
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    console.log('✅ Password verified for user:', user.username);
+    const token = generateToken(user._id);
+
+    res.status(200).json({
+      success: true,
+      message: 'Login successful',
+      token,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Login error:', error);
+    res.status(500).json({ error: 'Server error during login' });
+  }
+};
+
+export const logout = async (req, res) => {
+  try {
+    res.status(200).json({
+      success: true,
+      message: 'Logged out successfully',
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Server error during logout' });
+  }
+};
+
+export const getCurrentUser = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        createdAt: user.createdAt,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Error fetching user' });
+  }
+};
+
+export const getProfile = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    console.log('Fetching profile for user:', userId);
+
+    const user = await User.findById(userId);
+    
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      user: {
+        id: user._id,
+        username: user.username,
+        fullName: user.fullName,
+        email: user.email,
+        profilePicture: normalizeImageUrl(user.profilePicture),
+        bio: user.bio,
+        followers: user.followers,
+        following: user.following,
+        posts: user.posts,
+        createdAt: user.createdAt,
+      },
+    });
+  } catch (error) {
+    console.error('Profile fetch error:', error);
+    res.status(500).json({ error: 'Error fetching profile' });
+  }
+};
+
+export const updateProfile = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { username, fullName, bio } = req.body;
+
+    console.log('🔄 Updating profile for user:', userId);
+    console.log('📝 Update data:', { username, fullName, bio });
+
+    // Check if username is being changed and if it's unique
+    if (username) {
+      const existingUser = await User.findOne({ username, _id: { $ne: userId } });
+      if (existingUser) {
+        return res.status(409).json({ error: 'Username already taken' });
+      }
+    }
+
+    // Build update object only with provided fields
+    const updateData = {};
+    if (username !== undefined) updateData.username = username;
+    if (fullName !== undefined) updateData.fullName = fullName;
+    if (bio !== undefined) updateData.bio = bio;
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      updateData,
+      { new: true, runValidators: true }
+    );
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    console.log('✅ Profile updated successfully');
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully',
+      user: {
+        id: user._id,
+        username: user.username,
+        fullName: user.fullName,
+        email: user.email,
+        profilePicture: normalizeImageUrl(user.profilePicture),
+        bio: user.bio,
+        followers: user.followers,
+        following: user.following,
+        posts: user.posts,
+        createdAt: user.createdAt,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Profile update error:', error.message);
+    res.status(500).json({ error: 'Error updating profile' });
+  }
+};
+
+export const uploadProfilePicture = async (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    const optimizedPath = await compressImageFile(req.file.path, {
+      quality: 75,
+      maxWidth: 1080,
+    });
+    const uploadResult = await uploadImageToCloudinary(optimizedPath || req.file.path, {
+      folder: 'yaarox/profiles',
+    });
+    const fileUrl = uploadResult.secureUrl;
+    const optimizedSize = uploadResult.bytes || 0;
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      {
+        profilePicture: fileUrl,
+        profilePictureSize: optimizedSize,
+      },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile picture updated successfully',
+      profilePicture: fileUrl,
+      user: {
+        id: user._id,
+        username: user.username,
+        fullName: user.fullName,
+        email: user.email,
+        profilePicture: normalizeImageUrl(user.profilePicture),
+        bio: user.bio,
+        followers: user.followers,
+        following: user.following,
+        posts: user.posts,
+        createdAt: user.createdAt,
+      },
+    });
+  } catch (error) {
+    console.error('Picture upload error:', error);
+    res.status(500).json({ error: 'Error uploading picture' });
+  }
+};
+
+// ✅ GET USER BY ID (for viewing other user profiles)
+export const getUserById = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const currentUserId = req.user?.id;
+
+    const user = await User.findById(userId)
+      .populate('followersList', 'username profilePicture')
+      .populate('followingList', 'username profilePicture');
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const isFollowing = user.followersList.some(f => f._id.toString() === currentUserId);
+
+    res.status(200).json({
+      success: true,
+      user: {
+        id: user._id,
+        username: user.username,
+        fullName: user.fullName,
+        email: user.email,
+        profilePicture: normalizeImageUrl(user.profilePicture),
+        bio: user.bio,
+        followers: user.followersList.length,
+        following: user.followingList.length,
+        posts: user.posts,
+        isFollowing: isFollowing,
+        createdAt: user.createdAt,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Get user error:', error.message);
+    res.status(500).json({ error: 'Error fetching user' });
+  }
+};
+
+// ✅ FOLLOW USER
+export const followUser = async (req, res) => {
+  try {
+    const currentUserId = req.user.id;
+    const { userId } = req.params;
+
+    if (currentUserId === userId) {
+      return res.status(400).json({ error: 'Cannot follow yourself' });
+    }
+
+    const user = await User.findById(userId);
+    const currentUser = await User.findById(currentUserId);
+
+    if (!user || !currentUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Check if already following
+    const alreadyFollowing = user.followersList.includes(currentUserId);
+    if (alreadyFollowing) {
+      return res.status(400).json({ error: 'Already following this user' });
+    }
+
+    // Add follower
+    user.followersList.push(currentUserId);
+    currentUser.followingList.push(userId);
+
+    user.followers = user.followersList.length;
+    currentUser.following = currentUser.followingList.length;
+
+    await user.save();
+    await currentUser.save();
+
+    console.log(`✅ ${currentUser.username} followed ${user.username}`);
+
+    res.status(200).json({
+      success: true,
+      message: 'User followed successfully',
+      user: {
+        id: user._id,
+        username: user.username,
+        followers: user.followersList.length,
+        following: user.followingList.length,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Follow error:', error.message);
+    res.status(500).json({ error: 'Error following user' });
+  }
+};
+
+// ✅ UNFOLLOW USER
+export const unfollowUser = async (req, res) => {
+  try {
+    const currentUserId = req.user.id;
+    const { userId } = req.params;
+
+    const user = await User.findById(userId);
+    const currentUser = await User.findById(currentUserId);
+
+    if (!user || !currentUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    // Check if following
+    const isFollowing = user.followersList.includes(currentUserId);
+    if (!isFollowing) {
+      return res.status(400).json({ error: 'Not following this user' });
+    }
+
+    // Remove follower
+    user.followersList = user.followersList.filter(
+      id => id.toString() !== currentUserId.toString()
+    );
+    currentUser.followingList = currentUser.followingList.filter(
+      id => id.toString() !== userId.toString()
+    );
+
+    user.followers = user.followersList.length;
+    currentUser.following = currentUser.followingList.length;
+
+    await user.save();
+    await currentUser.save();
+
+    console.log(`✅ ${currentUser.username} unfollowed ${user.username}`);
+
+    res.status(200).json({
+      success: true,
+      message: 'User unfollowed successfully',
+      user: {
+        id: user._id,
+        username: user.username,
+        followers: user.followersList.length,
+        following: user.followingList.length,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Unfollow error:', error.message);
+    res.status(500).json({ error: 'Error unfollowing user' });
+  }
+};
+
+// ✅ GET FOLLOWERS
+export const getFollowers = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const user = await User.findById(userId)
+      .populate('followersList', 'username profilePicture bio');
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const followers = user.followersList.map(follower => ({
+      id: follower._id,
+      username: follower.username,
+      profilePicture: normalizeImageUrl(follower.profilePicture),
+      bio: follower.bio,
+    }));
+
+    res.status(200).json({
+      success: true,
+      followers,
+    });
+  } catch (error) {
+    console.error('❌ Get followers error:', error.message);
+    res.status(500).json({ error: 'Error fetching followers' });
+  }
+};
+
+// ✅ GET FOLLOWING
+export const getFollowing = async (req, res) => {
+  try {
+    const { userId } = req.params;
+
+    const user = await User.findById(userId)
+      .populate('followingList', 'username profilePicture bio');
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const following = user.followingList.map(user => ({
+      id: user._id,
+      username: user.username,
+      profilePicture: normalizeImageUrl(user.profilePicture),
+      bio: user.bio,
+    }));
+
+    res.status(200).json({
+      success: true,
+      following,
+    });
+  } catch (error) {
+    console.error('❌ Get following error:', error.message);
+    res.status(500).json({ error: 'Error fetching following' });
+  }
+};
+
+// ✅ SEARCH USERS
+export const searchUsers = async (req, res) => {
+  try {
+    const { query } = req.query;
+
+    if (!query || query.length < 2) {
+      return res.status(400).json({ error: 'Query must be at least 2 characters' });
+    }
+
+    const users = await User.find({
+      $or: [
+        { username: { $regex: query, $options: 'i' } },
+        { fullName: { $regex: query, $options: 'i' } },
+      ],
+    }).limit(20);
+
+    const formattedUsers = users.map(user => ({
+      id: user._id,
+      username: user.username,
+      fullName: user.fullName,
+      profilePicture: normalizeImageUrl(user.profilePicture),
+      bio: user.bio,
+      followers: user.followers,
+    }));
+
+    res.status(200).json({
+      success: true,
+      users: formattedUsers,
+    });
+  } catch (error) {
+    console.error('❌ Search users error:', error.message);
+    res.status(500).json({ error: 'Error searching users' });
+  }
+};

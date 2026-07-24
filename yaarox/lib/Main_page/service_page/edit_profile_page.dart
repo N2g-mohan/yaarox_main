@@ -1,0 +1,835 @@
+import 'package:flutter/material.dart';
+import '../../Api_services/auth_service.dart';
+
+class EditProfilePage extends StatefulWidget {
+  final Map<String, dynamic> userProfile;
+
+  const EditProfilePage({super.key, required this.userProfile});
+
+  @override
+  State<EditProfilePage> createState() => _EditProfilePageState();
+}
+
+class _EditProfilePageState extends State<EditProfilePage> {
+  late TextEditingController _usernameController;
+  late TextEditingController _fullNameController;
+  late TextEditingController _bioController;
+
+  bool _isLoading = false;
+  final AuthService authService = AuthService();
+
+  static const Color _background = Color(0xFF07090F);
+  static const Color _surface = Color(0xFF11141D);
+  static const Color _surfaceLight = Color(0xFF181C27);
+  static const Color _primaryGold = Color(0xFFD9B66F);
+  static const Color _lightGold = Color(0xFFF4D99B);
+  static const Color _textPrimary = Color(0xFFF5F3EE);
+  static const Color _textSecondary = Color(0xFFA9ADBA);
+  static const Color _borderColor = Color(0xFF2A2E3A);
+
+  @override
+  void initState() {
+    super.initState();
+
+    _usernameController = TextEditingController(
+      text: widget.userProfile['username'] ?? '',
+    );
+
+    _fullNameController = TextEditingController(
+      text: widget.userProfile['fullName'] ?? '',
+    );
+
+    _bioController = TextEditingController(
+      text: widget.userProfile['bio'] ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _fullNameController.dispose();
+    _bioController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveProfile() async {
+    if (_usernameController.text.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Username is required')));
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    final result = await authService.updateProfile(
+      username: _usernameController.text.trim(),
+      fullName: _fullNameController.text.trim(),
+      bio: _bioController.text.trim(),
+    );
+
+    setState(() => _isLoading = false);
+
+    if (mounted) {
+      if (result.success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Profile updated successfully! ✅'),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        Navigator.pop(context, true);
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: ${result.error}')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final double bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Scaffold(
+      backgroundColor: _background,
+      resizeToAvoidBottomInset: true,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: _LuxuryBackground()),
+
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                _buildLuxuryAppBar(),
+
+                Expanded(
+                  child: ScrollConfiguration(
+                    behavior: const _NoStretchScrollBehavior(),
+                    child: SingleChildScrollView(
+                      physics: const ClampingScrollPhysics(),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        12,
+                        20,
+                        bottomInset + 32,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 680),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildHeaderSection(),
+                              const SizedBox(height: 22),
+                              _buildProfileFormCard(),
+                              const SizedBox(height: 18),
+                              _buildInformationNotice(),
+                              const SizedBox(height: 24),
+                              _buildActionButtons(),
+                              const SizedBox(height: 16),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLuxuryAppBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      child: SizedBox(
+        height: 58,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _isLoading ? null : () => Navigator.pop(context),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Ink(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: _surface.withValues(alpha: 0.88),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: _primaryGold.withValues(alpha: 0.18),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      color: _textPrimary,
+                      size: 19,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'EDIT PROFILE',
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.7,
+                  ),
+                ),
+                SizedBox(height: 4),
+                _GoldIndicator(),
+              ],
+            ),
+
+            Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: _surface.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: _borderColor.withValues(alpha: 0.65),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.manage_accounts_rounded,
+                  color: _primaryGold,
+                  size: 21,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeaderSection() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            _surfaceLight.withValues(alpha: 0.96),
+            _surface.withValues(alpha: 0.94),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: _primaryGold.withValues(alpha: 0.18)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.30),
+            blurRadius: 32,
+            offset: const Offset(0, 16),
+          ),
+          BoxShadow(
+            color: _primaryGold.withValues(alpha: 0.035),
+            blurRadius: 28,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [_lightGold, _primaryGold.withValues(alpha: 0.82)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(21),
+              boxShadow: [
+                BoxShadow(
+                  color: _primaryGold.withValues(alpha: 0.24),
+                  blurRadius: 24,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.person_outline_rounded,
+              color: Color(0xFF17130B),
+              size: 29,
+            ),
+          ),
+          const SizedBox(width: 17),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Personal information',
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    height: 1.2,
+                  ),
+                ),
+                SizedBox(height: 7),
+                Text(
+                  'Keep your profile polished and let people know more about you.',
+                  style: TextStyle(
+                    color: _textSecondary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProfileFormCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
+      decoration: BoxDecoration(
+        color: _surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: _borderColor.withValues(alpha: 0.78)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.28),
+            blurRadius: 32,
+            offset: const Offset(0, 16),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          _buildTextFieldSection(
+            label: 'Username',
+            description: 'Your unique identity on the platform',
+            controller: _usernameController,
+            hintText: 'Enter username',
+            icon: Icons.alternate_email_rounded,
+            textInputAction: TextInputAction.next,
+            keyboardType: TextInputType.text,
+          ),
+          const SizedBox(height: 23),
+          _buildDivider(),
+          const SizedBox(height: 23),
+          _buildTextFieldSection(
+            label: 'Full name',
+            description: 'The name displayed on your profile',
+            controller: _fullNameController,
+            hintText: 'Enter full name',
+            icon: Icons.badge_outlined,
+            textInputAction: TextInputAction.next,
+            keyboardType: TextInputType.name,
+            textCapitalization: TextCapitalization.words,
+          ),
+          const SizedBox(height: 23),
+          _buildDivider(),
+          const SizedBox(height: 23),
+          _buildTextFieldSection(
+            label: 'Bio',
+            description: 'Share a short introduction about yourself',
+            controller: _bioController,
+            hintText: 'Tell us about yourself',
+            icon: Icons.edit_note_rounded,
+            maxLines: 5,
+            maxLength: 500,
+            textInputAction: TextInputAction.newline,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTextFieldSection({
+    required String label,
+    required String description,
+    required TextEditingController controller,
+    required String hintText,
+    required IconData icon,
+    required TextInputAction textInputAction,
+    required TextInputType keyboardType,
+    int maxLines = 1,
+    int? maxLength,
+    TextCapitalization textCapitalization = TextCapitalization.none,
+  }) {
+    final bool isMultiline = maxLines > 1;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: _primaryGold.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: _primaryGold.withValues(alpha: 0.16)),
+              ),
+              child: Icon(icon, color: _primaryGold, size: 18),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: _textPrimary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    description,
+                    style: TextStyle(
+                      color: _textSecondary.withValues(alpha: 0.78),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 13),
+        TextField(
+          controller: controller,
+          enabled: !_isLoading,
+          maxLines: maxLines,
+          maxLength: maxLength,
+          textInputAction: textInputAction,
+          keyboardType: keyboardType,
+          textCapitalization: textCapitalization,
+          cursorColor: _primaryGold,
+          cursorRadius: const Radius.circular(10),
+          style: const TextStyle(
+            color: _textPrimary,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+            height: 1.4,
+          ),
+          decoration: InputDecoration(
+            hintText: hintText,
+            hintStyle: TextStyle(
+              color: _textSecondary.withValues(alpha: 0.55),
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+            ),
+            counterStyle: TextStyle(
+              color: _textSecondary.withValues(alpha: 0.70),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+            filled: true,
+            fillColor: _background.withValues(alpha: 0.58),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 17,
+              vertical: isMultiline ? 17 : 16,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: BorderSide(
+                color: _borderColor.withValues(alpha: 0.92),
+                width: 1,
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: const BorderSide(color: _primaryGold, width: 1.35),
+            ),
+            disabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: BorderSide(
+                color: _borderColor.withValues(alpha: 0.45),
+                width: 1,
+              ),
+            ),
+            errorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: const BorderSide(color: Color(0xFFE97878), width: 1),
+            ),
+            focusedErrorBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: const BorderSide(
+                color: Color(0xFFE97878),
+                width: 1.35,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDivider() {
+    return Container(
+      height: 1,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.transparent,
+            _borderColor.withValues(alpha: 0.90),
+            Colors.transparent,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInformationNotice() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            _primaryGold.withValues(alpha: 0.095),
+            _surface.withValues(alpha: 0.92),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(21),
+        border: Border.all(color: _primaryGold.withValues(alpha: 0.20)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: _primaryGold.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: const Icon(
+              Icons.auto_awesome_rounded,
+              color: _primaryGold,
+              size: 19,
+            ),
+          ),
+          const SizedBox(width: 13),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Profile insights',
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(height: 5),
+                Text(
+                  'Followers, Following, and Posts are auto-managed by the system.',
+                  style: TextStyle(
+                    color: _textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionButtons() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool useVerticalLayout = constraints.maxWidth < 380;
+
+        if (useVerticalLayout) {
+          return Column(
+            children: [
+              _buildSaveButton(),
+              const SizedBox(height: 12),
+              _buildCancelButton(),
+            ],
+          );
+        }
+
+        return Row(
+          children: [
+            Expanded(child: _buildCancelButton()),
+            const SizedBox(width: 13),
+            Expanded(flex: 2, child: _buildSaveButton()),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCancelButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 56,
+      child: OutlinedButton(
+        onPressed: _isLoading ? null : () => Navigator.pop(context),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _textPrimary,
+          disabledForegroundColor: _textSecondary.withValues(alpha: 0.45),
+          backgroundColor: _surface.withValues(alpha: 0.72),
+          disabledBackgroundColor: _surface.withValues(alpha: 0.40),
+          side: BorderSide(color: _borderColor.withValues(alpha: 0.95)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        ),
+        child: const Text(
+          'Cancel',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.2,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSaveButton() {
+    return Container(
+      width: double.infinity,
+      height: 56,
+      decoration: BoxDecoration(
+        gradient: _isLoading
+            ? LinearGradient(
+                colors: [
+                  _primaryGold.withValues(alpha: 0.45),
+                  _lightGold.withValues(alpha: 0.35),
+                ],
+              )
+            : const LinearGradient(
+                colors: [_primaryGold, _lightGold],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              ),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: _isLoading
+            ? []
+            : [
+                BoxShadow(
+                  color: _primaryGold.withValues(alpha: 0.24),
+                  blurRadius: 24,
+                  offset: const Offset(0, 11),
+                ),
+              ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _isLoading ? null : _saveProfile,
+          borderRadius: BorderRadius.circular(18),
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: _isLoading
+                  ? const Row(
+                      key: ValueKey('loading'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 19,
+                          height: 19,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Color(0xFF17130B),
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 11),
+                        Text(
+                          'Saving...',
+                          style: TextStyle(
+                            color: Color(0xFF17130B),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    )
+                  : const Row(
+                      key: ValueKey('save'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline_rounded,
+                          color: Color(0xFF17130B),
+                          size: 20,
+                        ),
+                        SizedBox(width: 9),
+                        Text(
+                          'Save Changes',
+                          style: TextStyle(
+                            color: Color(0xFF17130B),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LuxuryBackground extends StatelessWidget {
+  const _LuxuryBackground();
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xFF07090F), Color(0xFF0C0F17), Color(0xFF07090F)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: SizedBox.expand(),
+        ),
+
+        Positioned(
+          top: -110,
+          right: -90,
+          child: Container(
+            width: 260,
+            height: 260,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  _EditProfilePageState._primaryGold.withValues(alpha: 0.12),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        Positioned(
+          bottom: 30,
+          left: -130,
+          child: Container(
+            width: 300,
+            height: 300,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [
+                  const Color(0xFF6C63FF).withValues(alpha: 0.075),
+                  Colors.transparent,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GoldIndicator extends StatelessWidget {
+  const _GoldIndicator();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 28,
+      height: 3,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            _EditProfilePageState._primaryGold,
+            _EditProfilePageState._lightGold,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(100),
+        boxShadow: [
+          BoxShadow(
+            color: _EditProfilePageState._primaryGold.withValues(alpha: 0.35),
+            blurRadius: 8,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoStretchScrollBehavior extends ScrollBehavior {
+  const _NoStretchScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return child;
+  }
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const ClampingScrollPhysics();
+  }
+}

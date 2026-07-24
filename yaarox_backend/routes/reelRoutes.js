@@ -1,0 +1,110 @@
+import express from 'express';
+import {
+  createReel,
+  uploadReel,
+  getAllReels,
+  getUserReels,
+  getUserReelsById,
+  getReel,
+  updateReel,
+  deleteReel,
+  likeReel,
+  addComment,
+  shareReel,
+  saveReel,
+  recordReelView,
+  reportReel,
+  createDraftReel,
+  publishReel,
+  searchReels,
+} from '../controllers/reelController.js';
+import { protect } from '../middlewares/auth.js';
+import {uploadReelMedia,} from '../middlewares/multer.js';
+import { sendError } from '../utils/response.js';
+
+const router = express.Router();
+
+// Multer error handling middleware
+const handleMulterErrors = (err, req, res, next) => {
+  if (err) {
+    console.error('Multer error:', err.message);
+    
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return sendError(res, 'File size exceeds the limit (max 250MB)', 413);
+    }
+    
+    if (err.code === 'LIMIT_PART_COUNT') {
+      return sendError(res, 'Too many parts in request', 400);
+    }
+    
+    if (err.code === 'LIMIT_FIELD_COUNT') {
+      return sendError(res, 'Too many fields in request', 400);
+    }
+    
+    if (err.message?.includes('Unsupported') || err.message?.includes('Unexpected')) {
+      return sendError(res, err.message, 400);
+    }
+    
+    return sendError(res, 'File upload error: ' + err.message, 400);
+  }
+  
+  next();
+};
+
+router.post(
+  '/upload',
+  protect,
+  uploadReelMedia,
+  handleMulterErrors,
+  uploadReel,
+);
+
+router.post(
+  '/draft',
+  protect,
+  uploadReelMedia,
+  handleMulterErrors,
+  createDraftReel,
+);
+
+router.post(
+  '/publish',
+  protect,
+  uploadReelMedia,
+  handleMulterErrors,
+  publishReel,
+);
+
+router.post(
+  '/',
+  protect,
+  uploadReelMedia,
+  handleMulterErrors,
+  createReel,
+);
+router.get('/', getAllReels);
+router.get('/search', searchReels);
+router.get('/user/reels', protect, getUserReels);
+router.get('/user/:userId/reels', protect, getUserReelsById);
+router.get('/:reelId', getReel);
+router.put(
+  '/:reelId',
+  protect,
+  uploadReelMedia,
+  updateReel,
+);
+router.delete('/:reelId', protect, deleteReel);
+router.post('/like', protect, likeReel);
+router.post('/comment', protect, addComment);
+router.post('/share', protect, shareReel);
+router.post('/save', protect, saveReel);
+router.post('/view', protect, recordReelView);
+router.post('/report', protect, reportReel);
+router.post('/:reelId/like', protect, likeReel);
+router.post('/:reelId/comment', protect, addComment);
+router.post('/:reelId/share', protect, shareReel);
+router.post('/:reelId/save', protect, saveReel);
+router.post('/:reelId/view', protect, recordReelView);
+router.post('/:reelId/report', protect, reportReel);
+
+export default router;

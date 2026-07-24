@@ -1,0 +1,226 @@
+import mongoose from "mongoose";
+
+const PostSchema = new mongoose.Schema(
+  {
+    // ===========================
+    // USER
+    // ===========================
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+
+    // ===========================
+    // POST CONTENT
+    // ===========================
+    caption: {
+      type: String,
+      default: "",
+      maxlength: 3000,
+    },
+
+    // ===========================
+    // HASHTAGS
+    // ===========================
+    hashtags: [{
+      type: String,
+      lowercase: true,
+      trim: true,
+    }],
+    
+    // ===========================
+    // POST IMAGES
+    // ===========================
+    media: [
+      {
+        url: {
+          type: String,
+          required: true,
+        },
+
+        publicId: {
+          type: String,
+          default: "",
+        },
+
+        size: {
+          type: Number,
+          default: 0,
+        },
+
+        width: {
+          type: Number,
+          default: 0,
+        },
+
+        height: {
+          type: Number,
+          default: 0,
+        },
+
+        format: {
+          type: String,
+          default: "",
+        },
+         order: {
+          type: Number,
+          default: 0,
+        },
+
+        alt: {
+          type: String,
+          default: "",
+        },
+      },
+    ],
+
+    // ===========================
+    // LOCATION
+    // ===========================
+    location: {
+      name: {
+        type: String,
+        default: "",
+      },
+
+      latitude: {
+        type: Number,
+        default: null,
+      },
+
+      longitude: {
+        type: Number,
+        default: null,
+      },
+    },
+
+    // ===========================
+    // MENTIONS
+    // ===========================
+    mentions: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
+
+    // ===========================
+    // POST SETTINGS
+    // ===========================
+    visibility: {
+      type: String,
+      enum: ["public", "followers", "private"],
+      default: "public",
+    },
+
+    allowComments: {
+      type: Boolean,
+      default: true,
+    },
+
+    allowLikes: {
+      type: Boolean,
+      default: true,
+    },
+
+    allowShare: {
+      type: Boolean,
+      default: true,
+    },
+
+    // ===========================
+    // LIKES
+    // ===========================
+    likes: {
+      type: Number,
+      default: 0,
+    },
+
+    likedBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
+
+    // ===========================
+    // COMMENTS
+    // ===========================
+    comments: [
+      {
+        userId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+
+        comment: {
+          type: String,
+          required: true,
+        },
+
+        createdAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
+
+    // ===========================
+    // SAVES
+    // ===========================
+    saveCount: {
+      type: Number,
+      default: 0,
+    },
+
+    // ===========================
+    // SHARES
+    // ===========================
+    shareCount: {
+      type: Number,
+      default: 0,
+    },
+
+    // ===========================
+    // VIEWS
+    // ===========================
+    views: {
+      type: Number,
+      default: 0,
+    },
+
+    viewsBy: [
+      {
+        userId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+
+        createdAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
+
+    // ===========================
+    // STATUS
+    // ===========================
+    isEdited: {
+      type: Boolean,
+      default: false,
+    },
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+export default mongoose.model("Post", PostSchema);

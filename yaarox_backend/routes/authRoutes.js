@@ -1,0 +1,41 @@
+import express from 'express';
+import {
+  signup,
+  login,
+  logout,
+  getCurrentUser,
+  getProfile,
+  updateProfile,
+  uploadProfilePicture,
+  getUserById,
+  followUser,
+  unfollowUser,
+  getFollowers,
+  getFollowing,
+  searchUsers,
+} from '../controllers/authController.js';
+import { protect } from '../middlewares/auth.js';
+import { uploadImage } from '../middlewares/multer.js';
+
+const router = express.Router();
+
+// 📝 Public Routes
+router.post('/signup', signup);
+router.post('/login', login);
+router.post('/logout', logout);
+
+// 🔒 Protected Routes
+router.get('/me', protect, getCurrentUser);
+router.get('/profile', protect, getProfile);
+router.put('/profile', protect, updateProfile);
+router.post('/profile/picture', protect, uploadImage, uploadProfilePicture);
+
+// 👥 User Routes
+router.get('/user/:userId', protect, getUserById);
+router.post('/user/:userId/follow', protect, followUser);
+router.post('/user/:userId/unfollow', protect, unfollowUser);
+router.get('/user/:userId/followers', getFollowers);
+router.get('/user/:userId/following', getFollowing);
+router.get('/search/users', protect, searchUsers);
+
+export default router;

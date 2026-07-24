@@ -1,0 +1,111 @@
+import 'package:flutter/material.dart';
+
+class SplashBackground extends StatelessWidget {
+  const SplashBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        //-------------------------------
+        // Main Gradient
+        //-------------------------------
+        Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xff090B1F), Color(0xff050714), Color(0xff000000)],
+            ),
+          ),
+        ),
+
+        //-------------------------------
+        // Purple Glow
+        //-------------------------------
+        Positioned(
+          top: -150,
+          left: -100,
+          child: Container(
+            width: 380,
+            height: 380,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.deepPurple.withOpacity(.25),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.deepPurple.withOpacity(.45),
+                  blurRadius: 220,
+                  spreadRadius: 90,
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        //-------------------------------
+        // Blue Glow
+        //-------------------------------
+        Positioned(
+          bottom: -200,
+          right: -120,
+          child: Container(
+            width: 420,
+            height: 420,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.blue.withOpacity(.18),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.blue.withOpacity(.40),
+                  blurRadius: 220,
+                  spreadRadius: 90,
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        //-------------------------------
+        // Small Purple Light
+        //-------------------------------
+        Positioned(
+          top: 180,
+          right: -60,
+          child: Container(
+            width: 180,
+            height: 180,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.purpleAccent.withOpacity(.15),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.purpleAccent.withOpacity(.35),
+                  blurRadius: 130,
+                  spreadRadius: 45,
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        //-------------------------------
+        // Soft White Highlight
+        //-------------------------------
+        Align(
+          alignment: const Alignment(0, -.25),
+          child: Container(
+            width: 260,
+            height: 260,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: [Colors.white.withOpacity(.06), Colors.transparent],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
