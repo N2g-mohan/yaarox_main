@@ -4,6 +4,8 @@ import '../Api_services/post_service.dart';
 import '../Api_services/reel_service.dart';
 import '../Api_services/api_config.dart';
 import '../Main_page/profile_page.dart';
+import '../Main_page/service_page/post_detail_page.dart';
+import '../Main_page/reels_feature/reel_detail_page.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});
@@ -157,18 +159,27 @@ class _SearchPageState extends State<SearchPage> {
             ),
             Align(
               alignment: Alignment.centerLeft,
-              child: Container(
-                width: 45,
-                height: 45,
-                decoration: BoxDecoration(
-                  color: _surface.withValues(alpha: 0.78),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    Navigator.maybePop(context);
+                  },
                   borderRadius: BorderRadius.circular(17),
-                  border: Border.all(color: _borderColor),
-                ),
-                child: const Icon(
-                  Icons.travel_explore_rounded,
-                  color: _luxuryGold,
-                  size: 21,
+                  child: Ink(
+                    width: 45,
+                    height: 45,
+                    decoration: BoxDecoration(
+                      color: _surface.withValues(alpha: 0.78),
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(color: _borderColor),
+                    ),
+                    child: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: _luxuryGold,
+                      size: 21,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -867,72 +878,100 @@ class _SearchPageState extends State<SearchPage> {
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 32),
         itemCount: searchResults.length,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 1,
+          crossAxisCount: 2,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 0.88,
         ),
         itemBuilder: (context, index) {
           final post = searchResults[index];
+          final title = post['title']?.toString().trim().isNotEmpty == true
+              ? post['title'].toString()
+              : post['caption']?.toString() ?? 'Post';
+          final textPreview =
+              post['caption']?.toString().trim().isNotEmpty == true
+              ? post['caption'].toString()
+              : post['description']?.toString() ?? '';
+          final mediaList =
+              (post['media'] is List && (post['media'] as List).isNotEmpty)
+              ? post['media'] as List
+              : ((post['images'] is List && (post['images'] as List).isNotEmpty)
+                    ? post['images'] as List
+                    : ((post['image'] != null &&
+                              post['image'].toString().isNotEmpty)
+                          ? [post['image']]
+                          : []));
+          final imageUrl = getAbsoluteImageUrl(
+            mediaList.isNotEmpty
+                ? (mediaList.first is Map
+                      ? mediaList.first['url']?.toString()
+                      : mediaList.first?.toString())
+                : '',
+          );
 
-          return Container(
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: _borderColor),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.18),
-                  blurRadius: 13,
-                  offset: const Offset(0, 6),
+          return GestureDetector(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => PostDetailPage(post: post),
                 ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.network(
-                    getAbsoluteImageUrl(post['image']),
-                    fit: BoxFit.cover,
-                    loadingBuilder: (context, child, loadingProgress) {
-                      if (loadingProgress == null) {
-                        return child;
-                      }
-
-                      return Container(
-                        color: _surfaceLight,
-                        child: const Center(
-                          child: SizedBox(
-                            width: 23,
-                            height: 23,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: _luxuryGold,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                    errorBuilder: (context, error, stackTrace) {
-                      return _buildMediaFallback(
-                        icon: Icons.image_not_supported_outlined,
-                      );
-                    },
+              );
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                color: _surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: _borderColor),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 16,
+                    offset: const Offset(0, 9),
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 45,
-                    child: IgnorePointer(
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Stack(
+                  children: [
+                    if (imageUrl.isNotEmpty)
+                      Image.network(
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: double.infinity,
+                        loadingBuilder: (context, child, loadingProgress) {
+                          if (loadingProgress == null) return child;
+                          return Container(
+                            color: _surfaceLight,
+                            child: const Center(
+                              child: SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: _luxuryGold,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                        errorBuilder: (context, error, stackTrace) {
+                          return _buildMediaFallback(
+                            icon: Icons.image_not_supported_outlined,
+                          );
+                        },
+                      )
+                    else
+                      _buildMediaFallback(icon: Icons.image_outlined),
+                    Positioned.fill(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [
                               Colors.transparent,
-                              Colors.black.withValues(alpha: 0.58),
+                              Colors.black.withValues(alpha: 0.72),
                             ],
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
@@ -940,18 +979,59 @@ class _SearchPageState extends State<SearchPage> {
                         ),
                       ),
                     ),
-                  ),
-                  const Positioned(
-                    right: 8,
-                    bottom: 8,
-                    child: Icon(
-                      Icons.photo_library_outlined,
-                      color: Colors.white,
-                      size: 17,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 7)],
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 12,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (textPreview.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              textPreview,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.85),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.46),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(
+                          Icons.post_add_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -972,126 +1052,149 @@ class _SearchPageState extends State<SearchPage> {
           crossAxisCount: 2,
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          childAspectRatio: 0.72,
+          childAspectRatio: 0.78,
         ),
         itemBuilder: (context, index) {
           final reel = searchResults[index];
+          final title = reel['title']?.toString().trim().isNotEmpty == true
+              ? reel['title'].toString()
+              : reel['caption']?.toString() ?? 'Reel';
+          final textPreview =
+              reel['caption']?.toString().trim().isNotEmpty == true
+              ? reel['caption'].toString()
+              : reel['description']?.toString() ?? '';
+          final thumbnailUrl = getAbsoluteImageUrl(
+            reel['thumbnail']?.toString().isNotEmpty == true
+                ? reel['thumbnail'].toString()
+                : reel['thumbnailUrl']?.toString().isNotEmpty == true
+                ? reel['thumbnailUrl'].toString()
+                : reel['videoUrl']?.toString() ?? '',
+          );
 
-          return Container(
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(21),
-              border: Border.all(color: _borderColor),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.23),
-                  blurRadius: 18,
-                  offset: const Offset(0, 9),
+          return GestureDetector(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => ReelDetailPage(reel: reel),
                 ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.network(
-                    getAbsoluteImageUrl(reel['thumbnail'] ?? reel['videoUrl']),
-                    fit: BoxFit.cover,
-                    loadingBuilder: (context, child, loadingProgress) {
-                      if (loadingProgress == null) {
-                        return child;
-                      }
-
-                      return Container(
-                        color: _surfaceLight,
-                        child: const Center(
-                          child: SizedBox(
-                            width: 27,
-                            height: 27,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: _luxuryGold,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                    errorBuilder: (context, error, stackTrace) {
-                      return _buildMediaFallback(
-                        icon: Icons.video_library_outlined,
-                      );
-                    },
+              );
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                color: _surface,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: _borderColor),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    blurRadius: 16,
+                    offset: const Offset(0, 10),
                   ),
-                  Positioned.fill(
-                    child: IgnorePointer(
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Stack(
+                  children: [
+                    if (thumbnailUrl.isNotEmpty)
+                      Image.network(
+                        thumbnailUrl,
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: double.infinity,
+                        loadingBuilder: (context, child, loadingProgress) {
+                          if (loadingProgress == null) return child;
+                          return Container(
+                            color: _surfaceLight,
+                            child: const Center(
+                              child: SizedBox(
+                                width: 26,
+                                height: 26,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: _luxuryGold,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                        errorBuilder: (context, error, stackTrace) {
+                          return _buildMediaFallback(
+                            icon: Icons.videocam_off_outlined,
+                          );
+                        },
+                      )
+                    else
+                      _buildMediaFallback(icon: Icons.videocam_outlined),
+                    Positioned.fill(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [
-                              Colors.black.withValues(alpha: 0.10),
                               Colors.transparent,
                               Colors.black.withValues(alpha: 0.72),
                             ],
-                            stops: const [0, 0.54, 1],
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  Center(
-                    child: Container(
-                      width: 49,
-                      height: 49,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.48),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.28),
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.24),
-                            blurRadius: 15,
-                            offset: const Offset(0, 7),
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.48),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.18),
                           ),
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 12,
+                      right: 12,
+                      bottom: 12,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          if (textPreview.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              textPreview,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.82),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
-                      child: const Icon(
-                        Icons.play_arrow_rounded,
-                        color: Colors.white,
-                        size: 28,
-                      ),
                     ),
-                  ),
-                  const Positioned(
-                    left: 11,
-                    bottom: 11,
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.play_circle_outline_rounded,
-                          color: _luxuryGold,
-                          size: 17,
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'Reel',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            shadows: [
-                              Shadow(color: Colors.black54, blurRadius: 7),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );

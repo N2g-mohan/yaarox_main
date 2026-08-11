@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../Api_services/challenge_service.dart';
 
 class AdventureChallengePage extends StatefulWidget {
   const AdventureChallengePage({super.key});
@@ -14,6 +15,12 @@ class _AdventureChallengePageState extends State<AdventureChallengePage>
 
   MissionFilter _selectedFilter = MissionFilter.daily;
   int _selectedAreaIndex = 0;
+  bool _isLoadingChallenges = false;
+  String? _challengeError;
+  int _userXp = 12;
+  int _userCoins = 840;
+
+  final ChallengeService _challengeService = ChallengeService();
 
   final List<AdventureArea> _areas = const [
     AdventureArea(
@@ -257,6 +264,87 @@ class _AdventureChallengePageState extends State<AdventureChallengePage>
     _pulseAnimation = Tween<double>(begin: 0.96, end: 1.04).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+
+    _loadChallengeData();
+  }
+
+  Future<void> _loadChallengeData() async {
+    setState(() {
+      _isLoadingChallenges = true;
+      _challengeError = null;
+    });
+
+    final response = await _challengeService.getOverview();
+
+    if (response.success && response.data != null) {
+      final overview = Map<String, dynamic>.from(
+        response.data!['overview'] ?? {},
+      );
+      final categories = response.data!['categories'] as Map<String, dynamic>?;
+
+      setState(() {
+        _userXp = (overview['xp'] as num?)?.toInt() ?? _userXp;
+        _userCoins = (overview['coins'] as num?)?.toInt() ?? _userCoins;
+      });
+
+      if (categories != null) {
+        _applyChallengeCategories(categories);
+      }
+    } else {
+      setState(() {
+        _challengeError = response.error ?? 'Unable to load challenges.';
+      });
+    }
+
+    setState(() {
+      _isLoadingChallenges = false;
+    });
+  }
+
+  void _applyChallengeCategories(Map<String, dynamic> categories) {
+    _updateMissionList(_dailyMissions, categories['daily']);
+    _updateMissionList(_weeklyMissions, categories['weekly']);
+    _updateMissionList(_monthlyMissions, categories['monthly']);
+  }
+
+  void _updateMissionList(List<ChallengeMission> list, dynamic apiItems) {
+    if (apiItems is! List) return;
+
+    for (var i = 0; i < list.length; i++) {
+      final mission = list[i];
+      final apiItem = apiItems.cast<Map<String, dynamic>>().firstWhere(
+        (item) => item['challengeId'] == mission.id,
+        orElse: () => {},
+      );
+
+      if (apiItem.isNotEmpty) {
+        list[i] = _mergeMissionData(mission, apiItem);
+      }
+    }
+  }
+
+  ChallengeMission _mergeMissionData(
+    ChallengeMission mission,
+    Map<String, dynamic> apiData,
+  ) {
+    return ChallengeMission(
+      id: mission.id,
+      title: apiData['title'] ?? mission.title,
+      description: apiData['description'] ?? mission.description,
+      icon: mission.icon,
+      currentProgress:
+          (apiData['currentProgress'] as num?)?.toInt() ??
+          mission.currentProgress,
+      targetProgress:
+          (apiData['targetProgress'] as num?)?.toInt() ??
+          mission.targetProgress,
+      xpReward: (apiData['xpReward'] as num?)?.toInt() ?? mission.xpReward,
+      coinReward:
+          (apiData['coinReward'] as num?)?.toInt() ?? mission.coinReward,
+      type: mission.type,
+      isCompleted: apiData['isCompleted'] ?? mission.isCompleted,
+      isClaimed: apiData['isClaimed'] ?? mission.isClaimed,
+    );
   }
 
   @override
@@ -291,6 +379,38 @@ class _AdventureChallengePageState extends State<AdventureChallengePage>
               physics: const ClampingScrollPhysics(),
               slivers: [
                 SliverToBoxAdapter(child: _buildTopHeader()),
+                if (_isLoadingChallenges)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        'Loading challenges...',
+                        style: TextStyle(
+                          color: AdventureColors.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  )
+                else if (_challengeError != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        _challengeError!,
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ),
                 SliverToBoxAdapter(child: _buildHeroSection()),
                 SliverToBoxAdapter(child: _buildAdventureJourney()),
                 SliverToBoxAdapter(child: _buildSelectedAreaCard()),
@@ -315,6 +435,32 @@ class _AdventureChallengePageState extends State<AdventureChallengePage>
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
       child: Row(
         children: [
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () {
+                Navigator.maybePop(context);
+              },
+              borderRadius: BorderRadius.circular(15),
+              child: Ink(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.arrow_back_ios_new,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
           Container(
             width: 48,
             height: 48,
@@ -358,13 +504,13 @@ class _AdventureChallengePageState extends State<AdventureChallengePage>
           ),
           _HeaderStat(
             icon: Icons.local_fire_department_rounded,
-            value: '12',
+            value: '$_userXp',
             iconColor: AdventureColors.orange,
           ),
           const SizedBox(width: 8),
           _HeaderStat(
             icon: Icons.monetization_on_rounded,
-            value: '840',
+            value: '$_userCoins',
             iconColor: AdventureColors.gold,
           ),
         ],
@@ -1467,37 +1613,73 @@ class _AdventureChallengePageState extends State<AdventureChallengePage>
     );
   }
 
-  void _claimMissionReward(ChallengeMission mission) {
+  Future<void> _claimMissionReward(ChallengeMission mission) async {
     if (!mission.isCompleted || mission.isClaimed) return;
 
-    setState(() {
-      mission.isClaimed = true;
-    });
+    final response = await _challengeService.claimChallengeReward(mission.id);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AdventureColors.cardLight,
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(18),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        content: Row(
-          children: [
-            const Icon(Icons.auto_awesome_rounded, color: AdventureColors.gold),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                '+${mission.xpReward} XP and '
-                '${mission.coinReward} coins collected!',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
+    if (response.success) {
+      if (!mounted) return;
+
+      setState(() {
+        mission.isClaimed = true;
+        final overview = response.data?['overview'] as Map<String, dynamic>?;
+        if (overview != null) {
+          _userXp = (overview['xp'] as num?)?.toInt() ?? _userXp;
+          _userCoins = (overview['coins'] as num?)?.toInt() ?? _userCoins;
+        }
+      });
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AdventureColors.cardLight,
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(18),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          content: Row(
+            children: [
+              const Icon(
+                Icons.auto_awesome_rounded,
+                color: AdventureColors.gold,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '+${mission.xpReward} XP and '
+                  '${mission.coinReward} coins collected!',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    } else {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(18),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          content: Text(
+            response.error ?? 'Failed to claim mission reward',
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+    }
   }
 
   void _showMissionDetails(ChallengeMission mission) {

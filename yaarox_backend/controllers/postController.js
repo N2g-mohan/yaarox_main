@@ -4,16 +4,76 @@ import Post from '../models/Post.js';
 import User from '../models/User.js';
 import { createNotification } from './notificationController.js';
 import { compressImageFile } from '../utils/mediaCompression.js';
-import { uploadImageToCloudinary } from '../services/cloudinaryService.js';
+import { normalizePostInput } from '../utils/postPayload.js';
+import { buildUserContentCountUpdate } from '../utils/userContentCounts.js';
+import { applySaveCountDelta, applyShareCountDelta, applyCommentCountDelta } from '../utils/contentCounters.js';
+import { normalizeVisibility, canUserViewContent } from '../utils/contentAccess.js';
+import { normalizeReportPayload } from '../utils/reportPayload.js';
+import { resolvePreferenceState } from '../utils/contentPreference.js';
+import Report from '../models/Report.js';
+import PostViewAnalytics from '../models/PostViewAnalytics.js';
+import DailyAnalytics from '../models/DailyAnalytics.js';
+import { buildContentAnalyticsSummary } from '../utils/analytics.js';
+import { evaluateViewEligibility, getCooldownMs, getViewerIdentity } from '../utils/viewCounting.js';
 
 // ✅ Helper function to normalize image URLs
 const normalizeImageUrl = (url) => {
   if (!url) return null;
-  // Convert old localhost URLs to relative paths
+
   if (url.includes('localhost:5000')) {
     return url.replace('http://localhost:5000', '');
   }
+
+  if (url.includes('/uploads/') || url.includes('\\uploads\\')) {
+    return url.replace(/.*uploads[\\/]/, '/uploads/').replace(/\\/g, '/');
+  }
+
   return url;
+};
+
+const buildUploadUrl = (filePath) => {
+  if (!filePath) return null;
+
+  const normalized = filePath.replace(/\\/g, '/');
+  const match = normalized.match(/.*(\/uploads\/.*)$/);
+  return match ? match[1] : normalized;
+};
+
+const savePostImageLocally = async (filePath) => {
+  const optimizedPath = await compressImageFile(filePath, {
+    quality: 75,
+    maxWidth: 1080,
+  });
+
+  const finalPath = optimizedPath || filePath;
+  let fileSize = 0;
+
+  try {
+    const stats = await fs.promises.stat(finalPath);
+    fileSize = stats.size;
+  } catch (err) {
+    console.error('❌ Failed to read file size:', err.message);
+  }
+
+  return {
+    url: buildUploadUrl(finalPath),
+    size: fileSize,
+    width: 0,
+    height: 0,
+    format: path.extname(finalPath).replace('.', '').toLowerCase(),
+    publicId: '',
+  };
+};
+
+const resolveMentionUserIds = async (mentions = []) => {
+  const uniqueNames = [...new Set((mentions || [])
+    .map((mention) => String(mention || '').trim())
+    .filter(Boolean))];
+
+  if (!uniqueNames.length) return [];
+
+  const users = await User.find({ username: { $in: uniqueNames } }).select('_id username');
+  return users.map((user) => user._id);
 };
 
 // ✅ Helper function to normalize post data
@@ -45,6 +105,10 @@ const uploadPostImageToCloudinary = async (filePath) => {
   return {
     url: uploadResult.secureUrl,
     size: uploadResult.bytes || 0,
+    width: uploadResult.width || 0,
+    height: uploadResult.height || 0,
+    format: uploadResult.format || '',
+    publicId: uploadResult.public_id || '',
   };
 };
 
@@ -52,35 +116,53 @@ const uploadPostImageToCloudinary = async (filePath) => {
 export const createPost = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { title, description } = req.body;
+    const payload = normalizePostInput(req.body, []);
 
-    if (!title) {
-      return res.status(400).json({ error: 'Post title is required' });
+    if (!payload.caption?.trim()) {
+      return res.status(400).json({ error: 'Post caption is required' });
     }
 
-    // Handle file upload
-    let imageUrl = null;
-    let imageSize = 0;
+    const media = [];
     if (req.file) {
-      const uploadResult = await uploadPostImageToCloudinary(req.file.path);
-      imageUrl = uploadResult.url;
-      imageSize = uploadResult.size;
+      const saveResult = await savePostImageLocally(req.file.path);
+      media.push({
+        url: saveResult.url,
+        publicId: saveResult.publicId,
+        size: saveResult.size,
+        width: saveResult.width,
+        height: saveResult.height,
+        format: saveResult.format,
+        alt: payload.caption?.trim() || 'post media',
+      });
     }
 
-    const newPost = await Post.create({
+    const mentionUserIds = await resolveMentionUserIds(payload.mentions || []);
+
+    const postPayload = {
       userId,
-      title,
-      description: description || '',
-      image: imageUrl,
-      imageSize,
-    });
+      ...payload,
+      mentions: mentionUserIds,
+      visibility: normalizeVisibility(payload.visibility ?? payload.privacy),
+      allowComments: payload.allowComments ?? true,
+      allowLikes: payload.allowLikes ?? true,
+      allowShare: payload.allowShare ?? true,
+      media,
+    };
+
+    const newPost = await Post.create(postPayload);
+
+    await User.findByIdAndUpdate(userId, buildUserContentCountUpdate({ postsDelta: 1, reelsDelta: 0 }), { new: true });
+
+    for (const mentionedUserId of mentionUserIds) {
+      await createNotification(mentionedUserId, userId, 'mention', newPost._id, null, 'You were mentioned in this post');
+    }
 
     console.log('✅ Post created:', newPost._id);
 
     res.status(201).json({
       success: true,
       message: 'Post created successfully',
-      post: newPost,
+      post: normalizePost(newPost),
     });
   } catch (error) {
     console.error('❌ Create post error:', error.message);
@@ -89,16 +171,121 @@ export const createPost = async (req, res) => {
 };
 
 // ✅ GET ALL POSTS
+export const togglePostPreference = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { action } = req.body || {};
+    const postId = req.params.postId || req.body.postId;
+
+    if (!userId) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    if (!postId) {
+      return res.status(400).json({ error: 'Post ID is required' });
+    }
+
+    const post = await Post.findById(postId);
+    if (!post) {
+      return res.status(404).json({ error: 'Post not found' });
+    }
+
+    const state = resolvePreferenceState({
+      currentInterested: (post.interestedBy || []).some((id) => id.toString() === userId),
+      currentNotInterested: (post.notInterestedBy || []).some((id) => id.toString() === userId),
+      action,
+    });
+
+    const interestedBy = (post.interestedBy || []).map((id) => id.toString());
+    const notInterestedBy = (post.notInterestedBy || []).map((id) => id.toString());
+    const nextInterested = new Set(interestedBy);
+    const nextNotInterested = new Set(notInterestedBy);
+
+    if (state.interested) {
+      nextInterested.add(userId);
+      nextNotInterested.delete(userId);
+    } else if (state.notInterested) {
+      nextNotInterested.add(userId);
+      nextInterested.delete(userId);
+    } else {
+      nextInterested.delete(userId);
+      nextNotInterested.delete(userId);
+    }
+
+    post.interestedBy = Array.from(nextInterested);
+    post.notInterestedBy = Array.from(nextNotInterested);
+    await post.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Post preference updated',
+      post: normalizePost(post),
+    });
+  } catch (error) {
+    console.error('❌ Toggle post preference error:', error.message);
+    return res.status(500).json({ error: 'Error updating post preference' });
+  }
+};
+
+export const reportPost = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const body = req.body || {};
+    const postId = req.params.postId || body.postId || body.contentId;
+
+    if (!postId) {
+      return res.status(400).json({ error: 'Post ID is required' });
+    }
+
+    const normalized = normalizeReportPayload({
+      contentType: 'post',
+      contentId: postId,
+      reason: body.reason,
+      details: body.details,
+    });
+
+    const report = await Report.create({
+      contentType: normalized.contentType,
+      contentId: normalized.contentId,
+      reporterUserId: userId || null,
+      reason: normalized.reason,
+      details: normalized.details,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Post reported successfully',
+      report,
+    });
+  } catch (error) {
+    console.error('❌ Report post error:', error.message);
+    return res.status(500).json({ error: 'Error reporting post' });
+  }
+};
+
 export const getAllPosts = async (req, res) => {
   try {
+    const viewerId = req.user?.id;
+    const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
+    const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
+
     const posts = await Post.find()
       .populate('userId', 'username email profilePicture bio')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
 
-    // Normalize image URLs for all posts
-    const normalizedPosts = posts.map(post => normalizePost(post));
+    const normalizedPosts = posts
+      .filter((post) => {
+        const ownerId = post.userId?._id || post.userId;
+        return canUserViewContent({
+          visibility: post.visibility,
+          ownerId,
+          viewerId,
+          viewerFollowingIds,
+        });
+      })
+      .map(post => normalizePost(post));
 
     console.log('✅ Fetched', posts.length, 'posts');
 
@@ -123,7 +310,6 @@ export const getUserPosts = async (req, res) => {
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
 
-    // Normalize image URLs
     const normalizedPosts = posts.map(post => normalizePost(post));
 
     console.log('✅ Fetched', posts.length, 'user posts');
@@ -142,6 +328,9 @@ export const getUserPosts = async (req, res) => {
 export const getUserPostsById = async (req, res) => {
   try {
     const { userId } = req.params;
+    const viewerId = req.user?.id;
+    const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
+    const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
 
     const posts = await Post.find({ userId })
       .populate('userId', 'username email profilePicture bio')
@@ -149,7 +338,17 @@ export const getUserPostsById = async (req, res) => {
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
 
-    const normalizedPosts = posts.map(post => normalizePost(post));
+    const normalizedPosts = posts
+      .filter((post) => {
+        const ownerId = post.userId?._id || post.userId;
+        return canUserViewContent({
+          visibility: post.visibility,
+          ownerId,
+          viewerId,
+          viewerFollowingIds,
+        });
+      })
+      .map(post => normalizePost(post));
 
     console.log('✅ Fetched', posts.length, `posts for user ${userId}`);
 
@@ -177,8 +376,22 @@ export const getPost = async (req, res) => {
       return res.status(404).json({ error: 'Post not found' });
     }
 
-    // Normalize image URLs
     const normalizedPost = normalizePost(post);
+    const ownerId = normalizedPost.userId?._id || normalizedPost.userId;
+    const viewerId = req.user?.id;
+    const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
+    const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
+
+    const canView = canUserViewContent({
+      visibility: normalizedPost.visibility,
+      ownerId,
+      viewerId,
+      viewerFollowingIds,
+    });
+
+    if (!canView) {
+      return res.status(403).json({ error: 'You are not allowed to view this post' });
+    }
 
     console.log('✅ Fetched post:', postId);
 
@@ -197,7 +410,7 @@ export const updatePost = async (req, res) => {
   try {
     const userId = req.user.id;
     const { postId } = req.params;
-    const { title, description } = req.body;
+    const payload = normalizePostInput(req.body, []);
 
     let post = await Post.findById(postId);
 
@@ -209,16 +422,36 @@ export const updatePost = async (req, res) => {
       return res.status(403).json({ error: 'Unauthorized to update this post' });
     }
 
-    post.title = title || post.title;
-    post.description = description || post.description;
-    
-    // Handle file upload if provided
-    if (req.file) {
-      const uploadResult = await uploadPostImageToCloudinary(req.file.path);
-      post.image = uploadResult.url;
-      post.imageSize = uploadResult.size;
+    if (payload.caption?.trim()) {
+      post.caption = payload.caption.trim();
     }
-    
+    if (payload.hashtags.length) {
+      post.hashtags = payload.hashtags;
+    }
+    if (payload.mentions?.length) {
+      post.mentions = await resolveMentionUserIds(payload.mentions);
+    }
+    if (payload.location?.name) {
+      post.location = payload.location;
+    }
+    post.visibility = payload.visibility ?? post.visibility;
+    post.allowComments = payload.allowComments ?? post.allowComments;
+    post.allowLikes = payload.allowLikes ?? post.allowLikes;
+    post.allowShare = payload.allowShare ?? post.allowShare;
+
+    if (req.file) {
+      const saveResult = await savePostImageLocally(req.file.path);
+      post.media = [{
+        url: saveResult.url,
+        publicId: saveResult.publicId,
+        size: saveResult.size,
+        width: saveResult.width,
+        height: saveResult.height,
+        format: saveResult.format,
+        alt: payload.caption?.trim() || 'post media',
+      }];
+    }
+
     post.updatedAt = Date.now();
 
     post = await post.save();
@@ -228,7 +461,7 @@ export const updatePost = async (req, res) => {
     res.status(200).json({
       success: true,
       message: 'Post updated successfully',
-      post,
+      post: normalizePost(post),
     });
   } catch (error) {
     console.error('❌ Update post error:', error.message);
@@ -253,6 +486,7 @@ export const deletePost = async (req, res) => {
     }
 
     await Post.findByIdAndDelete(postId);
+    await User.findByIdAndUpdate(userId, buildUserContentCountUpdate({ postsDelta: -1, reelsDelta: 0 }), { new: true });
 
     console.log('✅ Post deleted:', postId);
 
@@ -289,13 +523,18 @@ export const likePost = async (req, res) => {
     }
 
     post = await post.save();
+    post = await post.populate('userId', 'username email profilePicture bio');
+    post = await post.populate('comments.userId', 'username profilePicture');
+    post = await post.populate('likedBy', 'username');
+
+    const normalizedPost = normalizePost(post);
 
     console.log(isLiked ? '❌ Post unliked:' : '❤️ Post liked:', postId);
 
     res.status(200).json({
       success: true,
       message: isLiked ? 'Post unliked' : 'Post liked',
-      post,
+      post: normalizedPost,
     });
   } catch (error) {
     console.error('❌ Like post error:', error.message);
@@ -315,9 +554,12 @@ export const addComment = async (req, res) => {
     }
 
     let post = await Post.findById(postId);
-
     if (!post) {
       return res.status(404).json({ error: 'Post not found' });
+    }
+
+    if (!post.allowComments) {
+      return res.status(403).json({ error: 'Comments are disabled for this post' });
     }
 
     post.comments.push({
@@ -325,16 +567,21 @@ export const addComment = async (req, res) => {
       comment,
       createdAt: Date.now(),
     });
+    post.commentsCount = applyCommentCountDelta(post, 1).commentsCount;
 
     post = await post.save();
+    post = await post.populate('userId', 'username email profilePicture bio');
     post = await post.populate('comments.userId', 'username profilePicture');
+    post = await post.populate('likedBy', 'username');
+
+    const normalizedPost = normalizePost(post);
 
     console.log('✅ Comment added to post:', postId);
 
     res.status(201).json({
       success: true,
       message: 'Comment added successfully',
-      post: post.toObject ? post.toObject() : post,
+      post: normalizedPost,
     });
   } catch (error) {
     console.error('❌ Add comment error:', error.message);
@@ -348,22 +595,28 @@ export const savePost = async (req, res) => {
     const userId = req.user.id;
     const { postId } = req.params;
 
-    const user = await User.findById(userId);
-    const post = await Post.findById(postId);
+    const existingPost = await Post.findById(postId);
+    if (!existingPost) {
+      return res.status(404).json({ error: 'Post not found' });
+    }
 
-    if (!user || !post) {
-      return res.status(404).json({ error: 'User or post not found' });
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
     }
 
     const isSaved = user.savedPosts.includes(postId);
 
     if (isSaved) {
       user.savedPosts = user.savedPosts.filter(id => id.toString() !== postId);
+      existingPost.saveCount = Math.max(0, Number(existingPost.saveCount || 0) - 1);
     } else {
       user.savedPosts.push(postId);
+      existingPost.saveCount = Number(existingPost.saveCount || 0) + 1;
     }
 
-    await user.save();
+    await Promise.all([user.save(), existingPost.save()]);
 
     console.log(isSaved ? '📌 Post unsaved:' : '📌 Post saved:', postId);
 
@@ -371,10 +624,38 @@ export const savePost = async (req, res) => {
       success: true,
       message: isSaved ? 'Post unsaved' : 'Post saved',
       isSaved: !isSaved,
+      saveCount: existingPost?.saveCount ?? 0,
     });
   } catch (error) {
     console.error('❌ Save post error:', error.message);
     res.status(500).json({ error: 'Error saving post' });
+  }
+};
+
+export const sharePost = async (req, res) => {
+  try {
+    const { postId } = req.params;
+
+    const post = await Post.findById(postId);
+    if (!post) {
+      return res.status(404).json({ error: 'Post not found' });
+    }
+
+    if (!post.allowShare) {
+      return res.status(403).json({ error: 'Sharing is disabled for this post' });
+    }
+
+    post.shareCount = Number(post.shareCount || 0) + 1;
+    await post.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Post shared successfully',
+      shareCount: post.shareCount,
+    });
+  } catch (error) {
+    console.error('❌ Share post error:', error.message);
+    res.status(500).json({ error: 'Error sharing post' });
   }
 };
 
@@ -412,15 +693,22 @@ export const getSavedPosts = async (req, res) => {
 export const searchPosts = async (req, res) => {
   try {
     const { query } = req.query;
+    const trimmedQuery = String(query || '').trim();
 
-    if (!query || query.length < 2) {
+    if (!trimmedQuery || trimmedQuery.length < 2) {
       return res.status(400).json({ error: 'Query must be at least 2 characters' });
     }
 
+    const searchRegex = new RegExp(trimmedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+
     const posts = await Post.find({
       $or: [
-        { title: { $regex: query, $options: 'i' } },
-        { description: { $regex: query, $options: 'i' } },
+        { title: searchRegex },
+        { caption: searchRegex },
+        { description: searchRegex },
+        { hashtags: searchRegex },
+        { category: searchRegex },
+        { location: { $exists: true, $type: 'object' } },
       ],
     })
       .populate('userId', 'username email profilePicture bio')
@@ -429,7 +717,23 @@ export const searchPosts = async (req, res) => {
       .limit(30)
       .sort({ createdAt: -1 });
 
-    const normalizedPosts = posts.map(post => normalizePost(post));
+    const normalizedPosts = posts
+      .filter((post) => {
+        const haystack = [
+          post.title,
+          post.caption,
+          post.description,
+          Array.isArray(post.hashtags) ? post.hashtags.join(' ') : '',
+          post.category,
+          post.location?.name || '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+
+        return haystack.includes(trimmedQuery.toLowerCase());
+      })
+      .map((post) => normalizePost(post));
 
     res.status(200).json({
       success: true,
@@ -444,28 +748,155 @@ export const searchPosts = async (req, res) => {
 // ✅ RECORD POST VIEW (unique viewer count)
 export const recordPostView = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = req.user?.id || null;
     const { postId } = req.params;
+    const body = req.body || {};
+    const duration = Number(body.duration || 0);
+    const sessionId = body.sessionId?.toString() || '';
+    const source = body.source?.toString() || 'feed';
 
     let post = await Post.findById(postId);
     if (!post) {
       return res.status(404).json({ error: 'Post not found' });
     }
 
-    const existing = (post.viewsBy || []).find(v => v.userId && v.userId.toString() === userId);
-    if (!existing) {
-      post.views = (post.views || 0) + 1;
-      post.viewsBy = post.viewsBy || [];
-      post.viewsBy.push({ userId, createdAt: Date.now() });
-      post = await post.save();
+    const cooldownMs = getCooldownMs();
+    const viewerIdentity = getViewerIdentity({ userId, sessionId });
+    const eligibility = evaluateViewEligibility({
+      contentType: 'post',
+      duration,
+      lastViewedAt: post.lastViewedAt,
+      cooldownMs,
+    });
+
+    const recentView = await PostViewAnalytics.findOne({
+      postId,
+      $or: [
+        ...(userId ? [{ userId }] : []),
+        ...(sessionId ? [{ sessionId }] : []),
+      ],
+      createdAt: { $gte: new Date(Date.now() - cooldownMs) },
+    }).sort({ createdAt: -1 });
+
+    if (!eligibility.shouldCount || recentView) {
+      post = await post.populate('userId', 'username email profilePicture bio');
+      post = await post.populate('comments.userId', 'username profilePicture');
+      post = await post.populate('likedBy', 'username');
+
+      const normalizedPost = normalizePost(post);
+      normalizedPost.analytics = buildContentAnalyticsSummary(
+        {
+          totalViews: post.views || 0,
+          uniqueViews: post.uniqueViews || 0,
+          likes: post.likes,
+          comments: post.commentsCount,
+          shares: post.shareCount,
+          saves: post.saveCount,
+          totalWatchTime: post.totalWatchTime || 0,
+          averageWatchTime: post.averageWatchTime || 0,
+          completionRate: post.completionRate || 0,
+          rewatchCount: post.repeatViews || 0,
+          reach: post.reach || 0,
+          impressions: post.impressions || 0,
+        },
+        { contentType: 'post', createdAt: post.createdAt }
+      );
+      return res.status(200).json({ success: true, ignored: true, reason: recentView ? 'cooldown-active' : eligibility.reason, post: normalizedPost, analytics: normalizedPost.analytics });
     }
 
+    const existingView = (post.viewsBy || []).find((entry) => {
+      if (entry.userId) {
+        return entry.userId.toString() === userId;
+      }
+      return entry.identity === viewerIdentity;
+    });
+    const isNewUniqueView = !existingView;
+
+    if (isNewUniqueView) {
+      post.views = (post.views || 0) + 1;
+      post.uniqueViews = (post.uniqueViews || 0) + 1;
+      post.firstViewedAt = post.firstViewedAt || new Date();
+      post.viewsBy = post.viewsBy || [];
+      post.viewsBy.push({ userId, identity: viewerIdentity, createdAt: Date.now() });
+    } else {
+      post.repeatViews = (post.repeatViews || 0) + 1;
+    }
+
+    post.totalWatchTime = (post.totalWatchTime || 0) + Math.max(0, duration);
+    post.averageWatchTime = post.totalWatchTime / Math.max(1, post.views || 1);
+    post.lastViewedAt = new Date();
+    post.reach = Math.max(post.reach || 0, post.uniqueViews || 0);
+    post.impressions = Math.max(post.impressions || 0, post.views || 0);
+    post.completionRate = post.views > 0 ? Math.min(1, (post.completionRate || 0)) : 0;
+
+    await PostViewAnalytics.findOneAndUpdate(
+      { postId, userId, sessionId: sessionId || { $exists: true } },
+      {
+        $setOnInsert: {
+          postId,
+          userId,
+          sessionId,
+          source,
+          createdAt: new Date(),
+          firstViewedAt: new Date(),
+        },
+        $set: {
+          duration: Math.max(duration, 0),
+          watchDuration: Math.max(duration, 0),
+          watchPercentage: 0,
+          completed: false,
+          replay: false,
+          lastViewedAt: new Date(),
+          source,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    const dateKey = new Date().toISOString().slice(0, 10);
+    await DailyAnalytics.findOneAndUpdate(
+      { date: dateKey, ownerId: post.userId, contentType: 'post' },
+      {
+        $inc: {
+          views: 1,
+          uniqueViews: isNewUniqueView ? 1 : 0,
+          saves: 0,
+          likes: 0,
+          comments: 0,
+          shares: 0,
+          watchTime: Math.max(0, duration),
+        },
+        $setOnInsert: { date: dateKey, ownerId: post.userId, contentType: 'post' },
+      },
+      { upsert: true, new: true }
+    );
+
+    post = await post.save();
     post = await post.populate('userId', 'username email profilePicture bio');
     post = await post.populate('comments.userId', 'username profilePicture');
+    const normalizedPost = normalizePost(post);
+
+    normalizedPost.analytics = buildContentAnalyticsSummary(
+      {
+        totalViews: post.views,
+        uniqueViews: post.uniqueViews,
+        likes: post.likes,
+        comments: post.commentsCount,
+        shares: post.shareCount,
+        saves: post.saveCount,
+        totalWatchTime: post.totalWatchTime,
+        averageWatchTime: post.averageWatchTime,
+        completionRate: post.completionRate,
+        rewatchCount: post.repeatViews,
+        reach: post.reach,
+        impressions: post.impressions,
+      },
+      { contentType: 'post', createdAt: post.createdAt }
+    );
 
     console.log('✅ Recorded view for post:', postId, 'by user', userId);
 
-    res.status(200).json({ success: true, post: post.toObject ? post.toObject() : post });
+    res.status(200).json({ success: true, post: normalizedPost, analytics: normalizedPost.analytics });
   } catch (error) {
     console.error('❌ Record post view error:', error.message);
     res.status(500).json({ error: 'Error recording post view' });

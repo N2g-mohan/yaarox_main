@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import '../Api_services/auth_service.dart';
 import '../Api_services/api_config.dart';
+import '../Api_services/message_service.dart';
 import '../Api_services/post_service.dart';
 import '../Api_services/reel_service.dart';
 import '../Api_services/user_service.dart';
@@ -17,6 +20,8 @@ import 'service_page/edit_profile_page.dart';
 import 'service_page/post_detail_page.dart';
 import 'reels_feature/reel_detail_page.dart';
 import '../Screens/setting_page.dart';
+import 'post_screen/tagged_content_utils.dart';
+import 'analytics/analytics_page.dart';
 
 class ProfilePage extends StatefulWidget {
   final String? viewUserId; // If null, show current user's profile
@@ -56,6 +61,7 @@ class _ProfilePageState extends State<ProfilePage> {
   List<Map<String, dynamic>> myReels = [];
   List<Map<String, dynamic>> myTagged = [];
   List<Map<String, dynamic>> mySaved = [];
+  List<Map<String, dynamic>> mySavedReels = [];
   bool _isLoggedIn = false;
   String? _currentUserId;
   bool _isCurrentUserProfile = true;
@@ -88,8 +94,10 @@ class _ProfilePageState extends State<ProfilePage> {
     await _loadProfileData();
     await _loadUserPosts();
     await _loadUserReels();
+    await _loadTaggedContent();
     if (_isCurrentUserProfile) {
       await _loadSavedPosts();
+      await _loadSavedReels();
     }
   }
 
@@ -187,6 +195,63 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  /// ✅ Load content that mentions the viewed profile user
+  Future<void> _loadTaggedContent() async {
+    try {
+      final targetUserId = widget.viewUserId?.isNotEmpty == true
+          ? widget.viewUserId!
+          : (_currentUserId ?? '');
+
+      if (targetUserId.isEmpty) {
+        return;
+      }
+
+      final postsResponse = await postService.getAllPosts();
+      final reelsResponse = await reelService.getAllReels();
+
+      if (!mounted) return;
+
+      final taggedPosts = <Map<String, dynamic>>[];
+      if (postsResponse.success && postsResponse.data != null) {
+        for (final post in (postsResponse.data ?? [])) {
+          if (containsMentionInAnyField(post, targetUserId)) {
+            taggedPosts.add({
+              ...post,
+              'contentType': 'post',
+              'contentLabel': 'Post',
+            });
+          }
+        }
+      }
+
+      final taggedReels = <Map<String, dynamic>>[];
+      if (reelsResponse.success && reelsResponse.data != null) {
+        for (final reel in (reelsResponse.data ?? [])) {
+          if (containsMentionInAnyField(reel, targetUserId)) {
+            taggedReels.add({
+              ...reel,
+              'contentType': 'reel',
+              'contentLabel': 'Reel',
+            });
+          }
+        }
+      }
+
+      final combinedTagged = [...taggedPosts, ...taggedReels]
+        ..sort((a, b) {
+          final aDate = a['createdAt']?.toString() ?? '';
+          final bDate = b['createdAt']?.toString() ?? '';
+          return bDate.compareTo(aDate);
+        });
+
+      setState(() {
+        myTagged = combinedTagged;
+      });
+    } catch (e) {
+      print('❌ Error loading tagged content: $e');
+    }
+  }
+
   /// ✅ Load saved posts from API
   Future<void> _loadSavedPosts() async {
     try {
@@ -200,6 +265,22 @@ class _ProfilePageState extends State<ProfilePage> {
       }
     } catch (e) {
       print('❌ Error loading saved posts: $e');
+    }
+  }
+
+  /// ✅ Load saved reels from API
+  Future<void> _loadSavedReels() async {
+    try {
+      final response = await reelService.getSavedReels();
+      if (response.success && response.data != null) {
+        if (!mounted) return;
+        setState(() {
+          mySavedReels = response.data ?? [];
+        });
+        print('✅ Loaded ${mySavedReels.length} saved reels');
+      }
+    } catch (e) {
+      print('❌ Error loading saved reels: $e');
     }
   }
 
@@ -796,6 +877,14 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     const SizedBox(width: 8),
                     _buildLuxuryStat(
+                      value: (userProfile['reels'] ?? 0).toString(),
+                      label: 'Reels',
+                      onTap: () {
+                        debugPrint('Reels clicked');
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    _buildLuxuryStat(
                       value: (userProfile['followers'] ?? 0).toString(),
                       label: 'Followers',
                       onTap: () {
@@ -818,30 +907,44 @@ class _ProfilePageState extends State<ProfilePage> {
 
           const SizedBox(height: 20),
 
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              userProfile['username']?.toString().trim().isNotEmpty == true
-                  ? userProfile['username'].toString()
-                  : 'Your Name',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: _luxuryTextPrimary,
-                fontSize: 21,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.3,
-              ),
-            ),
-          ),
-
+          // Align(
+          //   alignment: Alignment.centerLeft,
+          //   child: Text(
+          //     userProfile['username']?.toString().trim().isNotEmpty == true
+          //         ? userProfile['username'].toString()
+          //         : 'Your Name',
+          //     maxLines: 1,
+          //     overflow: TextOverflow.ellipsis,
+          //     style: const TextStyle(
+          //       color: _luxuryTextPrimary,
+          //       fontSize: 21,
+          //       fontWeight: FontWeight.w800,
+          //       letterSpacing: -0.3,
+          //     ),
+          //   ),
+          // ),
           if (userProfile['fullName'] != null &&
               userProfile['fullName'].toString().trim().isNotEmpty) ...[
             const SizedBox(height: 4),
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                userProfile['fullName'].toString(),
+                userProfile['fullName'].toString().trim(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _luxuryGold,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Yaarox Member',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -881,6 +984,17 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildCurrentUserProfileActions() {
+    final profileId =
+        (_currentUserId ?? userProfile['_id'] ?? widget.viewUserId ?? '')
+            .toString();
+    final profileName =
+        userProfile['username']?.toString().trim().isNotEmpty == true
+        ? userProfile['username'].toString()
+        : userProfile['fullName']?.toString().trim().isNotEmpty == true
+        ? userProfile['fullName'].toString()
+        : 'My Profile';
+    final profileImage = userProfile['profilePicture']?.toString() ?? '';
+
     return Row(
       children: [
         Expanded(
@@ -918,8 +1032,306 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         ),
         const SizedBox(width: 10),
-        const ProfileMenuWidget(),
+        Expanded(
+          child: SizedBox(
+            height: 47,
+            child: OutlinedButton.icon(
+              onPressed: _showProfileAnalyticsOptions,
+              icon: const Icon(Icons.insights_rounded, size: 18),
+              label: const Text('Analytics'),
+              style: OutlinedButton.styleFrom(
+                elevation: 0,
+                foregroundColor: _luxuryPrimary,
+                side: const BorderSide(color: _luxuryBorder),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                textStyle: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        ProfileMenuWidget(
+          profileId: profileId,
+          profileName: profileName,
+          profileImage: profileImage,
+          isCurrentUserProfile: true,
+        ),
       ],
+    );
+  }
+
+  Future<void> _showProfileAnalyticsOptions() async {
+    if (!_isCurrentUserProfile) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => const AnalyticsPage()),
+      );
+      return;
+    }
+
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF0B1220),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Analytics',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Choose how you want to view your creator insights.',
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+              ),
+              const SizedBox(height: 18),
+              _analyticsOptionTile(
+                context,
+                icon: Icons.insights_rounded,
+                title: 'Creator overview',
+                subtitle: 'Combined posts and reels analytics',
+                value: 'owner',
+              ),
+              _analyticsOptionTile(
+                context,
+                icon: Icons.grid_view_rounded,
+                title: 'Post analytics',
+                subtitle: 'See analytics for all your posts',
+                value: 'posts',
+              ),
+              _analyticsOptionTile(
+                context,
+                icon: Icons.movie_creation_outlined,
+                title: 'Reel analytics',
+                subtitle: 'See analytics for all your reels',
+                value: 'reels',
+              ),
+              _analyticsOptionTile(
+                context,
+                icon: Icons.search_rounded,
+                title: 'Select specific post/reel',
+                subtitle: 'Choose a single item for engagement insights',
+                value: 'select',
+              ),
+              const SizedBox(height: 18),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (action == null) return;
+
+    if (action == 'owner') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => const AnalyticsPage()),
+      );
+      return;
+    }
+
+    if (action == 'posts') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const AnalyticsPage(contentType: 'post'),
+        ),
+      );
+      return;
+    }
+
+    if (action == 'reels') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const AnalyticsPage(contentType: 'reel'),
+        ),
+      );
+      return;
+    }
+
+    if (action == 'select') {
+      _showSelectContentAnalyticsDialog();
+    }
+  }
+
+  Widget _analyticsOptionTile(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String value,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        onTap: () => Navigator.pop(context, value),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        tileColor: const Color(0xFF111827),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: const Color(0xFF293048),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(icon, color: _luxuryPrimary, size: 22),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+          ),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showSelectContentAnalyticsDialog() async {
+    final selectedType = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF0B1220),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Select content type',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _analyticsOptionTile(
+                context,
+                icon: Icons.grid_view_rounded,
+                title: 'Post',
+                subtitle: 'Pick a post for detailed analytics',
+                value: 'post',
+              ),
+              _analyticsOptionTile(
+                context,
+                icon: Icons.movie_creation_outlined,
+                title: 'Reel',
+                subtitle: 'Pick a reel for detailed analytics',
+                value: 'reel',
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (selectedType == null) return;
+
+    final contentList = selectedType == 'post' ? myPosts : myReels;
+    final itemId = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF0B1220),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                selectedType == 'post' ? 'Select a post' : 'Select a reel',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (contentList.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    selectedType == 'post'
+                        ? 'No posts available yet.'
+                        : 'No reels available yet.',
+                    style: const TextStyle(
+                      color: Color(0xFF94A3B8),
+                      fontSize: 14,
+                    ),
+                  ),
+                )
+              else
+                ...contentList.take(6).map((item) {
+                  final title = selectedType == 'post'
+                      ? (item['caption'] ?? item['title'] ?? 'Untitled Post')
+                            .toString()
+                      : (item['caption'] ?? item['title'] ?? 'Untitled Reel')
+                            .toString();
+                  final views = item['views'] ?? 0;
+                  return ListTile(
+                    onTap: () => Navigator.pop(
+                      context,
+                      item['_id']?.toString() ?? item['id']?.toString(),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    tileColor: const Color(0xFF111827),
+                    title: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    subtitle: Text(
+                      '$views views',
+                      style: const TextStyle(color: Color(0xFF94A3B8)),
+                    ),
+                  );
+                }).toList(),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (itemId == null) return;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            AnalyticsPage(contentType: selectedType, contentId: itemId),
+      ),
     );
   }
 
@@ -1004,49 +1416,22 @@ class _ProfilePageState extends State<ProfilePage> {
 
             const SizedBox(width: 10),
 
-            Container(
-              width: 47,
-              height: 47,
-              decoration: BoxDecoration(
-                color: _luxurySurfaceLight,
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: _luxuryBorder),
-              ),
-              child: PopupMenuButton<String>(
-                color: _luxurySurfaceLight,
-                elevation: 18,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                icon: const Icon(
-                  Icons.more_horiz_rounded,
-                  color: _luxuryTextPrimary,
-                ),
-                onSelected: (value) {
-                  if (value == 'share') {
-                    _shareProfile();
-                  }
-                },
-                itemBuilder: (context) => [
-                  const PopupMenuItem<String>(
-                    value: 'share',
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.share_rounded,
-                          size: 19,
-                          color: _luxuryPrimary,
-                        ),
-                        SizedBox(width: 10),
-                        Text(
-                          'Share profile',
-                          style: TextStyle(color: _luxuryTextPrimary),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            ProfileMenuWidget(
+              profileId:
+                  (widget.viewUserId ??
+                          userProfile['_id'] ??
+                          _currentUserId ??
+                          '')
+                      .toString(),
+              profileName:
+                  userProfile['username']?.toString().trim().isNotEmpty == true
+                  ? userProfile['username'].toString()
+                  : userProfile['fullName']?.toString().trim().isNotEmpty ==
+                        true
+                  ? userProfile['fullName'].toString()
+                  : 'User Profile',
+              profileImage: userProfile['profilePicture']?.toString() ?? '',
+              isCurrentUserProfile: false,
             ),
           ],
         ),
@@ -1565,11 +1950,6 @@ class _ProfilePageState extends State<ProfilePage> {
 
                   const SizedBox(height: 20),
 
-                  // Existing HighlightSection yahan se rahega
-                  HighlightSection(editable: _isCurrentUserProfile),
-
-                  const SizedBox(height: 6),
-
                   Divider(
                     height: 1,
                     thickness: 1,
@@ -1702,16 +2082,37 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
         itemBuilder: (context, index) {
           final post = myPosts[index];
-          final imageUrl = getAbsoluteImageUrl(post['image']);
+          final mediaList =
+              (post['media'] is List && (post['media'] as List).isNotEmpty)
+              ? post['media'] as List
+              : ((post['images'] is List && (post['images'] as List).isNotEmpty)
+                    ? post['images'] as List
+                    : ((post['image'] != null &&
+                              post['image'].toString().isNotEmpty)
+                          ? [post['image']]
+                          : []));
+          final imageUrl = getAbsoluteImageUrl(
+            mediaList.isNotEmpty
+                ? (mediaList.first is Map && mediaList.first['url'] != null
+                      ? mediaList.first['url']?.toString()
+                      : mediaList.first?.toString())
+                : '',
+          );
 
           return GestureDetector(
-            onTap: () {
-              Navigator.push(
+            onTap: () async {
+              final updatedPost = await Navigator.push<Map<String, dynamic>>(
                 context,
                 MaterialPageRoute(
                   builder: (context) => PostDetailPage(post: post),
                 ),
               );
+
+              if (updatedPost != null && mounted) {
+                setState(() {
+                  myPosts[index] = updatedPost;
+                });
+              }
             },
             child: Container(
               decoration: BoxDecoration(
@@ -1771,6 +2172,39 @@ class _ProfilePageState extends State<ProfilePage> {
                         ),
                       ),
                     ),
+                    Positioned(
+                      left: 8,
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.50),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.remove_red_eye,
+                              size: 12,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '${post['views'] ?? 0}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1816,13 +2250,19 @@ class _ProfilePageState extends State<ProfilePage> {
               : null;
 
           return GestureDetector(
-            onTap: () {
-              Navigator.push(
+            onTap: () async {
+              final updatedReel = await Navigator.push<Map<String, dynamic>>(
                 context,
                 MaterialPageRoute(
                   builder: (context) => ReelDetailPage(reel: reel),
                 ),
               );
+
+              if (updatedReel != null && mounted) {
+                setState(() {
+                  myReels[index] = updatedReel;
+                });
+              }
             },
             child: Container(
               decoration: BoxDecoration(
@@ -1898,24 +2338,59 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                     ),
 
-                    const Positioned(
+                    Positioned(
                       left: 8,
                       bottom: 8,
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.smart_display_rounded,
-                            size: 14,
-                            color: Colors.white,
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'Reel',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 5,
                             ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.50),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.remove_red_eye,
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  '${reel['views'] ?? 0}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: const [
+                              Icon(
+                                Icons.smart_display_rounded,
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Reel',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -1934,8 +2409,9 @@ class _ProfilePageState extends State<ProfilePage> {
     if (myTagged.isEmpty) {
       return _buildLuxuryEmptyState(
         icon: Icons.person_pin_outlined,
-        title: 'No tagged posts',
-        subtitle: 'Posts where this profile is tagged will appear here.',
+        title: 'No tagged content',
+        subtitle:
+            'Posts and reels where this profile is tagged will appear here.',
       );
     }
 
@@ -1953,50 +2429,169 @@ class _ProfilePageState extends State<ProfilePage> {
           childAspectRatio: 0.92,
         ),
         itemBuilder: (context, index) {
-          final post = myTagged[index];
-          final imageUrl = getAbsoluteImageUrl(post['image']);
+          final item = myTagged[index];
+          final isReel = item['contentType'] == 'reel';
+          final contentLabel =
+              item['contentLabel']?.toString() ?? (isReel ? 'Reel' : 'Post');
 
-          return Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withOpacity(0.08)),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(15),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.network(
-                    imageUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        color: _luxurySurfaceLight,
-                        child: const Icon(
-                          Icons.image_not_supported_rounded,
-                          color: _luxuryTextSecondary,
-                        ),
-                      );
-                    },
+          final mediaList = isReel
+              ? []
+              : ((item['media'] is List && (item['media'] as List).isNotEmpty)
+                    ? item['media'] as List
+                    : ((item['images'] is List &&
+                              (item['images'] as List).isNotEmpty)
+                          ? item['images'] as List
+                          : ((item['image'] != null &&
+                                    item['image'].toString().isNotEmpty)
+                                ? [item['image']]
+                                : [])));
+
+          final imageUrl = isReel
+              ? getAbsoluteImageUrl(item['thumbnail']?.toString() ?? '')
+              : getAbsoluteImageUrl(
+                  mediaList.isNotEmpty
+                      ? (mediaList.first is Map &&
+                                mediaList.first['url'] != null
+                            ? mediaList.first['url']?.toString()
+                            : mediaList.first?.toString())
+                      : '',
+                );
+
+          return GestureDetector(
+            onTap: () async {
+              if (isReel) {
+                final updatedReel = await Navigator.push<Map<String, dynamic>>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ReelDetailPage(reel: item),
                   ),
-                  Positioned(
-                    top: 7,
-                    right: 7,
-                    child: Container(
-                      width: 25,
-                      height: 25,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.45),
-                        shape: BoxShape.circle,
+                );
+
+                if (updatedReel != null && mounted) {
+                  setState(() {
+                    myTagged[index] = updatedReel;
+                  });
+                }
+              } else {
+                final updatedPost = await Navigator.push<Map<String, dynamic>>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => PostDetailPage(post: item),
+                  ),
+                );
+
+                if (updatedPost != null && mounted) {
+                  setState(() {
+                    myTagged[index] = updatedPost;
+                  });
+                }
+              }
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withOpacity(0.08)),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (isReel)
+                      (imageUrl.isNotEmpty
+                          ? Image.network(
+                              imageUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) {
+                                return Container(
+                                  color: _luxurySurfaceLight,
+                                  child: const Icon(
+                                    Icons.video_library_rounded,
+                                    color: _luxuryTextSecondary,
+                                  ),
+                                );
+                              },
+                            )
+                          : Container(
+                              color: _luxurySurfaceLight,
+                              child: const Icon(
+                                Icons.video_library_rounded,
+                                color: _luxuryTextSecondary,
+                              ),
+                            ))
+                    else
+                      Image.network(
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            color: _luxurySurfaceLight,
+                            child: const Icon(
+                              Icons.image_not_supported_rounded,
+                              color: _luxuryTextSecondary,
+                            ),
+                          );
+                        },
                       ),
-                      child: const Icon(
-                        Icons.person_pin_rounded,
-                        color: Colors.white,
-                        size: 14,
+                    Positioned(
+                      top: 7,
+                      right: 7,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.55),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              isReel
+                                  ? Icons.play_arrow_rounded
+                                  : Icons.person_pin_rounded,
+                              color: Colors.white,
+                              size: 11,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              contentLabel,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      left: 7,
+                      bottom: 7,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.5),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'Tagged',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -2006,84 +2601,241 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildSavedPosts() {
-    if (mySaved.isEmpty) {
+    final hasSavedPosts = mySaved.isNotEmpty;
+    final hasSavedReels = mySavedReels.isNotEmpty;
+
+    if (!hasSavedPosts && !hasSavedReels) {
       return _buildLuxuryEmptyState(
         icon: Icons.bookmark_border_rounded,
-        title: 'No saved posts',
-        subtitle:
-            'Posts you save for later will appear in this private collection.',
+        title: 'No saved content',
+        subtitle: 'Saved posts and reels will appear here for quick access.',
       );
     }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-      child: GridView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        shrinkWrap: true,
-        padding: EdgeInsets.zero,
-        itemCount: mySaved.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          mainAxisSpacing: 7,
-          crossAxisSpacing: 7,
-          childAspectRatio: 0.92,
-        ),
-        itemBuilder: (context, index) {
-          final post = mySaved[index];
-          final imageUrl = getAbsoluteImageUrl(post['image']);
-
-          return Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withOpacity(0.08)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (hasSavedPosts) ...[
+            Text(
+              'Saved Posts (${mySaved.length})',
+              style: TextStyle(
+                color: _luxuryTextPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
+              ),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(15),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.network(
-                    imageUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) {
-                      return Container(
-                        color: _luxurySurfaceLight,
-                        child: const Icon(
-                          Icons.image_not_supported_rounded,
-                          color: _luxuryTextSecondary,
-                        ),
-                      );
-                    },
-                  ),
-                  Positioned(
-                    top: 7,
-                    right: 7,
-                    child: Container(
-                      width: 25,
-                      height: 25,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.45),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.bookmark_rounded,
-                        color: _luxuryGold,
-                        size: 14,
+            const SizedBox(height: 10),
+            GridView.builder(
+              physics: const NeverScrollableScrollPhysics(),
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: mySaved.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 7,
+                crossAxisSpacing: 7,
+                childAspectRatio: 0.92,
+              ),
+              itemBuilder: (context, index) {
+                final post = mySaved[index];
+                final mediaList =
+                    (post['media'] is List &&
+                        (post['media'] as List).isNotEmpty)
+                    ? post['media'] as List
+                    : ((post['images'] is List &&
+                              (post['images'] as List).isNotEmpty)
+                          ? post['images'] as List
+                          : ((post['image'] != null &&
+                                    post['image'].toString().isNotEmpty)
+                                ? [post['image']]
+                                : []));
+                final imageUrl = getAbsoluteImageUrl(
+                  mediaList.isNotEmpty
+                      ? (mediaList.first is Map
+                            ? mediaList.first['url']?.toString()
+                            : mediaList.first?.toString())
+                      : '',
+                );
+
+                return GestureDetector(
+                  onTap: () async {
+                    final updatedPost =
+                        await Navigator.push<Map<String, dynamic>>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => PostDetailPage(post: post),
+                          ),
+                        );
+
+                    if (updatedPost != null && mounted) {
+                      setState(() {
+                        mySaved[index] = updatedPost;
+                      });
+                    }
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(15),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.network(
+                            imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                color: _luxurySurfaceLight,
+                                child: const Icon(
+                                  Icons.image_not_supported_rounded,
+                                  color: _luxuryTextSecondary,
+                                ),
+                              );
+                            },
+                          ),
+                          Positioned(
+                            top: 7,
+                            right: 7,
+                            child: Container(
+                              width: 25,
+                              height: 25,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.45),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.bookmark_rounded,
+                                color: _luxuryGold,
+                                size: 14,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ],
+                );
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (hasSavedReels) ...[
+            Text(
+              'Saved Reels (${mySavedReels.length})',
+              style: TextStyle(
+                color: _luxuryTextPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 16,
               ),
             ),
-          );
-        },
+            const SizedBox(height: 10),
+            GridView.builder(
+              physics: const NeverScrollableScrollPhysics(),
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              itemCount: mySavedReels.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 7,
+                crossAxisSpacing: 7,
+                childAspectRatio: 0.92,
+              ),
+              itemBuilder: (context, index) {
+                final reel = mySavedReels[index];
+                final thumbnailUrl =
+                    reel['thumbnailUrl']?.toString() ??
+                    reel['videoUrl']?.toString() ??
+                    '';
+                final imageUrl = getAbsoluteImageUrl(thumbnailUrl);
+
+                return GestureDetector(
+                  onTap: () async {
+                    final updatedReel =
+                        await Navigator.push<Map<String, dynamic>>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => ReelDetailPage(reel: reel),
+                          ),
+                        );
+
+                    if (updatedReel != null && mounted) {
+                      setState(() {
+                        mySavedReels[index] = updatedReel;
+                      });
+                    }
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(15),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.network(
+                            imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                color: _luxurySurfaceLight,
+                                child: const Icon(
+                                  Icons.play_circle_outline_rounded,
+                                  color: _luxuryTextSecondary,
+                                ),
+                              );
+                            },
+                          ),
+                          Positioned(
+                            top: 7,
+                            right: 7,
+                            child: Container(
+                              width: 25,
+                              height: 25,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.45),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.video_library_rounded,
+                                color: _luxuryGold,
+                                size: 14,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
 class ProfileMenuWidget extends StatefulWidget {
-  const ProfileMenuWidget({super.key});
+  final String profileId;
+  final String profileName;
+  final String profileImage;
+  final bool isCurrentUserProfile;
+
+  const ProfileMenuWidget({
+    super.key,
+    required this.profileId,
+    required this.profileName,
+    required this.profileImage,
+    required this.isCurrentUserProfile,
+  });
 
   @override
   State<ProfileMenuWidget> createState() => _ProfileMenuWidgetState();
@@ -2092,6 +2844,518 @@ class ProfileMenuWidget extends StatefulWidget {
 class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
   final GlobalKey _menuKey = GlobalKey();
   bool isPrivate = true;
+  bool isHiddenFromCurrentUser = false;
+
+  String get _profileLink =>
+      'https://yaaroxapp.example/user/${widget.profileId}';
+
+  String get _profileDeepLink {
+    final encodedName = Uri.encodeComponent(widget.profileName);
+    final encodedImage = Uri.encodeComponent(widget.profileImage);
+    return 'yaarox://user/${widget.profileId}?name=$encodedName&image=$encodedImage';
+  }
+
+  Future<void> _copyProfileLink() async {
+    await Clipboard.setData(ClipboardData(text: _profileLink));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Profile link copied to clipboard')),
+    );
+  }
+
+  Future<void> _shareProfileExternally() async {
+    final text = 'Check out ${widget.profileName} on YaaroX:\n$_profileLink';
+    await Share.share(text);
+  }
+
+  Future<void> _shareProfileInChat() async {
+    if (widget.profileId.isEmpty) return;
+
+    final authService = AuthService();
+    final userService = UserService();
+    final messageService = MessageService();
+    final currentUserId = await authService.getUserId();
+    if (!mounted || currentUserId == null || currentUserId.isEmpty) return;
+
+    final TextEditingController searchController = TextEditingController();
+    final List<Map<String, dynamic>> followingUsers = [];
+    final List<Map<String, dynamic>> searchResults = [];
+    bool hasLoadedFollowing = false;
+    bool isSearching = false;
+    bool isSending = false;
+    final Set<String> selectedUserIds = <String>{};
+    StateSetter? sheetSetter;
+
+    Map<String, dynamic> normalizeUser(Map<String, dynamic> user) {
+      final rawId =
+          user['_id']?.toString() ??
+          user['id']?.toString() ??
+          user['userId']?.toString() ??
+          '';
+      final id = rawId.isNotEmpty ? rawId : user['userId']?.toString() ?? '';
+      return {
+        ...user,
+        '_id': id,
+        'id': id,
+        'userId': id,
+        'username':
+            user['username']?.toString() ??
+            user['fullName']?.toString() ??
+            'Unknown',
+        'profilePicture': user['profilePicture']?.toString() ?? '',
+      };
+    }
+
+    Future<void> loadFollowing() async {
+      if (currentUserId.isEmpty) return;
+      final response = await userService.getFollowing(currentUserId);
+      if (!mounted) return;
+      if (response.success && response.data != null) {
+        final users = (response.data ?? [])
+            .map((item) {
+              return normalizeUser(Map<String, dynamic>.from(item as Map));
+            })
+            .where((user) => user['_id']?.toString().isNotEmpty == true)
+            .toList();
+
+        sheetSetter?.call(() {
+          followingUsers
+            ..clear()
+            ..addAll(users);
+          if (searchController.text.trim().isEmpty) {
+            searchResults
+              ..clear()
+              ..addAll(users);
+          }
+        });
+      }
+    }
+
+    Future<void> searchFollowing(String query) async {
+      final trimmed = query.trim();
+      if (trimmed.isEmpty) {
+        sheetSetter?.call(() {
+          searchResults
+            ..clear()
+            ..addAll(followingUsers);
+          isSearching = false;
+        });
+        return;
+      }
+
+      sheetSetter?.call(() {
+        isSearching = true;
+      });
+
+      final response = await userService.searchUsers(trimmed);
+      if (!mounted) return;
+      if (response.success) {
+        final results = (response.data ?? []).map((item) {
+          return normalizeUser(Map<String, dynamic>.from(item as Map));
+        }).toList();
+        sheetSetter?.call(() {
+          searchResults
+            ..clear()
+            ..addAll(results);
+          isSearching = false;
+        });
+      } else {
+        sheetSetter?.call(() {
+          searchResults.clear();
+          isSearching = false;
+        });
+      }
+    }
+
+    Future<void> sendToUsers() async {
+      if (selectedUserIds.isEmpty) return;
+
+      sheetSetter?.call(() {
+        isSending = true;
+      });
+
+      final message = _profileDeepLink;
+      final List<Future<ApiResponse<Map<String, dynamic>>>> sendFutures = [];
+
+      for (final userId in selectedUserIds) {
+        sendFutures.add(
+          messageService.sendMessage(receiverId: userId, content: message),
+        );
+      }
+
+      final responses = await Future.wait(sendFutures);
+
+      if (!mounted) return;
+      if (responses.every((response) => response.success)) {
+        Navigator.pop(context);
+        if (selectedUserIds.length == 1) {
+          final selectedUser = searchResults.firstWhere(
+            (user) => user['_id']?.toString() == selectedUserIds.first,
+            orElse: () => <String, dynamic>{},
+          );
+          if (selectedUser.isNotEmpty) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ChatPage(
+                  userName: selectedUser['username']?.toString() ?? 'User',
+                  otherUserId: selectedUserIds.first,
+                  userImage: selectedUser['profilePicture']?.toString(),
+                ),
+              ),
+            );
+          }
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              selectedUserIds.length == 1
+                  ? 'Profile shared in chat'
+                  : 'Profile shared to ${selectedUserIds.length} chats',
+            ),
+          ),
+        );
+      } else {
+        sheetSetter?.call(() {
+          isSending = false;
+        });
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Unable to send in some chats')),
+          );
+        }
+      }
+    }
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, sheetState) {
+            sheetSetter = sheetState;
+            if (!hasLoadedFollowing) {
+              hasLoadedFollowing = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) async {
+                await loadFollowing();
+              });
+            }
+
+            return Container(
+              height: MediaQuery.of(sheetContext).size.height * 0.75,
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
+              ),
+              decoration: const BoxDecoration(
+                color: Color(0xFF11141D),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Share profile in chat',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: searchController,
+                    onChanged: searchFollowing,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                      ),
+                      hintText: 'Search followers or users',
+                      hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+                      filled: true,
+                      fillColor: const Color(0xFF1A2234),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Expanded(
+                    child: isSearching
+                        ? const Center(child: CircularProgressIndicator())
+                        : searchResults.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'No users found',
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: searchResults.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final user = searchResults[index];
+                              final userName =
+                                  user['username']?.toString() ?? 'Unknown';
+                              final imageUrl =
+                                  user['profilePicture']?.toString() ?? '';
+
+                              final userId = user['_id']?.toString() ?? '';
+                              final isSelected = userId.isNotEmpty
+                                  ? selectedUserIds.contains(userId)
+                                  : false;
+
+                              return Container(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF131A28),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? const Color(0xFFFFB547)
+                                        : Colors.white12,
+                                  ),
+                                ),
+                                child: ListTile(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  leading: CircleAvatar(
+                                    radius: 22,
+                                    backgroundColor: const Color(0xFF161D29),
+                                    backgroundImage: imageUrl.isNotEmpty
+                                        ? NetworkImage(
+                                            getAbsoluteImageUrl(imageUrl),
+                                          )
+                                        : null,
+                                    child: imageUrl.isEmpty
+                                        ? const Icon(
+                                            Icons.person_rounded,
+                                            color: Colors.white54,
+                                          )
+                                        : null,
+                                  ),
+                                  title: Text(
+                                    userName,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  trailing: Checkbox(
+                                    value: isSelected,
+                                    activeColor: const Color(0xFFFFB547),
+                                    checkColor: const Color(0xFF15100A),
+                                    onChanged: (value) {
+                                      if (userId.isEmpty) return;
+                                      sheetState(() {
+                                        if (value == true) {
+                                          selectedUserIds.add(userId);
+                                        } else {
+                                          selectedUserIds.remove(userId);
+                                        }
+                                      });
+                                    },
+                                  ),
+                                  onTap: () {
+                                    if (userId.isEmpty) return;
+                                    sheetState(() {
+                                      if (selectedUserIds.contains(userId)) {
+                                        selectedUserIds.remove(userId);
+                                      } else {
+                                        selectedUserIds.add(userId);
+                                      }
+                                    });
+                                  },
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(
+                      onPressed: selectedUserIds.isEmpty || isSending
+                          ? null
+                          : sendToUsers,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFFB547),
+                        foregroundColor: const Color(0xFF15100A),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                      ),
+                      child: Text(
+                        isSending
+                            ? 'Sending...'
+                            : selectedUserIds.length == 1
+                            ? 'Send in chat'
+                            : 'Send to ${selectedUserIds.length} chats',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _showProfileShareSheet() async {
+    if (widget.profileId.isEmpty) return;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Container(
+          height: MediaQuery.of(sheetContext).size.height * 0.7,
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
+          ),
+          decoration: const BoxDecoration(
+            color: Color(0xFF11141D),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Share ${widget.profileName.isNotEmpty ? widget.profileName : 'profile'}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.profileName,
+                          style: const TextStyle(color: Color(0xFF94A3B8)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (widget.profileImage.isNotEmpty)
+                    CircleAvatar(
+                      radius: 22,
+                      backgroundImage: NetworkImage(
+                        getAbsoluteImageUrl(widget.profileImage),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF161B27),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: QrImageView(
+                    data: _profileLink,
+                    version: QrVersions.auto,
+                    size: 182,
+                    backgroundColor: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131A28),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _profileLink,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _copyProfileLink,
+                      icon: const Icon(
+                        Icons.copy_rounded,
+                        color: Color(0xFFFFB547),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _shareProfileExternally,
+                      icon: const Icon(Icons.share_rounded),
+                      label: const Text('Share externally'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4F8CFF),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _shareProfileInChat,
+                      icon: const Icon(Icons.chat_rounded),
+                      label: const Text('Share in chat'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFFB547),
+                        foregroundColor: const Color(0xFF15100A),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   void _showPopupMenu(BuildContext context) async {
     final RenderBox button =
@@ -2127,15 +3391,23 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
           ),
         ),
         PopupMenuItem(
-          value: 'status',
+          value: 'visibility',
           child: ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(
-              isPrivate ? Icons.lock_rounded : Icons.public_rounded,
+              widget.isCurrentUserProfile
+                  ? (isPrivate ? Icons.lock_rounded : Icons.public_rounded)
+                  : (isHiddenFromCurrentUser
+                        ? Icons.visibility_off_rounded
+                        : Icons.visibility_rounded),
               color: const Color(0xFF8B5CF6),
             ),
             title: Text(
-              'Profile Status: ${isPrivate ? 'Private' : 'Public'}',
+              widget.isCurrentUserProfile
+                  ? 'Profile Status: ${isPrivate ? 'Private' : 'Public'}'
+                  : (isHiddenFromCurrentUser
+                        ? 'Unhide profile from current user'
+                        : 'Hide profile from current user'),
               style: const TextStyle(color: Colors.white),
             ),
           ),
@@ -2146,17 +3418,14 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
     if (!mounted) return;
 
     if (value == 'share') {
-      // ✅ Safe snackbar usage without context warning
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Profile Share clicked")),
-          );
-        }
-      });
-    } else if (value == 'status') {
+      _showProfileShareSheet();
+    } else if (value == 'visibility') {
       setState(() {
-        isPrivate = !isPrivate;
+        if (widget.isCurrentUserProfile) {
+          isPrivate = !isPrivate;
+        } else {
+          isHiddenFromCurrentUser = !isHiddenFromCurrentUser;
+        }
       });
     }
   }
@@ -2179,412 +3448,6 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
           ),
         ),
         child: const Icon(Icons.menu_rounded, size: 21),
-      ),
-    );
-  }
-}
-
-class HighlightSection extends StatefulWidget {
-  final bool editable;
-
-  const HighlightSection({super.key, this.editable = true});
-
-  @override
-  HighlightSectionState createState() => HighlightSectionState();
-}
-
-class HighlightSectionState extends State<HighlightSection> {
-  static const Color _highlightBackground = Color(0xFF111827);
-  static const Color _highlightSurface = Color(0xFF1A2234);
-  static const Color _highlightPrimary = Color(0xFFFFB547);
-  static const Color _highlightGold = Color(0xFFFFD28A);
-  static const Color _highlightPurple = Color(0xFF8B5CF6);
-  static const Color _highlightText = Color(0xFFF8FAFC);
-  static const Color _highlightTextSecondary = Color(0xFF94A3B8);
-
-  List<Map<String, dynamic>> highlights = [];
-
-  Future<void> _addHighlightFromGallery() async {
-    final ImagePicker picker = ImagePicker();
-    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
-
-    if (image != null) {
-      String title = '';
-      File imageFile = File(image.path);
-
-      await showDialog(
-        context: context,
-        builder: (ctx) {
-          return AlertDialog(
-            backgroundColor: const Color(0xFF151D2D),
-            surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-              side: BorderSide(color: Colors.white.withOpacity(0.08)),
-            ),
-            title: const Text(
-              'Add Highlight',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Image.file(
-                    imageFile,
-                    height: 150,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  style: const TextStyle(color: Colors.white),
-                  cursorColor: const Color(0xFFFFB547),
-                  decoration: InputDecoration(
-                    labelText: 'Enter title',
-                    labelStyle: const TextStyle(color: Color(0xFF94A3B8)),
-                    filled: true,
-                    fillColor: Colors.white.withOpacity(0.05),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(15),
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(15),
-                      borderSide: const BorderSide(color: Color(0xFFFFB547)),
-                    ),
-                  ),
-                  onChanged: (value) => title = value,
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(color: Color(0xFF94A3B8)),
-                ),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  if (title.trim().isEmpty) return;
-
-                  setState(() {
-                    highlights.insert(0, {'title': title, 'image': imageFile});
-                  });
-
-                  Navigator.of(ctx).pop();
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFFB547),
-                  foregroundColor: const Color(0xFF17110A),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                ),
-                child: const Text(
-                  'Add',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ],
-          );
-        },
-      );
-    }
-  }
-
-  Future<void> _editHighlightTitle(int index) async {
-    String updatedTitle = highlights[index]['title']?.toString() ?? '';
-
-    final TextEditingController titleController = TextEditingController(
-      text: updatedTitle,
-    );
-
-    await showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: const Color(0xFF151D2D),
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: BorderSide(color: Colors.white.withOpacity(0.08)),
-          ),
-          title: const Text(
-            'Edit Highlight',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-          ),
-          content: TextField(
-            controller: titleController,
-            style: const TextStyle(color: Colors.white),
-            cursorColor: const Color(0xFFFFB547),
-            decoration: InputDecoration(
-              labelText: 'New title',
-              labelStyle: const TextStyle(color: Color(0xFF94A3B8)),
-              filled: true,
-              fillColor: Colors.white.withOpacity(0.05),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(15),
-                borderSide: const BorderSide(color: Color(0xFFFFB547)),
-              ),
-            ),
-            onChanged: (value) {
-              updatedTitle = value;
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text(
-                'Cancel',
-                style: TextStyle(color: Color(0xFF94A3B8)),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final String cleanTitle = titleController.text.trim();
-
-                if (cleanTitle.isNotEmpty) {
-                  setState(() {
-                    highlights[index]['title'] = cleanTitle;
-                  });
-                }
-
-                Navigator.of(ctx).pop();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFFB547),
-                foregroundColor: const Color(0xFF17110A),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(13),
-                ),
-              ),
-              child: const Text(
-                'Update',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    titleController.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.fromLTRB(16, 17, 16, 14),
-      decoration: BoxDecoration(
-        color: _highlightBackground.withOpacity(0.88),
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: Colors.white.withOpacity(0.07)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.22),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 37,
-                height: 37,
-                decoration: BoxDecoration(
-                  color: _highlightPrimary.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: _highlightPrimary,
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Highlights',
-                      style: TextStyle(
-                        color: _highlightText,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
-                    ),
-                    SizedBox(height: 2),
-                    Text(
-                      'Your favourite moments',
-                      style: TextStyle(
-                        color: _highlightTextSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 15),
-
-          SizedBox(
-            height: 96,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              physics: const ClampingScrollPhysics(),
-              children: [
-                ...List.generate(highlights.length, (index) {
-                  final item = highlights[index];
-
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 14),
-                    child: GestureDetector(
-                      onTap: widget.editable
-                          ? () => _editHighlightTitle(index)
-                          : null,
-                      child: SizedBox(
-                        width: 67,
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 62,
-                              height: 62,
-                              padding: const EdgeInsets.all(2),
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  colors: [
-                                    _highlightGold,
-                                    _highlightPrimary,
-                                    _highlightPurple,
-                                  ],
-                                ),
-                              ),
-                              child: Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: const BoxDecoration(
-                                  color: _highlightBackground,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: CircleAvatar(
-                                  backgroundColor: _highlightSurface,
-                                  backgroundImage: FileImage(item['image']),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 7),
-                            Text(
-                              item['title'].toString(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: _highlightText,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-
-                if (widget.editable)
-                  GestureDetector(
-                    onTap: _addHighlightFromGallery,
-                    child: SizedBox(
-                      width: 67,
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 62,
-                            height: 62,
-                            decoration: BoxDecoration(
-                              color: _highlightSurface,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: _highlightPrimary.withOpacity(0.5),
-                                width: 1.5,
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.add_rounded,
-                              color: _highlightPrimary,
-                              size: 27,
-                            ),
-                          ),
-                          const SizedBox(height: 7),
-                          const Text(
-                            'New',
-                            style: TextStyle(
-                              color: _highlightText,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                if (!widget.editable && highlights.isEmpty)
-                  Container(
-                    width: 230,
-                    padding: const EdgeInsets.symmetric(horizontal: 15),
-                    decoration: BoxDecoration(
-                      color: _highlightSurface.withOpacity(0.65),
-                      borderRadius: BorderRadius.circular(17),
-                      border: Border.all(color: Colors.white.withOpacity(0.05)),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(
-                          Icons.collections_bookmark_outlined,
-                          color: _highlightTextSecondary,
-                          size: 24,
-                        ),
-                        SizedBox(width: 11),
-                        Expanded(
-                          child: Text(
-                            'No highlights available',
-                            style: TextStyle(
-                              color: _highlightTextSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

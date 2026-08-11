@@ -14,6 +14,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late TextEditingController _usernameController;
   late TextEditingController _fullNameController;
   late TextEditingController _bioController;
+  late TextEditingController _dobController;
+
+  String? _selectedGender;
 
   bool _isLoading = false;
   final AuthService authService = AuthService();
@@ -36,12 +39,23 @@ class _EditProfilePageState extends State<EditProfilePage> {
     );
 
     _fullNameController = TextEditingController(
-      text: widget.userProfile['fullName'] ?? '',
+      text: widget.userProfile['fullName']?.toString().trim().isNotEmpty == true
+          ? widget.userProfile['fullName'].toString().trim()
+          : 'Yaarox Member',
     );
 
     _bioController = TextEditingController(
       text: widget.userProfile['bio'] ?? '',
     );
+
+    _dobController = TextEditingController(
+      text: widget.userProfile['dateOfBirth']?.toString().trim() ?? '',
+    );
+
+    _selectedGender =
+        widget.userProfile['gender']?.toString().trim().isNotEmpty == true
+        ? widget.userProfile['gender'].toString().trim()
+        : null;
   }
 
   @override
@@ -49,6 +63,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     _usernameController.dispose();
     _fullNameController.dispose();
     _bioController.dispose();
+    _dobController.dispose();
     super.dispose();
   }
 
@@ -60,12 +75,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
       return;
     }
 
+    final fullNameValue = _fullNameController.text.trim().isEmpty
+        ? 'Yaarox Member'
+        : _fullNameController.text.trim();
+
     setState(() => _isLoading = true);
 
     final result = await authService.updateProfile(
       username: _usernameController.text.trim(),
-      fullName: _fullNameController.text.trim(),
+      fullName: fullNameValue,
       bio: _bioController.text.trim(),
+      gender: _selectedGender?.trim().isNotEmpty == true
+          ? _selectedGender!.trim()
+          : null,
+      dateOfBirth: _dobController.text.trim().isNotEmpty
+          ? _dobController.text.trim()
+          : null,
     );
 
     setState(() => _isLoading = false);
@@ -361,6 +386,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
           const SizedBox(height: 23),
           _buildDivider(),
           const SizedBox(height: 23),
+          _buildGenderFieldSection(),
+          const SizedBox(height: 23),
+          _buildDivider(),
+          const SizedBox(height: 23),
+          _buildDateOfBirthFieldSection(),
+          const SizedBox(height: 23),
+          _buildDivider(),
+          const SizedBox(height: 23),
           _buildTextFieldSection(
             label: 'Bio',
             description: 'Share a short introduction about yourself',
@@ -504,6 +537,237 @@ class _EditProfilePageState extends State<EditProfilePage> {
         ),
       ],
     );
+  }
+
+  Widget _buildGenderFieldSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: _primaryGold.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: _primaryGold.withValues(alpha: 0.16)),
+              ),
+              child: const Icon(
+                Icons.wc_rounded,
+                color: _primaryGold,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 11),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Gender',
+                    style: TextStyle(
+                      color: _textPrimary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Optional detail for your profile',
+                    style: TextStyle(
+                      color: _textSecondary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 13),
+        DropdownButtonFormField<String>(
+          value: _selectedGender,
+          isExpanded: true,
+          decoration: InputDecoration(
+            hintText: 'Select gender',
+            hintStyle: TextStyle(
+              color: _textSecondary.withValues(alpha: 0.55),
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+            ),
+            filled: true,
+            fillColor: _background.withValues(alpha: 0.58),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 17,
+              vertical: 16,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: BorderSide(
+                color: _borderColor.withValues(alpha: 0.92),
+                width: 1,
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: const BorderSide(color: _primaryGold, width: 1.35),
+            ),
+          ),
+          dropdownColor: _surfaceLight,
+          style: const TextStyle(
+            color: _textPrimary,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+          ),
+          iconEnabledColor: _primaryGold,
+          items: const [
+            DropdownMenuItem(value: 'Male', child: Text('Male')),
+            DropdownMenuItem(value: 'Female', child: Text('Female')),
+            DropdownMenuItem(value: 'Non-binary', child: Text('Non-binary')),
+            DropdownMenuItem(
+              value: 'Prefer not to say',
+              child: Text('Prefer not to say'),
+            ),
+          ],
+          onChanged: (value) {
+            setState(() {
+              _selectedGender = value;
+            });
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDateOfBirthFieldSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: _primaryGold.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: _primaryGold.withValues(alpha: 0.16)),
+              ),
+              child: const Icon(
+                Icons.cake_rounded,
+                color: _primaryGold,
+                size: 18,
+              ),
+            ),
+            const SizedBox(width: 11),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Date of birth',
+                    style: TextStyle(
+                      color: _textPrimary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                  SizedBox(height: 3),
+                  Text(
+                    'Optional detail kept private in your profile',
+                    style: TextStyle(
+                      color: _textSecondary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 13),
+        TextField(
+          controller: _dobController,
+          readOnly: true,
+          enabled: !_isLoading,
+          cursorColor: _primaryGold,
+          style: const TextStyle(
+            color: _textPrimary,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+            height: 1.4,
+          ),
+          decoration: InputDecoration(
+            hintText: 'Select date of birth',
+            hintStyle: TextStyle(
+              color: _textSecondary.withValues(alpha: 0.55),
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+            ),
+            filled: true,
+            fillColor: _background.withValues(alpha: 0.58),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 17,
+              vertical: 16,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: BorderSide(
+                color: _borderColor.withValues(alpha: 0.92),
+                width: 1,
+              ),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(17),
+              borderSide: const BorderSide(color: _primaryGold, width: 1.35),
+            ),
+            suffixIcon: IconButton(
+              onPressed: _isLoading ? null : _pickDateOfBirth,
+              icon: const Icon(
+                Icons.calendar_today_rounded,
+                color: _primaryGold,
+              ),
+            ),
+          ),
+          onTap: _isLoading ? null : _pickDateOfBirth,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickDateOfBirth() async {
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(1900),
+      lastDate: DateTime.now(),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.dark(
+              primary: _EditProfilePageState._primaryGold,
+              onPrimary: Color(0xFF17130B),
+              surface: _EditProfilePageState._surface,
+              onSurface: _EditProfilePageState._textPrimary,
+            ),
+            dialogBackgroundColor: _EditProfilePageState._surface,
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (pickedDate != null) {
+      setState(() {
+        _dobController.text =
+            '${pickedDate.year.toString().padLeft(4, '0')}-${pickedDate.month.toString().padLeft(2, '0')}-${pickedDate.day.toString().padLeft(2, '0')}';
+      });
+    }
   }
 
   Widget _buildDivider() {

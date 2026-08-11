@@ -5,8 +5,11 @@ import connectDB from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import postRoutes from './routes/postRoutes.js';
 import reelRoutes from './routes/reelRoutes.js';
+import challengeRoutes from './routes/challengeRoutes.js';
 import messageRoutes from './routes/messageRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import analyticsRoutes from './routes/analyticsRoutes.js';
+import { seedChallengeTemplates } from './utils/challengeSeed.js';
 import { uploadsDir } from './middlewares/multer.js';
 
 // 🚀 Initialize Express app
@@ -43,6 +46,7 @@ app.use((req, res, next) => {
 const startServer = async () => {
   try {
     await connectDB();
+    await seedChallengeTemplates();
   } catch (error) {
     console.log('⚠️ MongoDB not available, running in offline mode');
     console.log('💡 To use MongoDB: Install locally (mongod) or setup MongoDB Atlas');
@@ -52,8 +56,10 @@ const startServer = async () => {
   app.use('/api/auth', authRoutes);
   app.use('/api/posts', postRoutes);
   app.use('/api/reels', reelRoutes);
+  app.use('/api/challenges', challengeRoutes);
   app.use('/api/messages', messageRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/analytics', analyticsRoutes);
 
   // ✅ Health check
   app.get('/health', (req, res) => {

@@ -2,6 +2,12 @@ import 'package:flutter/material.dart';
 import '../Api_services/auth_service.dart';
 import '../Api_services/api_config.dart';
 import '../Api_services/message_service.dart';
+import '../Api_services/post_service.dart';
+import '../Api_services/reel_service.dart';
+import '../Api_services/user_service.dart';
+import '../Main_page/profile_page.dart';
+import '../Main_page/service_page/post_detail_page.dart';
+import '../Main_page/reels_feature/reel_detail_page.dart';
 
 class ChatPage extends StatefulWidget {
   final String userName;
@@ -33,6 +39,7 @@ class _ChatPageState extends State<ChatPage> {
 
   List<Map<String, dynamic>> messages = [];
   Set<String> deletedMessageIds = {};
+  final Map<String, Map<String, dynamic>> _sharedContentCache = {};
 
   static const Color _background = Color(0xFF07090F);
   static const Color _surface = Color(0xFF11141D);
@@ -723,6 +730,9 @@ class _ChatPageState extends State<ChatPage> {
           final bool isMine = senderId == _currentUserId;
 
           return GestureDetector(
+            onTap: () {
+              _handleMessageTap(msg['content'] ?? '');
+            },
             onLongPress: isMine
                 ? () {
                     _showDeleteMessageDialog(messageId);
@@ -739,12 +749,181 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
+  String _sanitizeShareId(String rawId) {
+    return rawId.replaceAll(RegExp(r'[.,;!?\)\]]+$'), '');
+  }
+
+  Map<String, String>? _parseShareLink(String content) {
+    final text = content.trim();
+    final postMatch = RegExp(r'yaarox://post/([^\s]+)').firstMatch(text);
+    if (postMatch != null) {
+      final rawId = postMatch.group(1) ?? '';
+      final id = _sanitizeShareId(rawId);
+      if (id.isNotEmpty) {
+        return {'type': 'post', 'id': id};
+      }
+    }
+
+    final reelMatch = RegExp(r'yaarox://reel/([^\s]+)').firstMatch(text);
+    if (reelMatch != null) {
+      final rawId = reelMatch.group(1) ?? '';
+      final id = _sanitizeShareId(rawId);
+      if (id.isNotEmpty) {
+        return {'type': 'reel', 'id': id};
+      }
+    }
+
+    return null;
+  }
+
+  Map<String, String>? _parseProfileShare(String content) {
+    final text = content.trim();
+    final profileMatch = RegExp(r'yaarox://user/[^\s]+').firstMatch(text);
+    if (profileMatch == null) {
+      return null;
+    }
+
+    final link = profileMatch.group(0) ?? '';
+    final uri = link.isEmpty ? null : Uri.tryParse(link);
+    if (uri == null) {
+      return null;
+    }
+
+    final id = uri.pathSegments.isNotEmpty ? uri.pathSegments.last : '';
+    if (id.isEmpty) {
+      return null;
+    }
+
+    final rawName = uri.queryParameters['name'] ?? '';
+    final rawImage = uri.queryParameters['image'] ?? '';
+
+    return {
+      'type': 'profile',
+      'id': id,
+      'name': rawName.isEmpty ? 'Profile' : Uri.decodeComponent(rawName),
+      'image': rawImage.isEmpty ? '' : Uri.decodeComponent(rawImage),
+    };
+  }
+
+  String _resolveImageValue(dynamic value) {
+    if (value == null) return '';
+
+    if (value is Map) {
+      final map = Map<String, dynamic>.from(value);
+      final url = map['url'] ?? map['image'] ?? map['mediaUrl'] ?? map['src'];
+      return url?.toString() ?? '';
+    }
+
+    return value.toString().trim();
+  }
+
+  String _extractPostPreviewImage(Map<String, dynamic> post) {
+    final media = post['media'];
+    if (media is List && media.isNotEmpty) {
+      final first = media.first;
+      if (first is Map) {
+        final value = _resolveImageValue(first['url'] ?? first['image']);
+        if (value.isNotEmpty) return value;
+      } else {
+        final value = _resolveImageValue(first);
+        if (value.isNotEmpty) return value;
+      }
+    }
+
+    final images = post['images'];
+    if (images is List && images.isNotEmpty) {
+      final first = images.first;
+      if (first is Map) {
+        final value = _resolveImageValue(first['url'] ?? first['image']);
+        if (value.isNotEmpty) return value;
+      } else {
+        final value = _resolveImageValue(first);
+        if (value.isNotEmpty) return value;
+      }
+    }
+
+    final image = post['image'];
+    if (image is List && image.isNotEmpty) {
+      final first = image.first;
+      final value = _resolveImageValue(first);
+      if (value.isNotEmpty) return value;
+    }
+
+    final single = _resolveImageValue(image);
+    if (single.isNotEmpty) return single;
+
+    return '';
+  }
+
+  String _extractReelPreviewImage(Map<String, dynamic> reel) {
+    final candidates = [
+      reel['thumbnail'],
+      reel['thumbnailUrl'],
+      reel['cover'],
+      reel['videoUrl'],
+    ];
+
+    for (final candidate in candidates) {
+      final value = _resolveImageValue(candidate);
+      if (value.isNotEmpty) return value;
+    }
+
+    return '';
+  }
+
+  Future<Map<String, dynamic>?> _loadSharedProfile(String id) async {
+    final cacheKey = 'profile:$id';
+    if (_sharedContentCache.containsKey(cacheKey)) {
+      return _sharedContentCache[cacheKey];
+    }
+
+    final response = await UserService().getUserById(id);
+    Map<String, dynamic>? content;
+
+    if (response.success && response.data != null) {
+      content = Map<String, dynamic>.from(response.data!);
+      _sharedContentCache[cacheKey] = content;
+    }
+
+    return content;
+  }
+
+  Future<Map<String, dynamic>?> _loadSharedContent(
+    String type,
+    String id,
+  ) async {
+    final cacheKey = '$type:$id';
+    if (_sharedContentCache.containsKey(cacheKey)) {
+      return _sharedContentCache[cacheKey];
+    }
+
+    Map<String, dynamic>? content;
+    if (type == 'post') {
+      final response = await PostService().getPost(id);
+      if (response.success && response.data != null) {
+        content = Map<String, dynamic>.from(response.data!);
+      }
+    } else if (type == 'reel') {
+      final response = await ReelService().getReel(id);
+      if (response.success && response.data != null) {
+        content = Map<String, dynamic>.from(response.data!);
+      }
+    }
+
+    if (content != null) {
+      _sharedContentCache[cacheKey] = content;
+    }
+    return content;
+  }
+
   Widget _buildMessageBubble({
     required dynamic content,
     required String? senderPic,
     required bool isMine,
   }) {
     final bool hasSenderPicture = senderPic != null && senderPic.isNotEmpty;
+    final shareLink = _parseShareLink(content?.toString() ?? '');
+    final profileShare = _parseProfileShare(content?.toString() ?? '');
 
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
@@ -812,21 +991,343 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   ],
                 ),
-                child: Text(
-                  content.toString(),
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    height: 1.4,
-                    fontWeight: FontWeight.w500,
-                    color: isMine ? const Color(0xFF19140B) : _textPrimary,
-                  ),
-                ),
+                child: shareLink != null
+                    ? FutureBuilder<Map<String, dynamic>?>(
+                        future: _loadSharedContent(
+                          shareLink['type'] ?? '',
+                          shareLink['id'] ?? '',
+                        ),
+                        builder: (context, snapshot) {
+                          final sharedData = snapshot.data;
+                          final isLoading =
+                              snapshot.connectionState ==
+                              ConnectionState.waiting;
+                          final isPost = shareLink['type'] == 'post';
+                          final title = sharedData != null
+                              ? (isPost
+                                    ? sharedData['caption']?.toString() ??
+                                          sharedData['title']?.toString() ??
+                                          'Shared a post'
+                                    : sharedData['caption']?.toString() ??
+                                          sharedData['title']?.toString() ??
+                                          'Shared a reel')
+                              : (isPost ? 'Shared a post' : 'Shared a reel');
+
+                          final imageValue = sharedData != null
+                              ? (isPost
+                                    ? sharedData['image']?.toString() ??
+                                          sharedData['mediaUrl']?.toString() ??
+                                          ''
+                                    : sharedData['thumbnail']?.toString() ??
+                                          sharedData['thumbnailUrl']
+                                              ?.toString() ??
+                                          sharedData['videoUrl']?.toString() ??
+                                          '')
+                              : '';
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    isPost
+                                        ? Icons.image_rounded
+                                        : Icons.ondemand_video_rounded,
+                                    size: 16,
+                                    color: isMine
+                                        ? const Color(0xFF19140B)
+                                        : _lightGold,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      isPost
+                                          ? 'Shared a post'
+                                          : 'Shared a reel',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: isMine
+                                            ? const Color(0xFF19140B)
+                                            : _lightGold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: isMine
+                                      ? const Color(
+                                          0xFF22190C,
+                                        ).withValues(alpha: 0.12)
+                                      : const Color(0xFF232A3A),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Row(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        width: 56,
+                                        height: 56,
+                                        color: const Color(0xFF161D29),
+                                        child: imageValue.isNotEmpty
+                                            ? Image.network(
+                                                getAbsoluteImageUrl(imageValue),
+                                                fit: BoxFit.cover,
+                                                errorBuilder:
+                                                    (
+                                                      context,
+                                                      error,
+                                                      stackTrace,
+                                                    ) {
+                                                      return const Icon(
+                                                        Icons
+                                                            .broken_image_rounded,
+                                                        color: Colors.white54,
+                                                      );
+                                                    },
+                                              )
+                                            : const Icon(
+                                                Icons
+                                                    .image_not_supported_rounded,
+                                                color: Colors.white54,
+                                              ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: isMine
+                                                  ? const Color(0xFF19140B)
+                                                  : _textPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            isLoading
+                                                ? 'Loading preview...'
+                                                : 'Tap to view ${isPost ? 'post' : 'reel'}',
+                                            style: TextStyle(
+                                              fontSize: 12.2,
+                                              fontWeight: FontWeight.w600,
+                                              color: isMine
+                                                  ? const Color(
+                                                      0xFF22190C,
+                                                    ).withValues(alpha: 0.8)
+                                                  : _textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      )
+                    : profileShare != null
+                    ? FutureBuilder<Map<String, dynamic>?>(
+                        future: _loadSharedProfile(
+                          profileShare['id']?.toString() ?? '',
+                        ),
+                        builder: (context, snapshot) {
+                          final profileData = snapshot.data;
+                          final bool isLoading =
+                              snapshot.connectionState ==
+                              ConnectionState.waiting;
+                          final String resolvedName = profileData != null
+                              ? profileData['username']?.toString() ??
+                                    profileShare['name'] ??
+                                    'Profile'
+                              : profileShare['name'] ?? 'Profile';
+                          final String resolvedImage = profileData != null
+                              ? profileData['profilePicture']?.toString() ?? ''
+                              : profileShare['image'] ?? '';
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.person_rounded,
+                                    size: 16,
+                                    color: Color(0xFF19140B),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Shared a profile',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: isMine
+                                            ? const Color(0xFF19140B)
+                                            : _lightGold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: isMine
+                                      ? const Color(
+                                          0xFF22190C,
+                                        ).withValues(alpha: 0.12)
+                                      : const Color(0xFF232A3A),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 16,
+                                      backgroundColor: const Color(0xFF161D29),
+                                      backgroundImage: resolvedImage.isNotEmpty
+                                          ? NetworkImage(
+                                              getAbsoluteImageUrl(
+                                                resolvedImage,
+                                              ),
+                                            )
+                                          : null,
+                                      child: resolvedImage.isEmpty
+                                          ? const Icon(
+                                              Icons.person_rounded,
+                                              color: Colors.white54,
+                                              size: 16,
+                                            )
+                                          : null,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        resolvedName,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: isMine
+                                              ? const Color(0xFF19140B)
+                                              : _textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                isLoading
+                                    ? 'Loading profile...'
+                                    : 'Tap to view profile',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: isMine
+                                      ? const Color(
+                                          0xFF22190C,
+                                        ).withValues(alpha: 0.82)
+                                      : _textSecondary,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      )
+                    : Text(
+                        content.toString(),
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          height: 1.4,
+                          fontWeight: FontWeight.w500,
+                          color: isMine
+                              ? const Color(0xFF19140B)
+                              : _textPrimary,
+                        ),
+                      ),
               ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  void _handleMessageTap(dynamic content) async {
+    final text = content?.toString() ?? '';
+    final profileMatch = RegExp(r'yaarox://user/[^\s]+').firstMatch(text);
+    final postMatch = RegExp(
+      r'yaarox://post/([0-9a-fA-F]{24})',
+    ).firstMatch(text);
+    final reelMatch = RegExp(
+      r'yaarox://reel/([0-9a-fA-F]{24})',
+    ).firstMatch(text);
+
+    if (profileMatch != null) {
+      final link = profileMatch.group(0) ?? '';
+      final uri = link.isEmpty ? null : Uri.tryParse(link);
+      final profileId = uri?.pathSegments.isNotEmpty == true
+          ? uri!.pathSegments.last
+          : '';
+      if (profileId.isEmpty) return;
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ProfilePage(viewUserId: profileId)),
+      );
+      return;
+    }
+
+    if (postMatch != null) {
+      final postId = _sanitizeShareId(postMatch.group(1) ?? '');
+      if (postId.isEmpty) return;
+
+      final response = await PostService().getPost(postId);
+      if (!mounted) return;
+      if (response.success && response.data != null) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PostDetailPage(post: response.data!),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (reelMatch != null) {
+      final reelId = _sanitizeShareId(reelMatch.group(1) ?? '');
+      if (reelId.isEmpty) return;
+
+      final response = await ReelService().getReel(reelId);
+      if (!mounted) return;
+      if (response.success && response.data != null) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ReelDetailPage(reel: response.data!),
+          ),
+        );
+      }
+    }
   }
 
   void _showDeleteMessageDialog(String messageId) {

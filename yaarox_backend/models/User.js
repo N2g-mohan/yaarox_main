@@ -13,12 +13,24 @@ const UserSchema = new mongoose.Schema(
     },
     fullName: {
       type: String,
-      default: '',
+      default: 'Yaarox Member',
       maxlength: 100,
+    },
+    gender: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 30,
+    },
+    dateOfBirth: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 20,
     },
     email: {
       type: String,
-      required: [true, 'Email is required'],
+      // required: [true, 'Email is required'],
       unique: true,
       match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/, 'Please provide a valid email'],
     },
@@ -27,6 +39,13 @@ const UserSchema = new mongoose.Schema(
       required: [true, 'Password is required'],
       minlength: 6,
       select: false, // Don't return password by default
+    },
+    passwordResetToken: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpires: {
+      type: Date,
     },
     profilePicture: {
       type: String,
@@ -53,6 +72,10 @@ const UserSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    reels: {
+      type: Number,
+      default: 0,
+    },
     followersList: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -69,6 +92,12 @@ const UserSchema = new mongoose.Schema(
       {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Post',
+      },
+    ],
+    savedReels: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Reel',
       },
     ],
     createdAt: {

@@ -20,10 +20,14 @@ class PostService {
   /// ✅ GET ALL POSTS
   Future<ApiResponse<List<Map<String, dynamic>>>> getAllPosts() async {
     try {
-      final response = await http.get(
-        Uri.parse(_baseUrl),
-        headers: {'Content-Type': 'application/json'},
-      );
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+      final headers = {'Content-Type': 'application/json'};
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+
+      final response = await http.get(Uri.parse(_baseUrl), headers: headers);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -39,8 +43,13 @@ class PostService {
 
   /// ✅ CREATE POST
   Future<ApiResponse<Map<String, dynamic>>> createPost({
-    required String title,
-    String? description,
+    required String caption,
+    String? hashtags,
+    String? location,
+    String? visibility,
+    bool allowComments = true,
+    bool allowLikes = true,
+    bool allowShare = true,
     String? image,
   }) async {
     try {
@@ -61,8 +70,13 @@ class PostService {
           'Content-Type': 'application/json',
         },
         body: jsonEncode({
-          'title': title,
-          'description': description ?? '',
+          'caption': caption,
+          'hashtags': hashtags ?? '',
+          'location': location ?? '',
+          'visibility': visibility ?? 'public',
+          'allowComments': allowComments,
+          'allowLikes': allowLikes,
+          'allowShare': allowShare,
           'image': image,
         }),
       );
@@ -208,6 +222,44 @@ class PostService {
     }
   }
 
+  /// ✅ RECORD POST VIEW
+  Future<ApiResponse<Map<String, dynamic>>> recordPostView(
+    String postId,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$postId/view'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data['post']);
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to record post view',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
   /// ✅ DELETE POST
   Future<ApiResponse<Map<String, dynamic>>> deletePost(String postId) async {
     try {
@@ -246,6 +298,10 @@ class PostService {
     String? title,
     String? description,
     String? image,
+    String? visibility,
+    bool? allowComments,
+    bool? allowLikes,
+    bool? allowShare,
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -268,6 +324,10 @@ class PostService {
           if (title != null) 'title': title,
           if (description != null) 'description': description,
           if (image != null) 'image': image,
+          if (visibility != null) 'visibility': visibility,
+          if (allowComments != null) 'allowComments': allowComments,
+          if (allowLikes != null) 'allowLikes': allowLikes,
+          if (allowShare != null) 'allowShare': allowShare,
         }),
       );
 
@@ -285,8 +345,16 @@ class PostService {
   /// ✅ UPLOAD POST WITH IMAGE (Multipart)
   Future<ApiResponse<Map<String, dynamic>>> uploadPost({
     List<File>? imageFiles,
-    required String title,
-    String? description,
+    required String caption,
+    String? hashtags,
+    String? location,
+    String? visibility,
+    String? category,
+    List<String>? mentions,
+    bool allowComments = true,
+    bool allowLikes = true,
+    bool allowShare = true,
+    bool uploadHD = true,
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -306,8 +374,16 @@ class PostService {
       request.headers['Authorization'] = 'Bearer $token';
 
       // Add fields
-      request.fields['title'] = title;
-      request.fields['description'] = description ?? '';
+      request.fields['caption'] = caption;
+      request.fields['hashtags'] = hashtags ?? '';
+      request.fields['mentions'] = mentions?.join(',') ?? '';
+      request.fields['category'] = category ?? '';
+      request.fields['location'] = location ?? '';
+      request.fields['visibility'] = visibility ?? 'public';
+      request.fields['allowComments'] = allowComments.toString();
+      request.fields['allowLikes'] = allowLikes.toString();
+      request.fields['allowShare'] = allowShare.toString();
+      request.fields['uploadHD'] = uploadHD.toString();
 
       // Add files - allow multiple images under 'images' field
       if (imageFiles != null && imageFiles.isNotEmpty) {
@@ -331,10 +407,24 @@ class PostService {
         final data = jsonDecode(responseBody);
         return ApiResponse(success: true, data: data['post']);
       } else {
-        final error = jsonDecode(responseBody);
+        String errorMessage = 'Failed to create post';
+        try {
+          final error = jsonDecode(responseBody);
+          if (error is Map<String, dynamic> && error['error'] != null) {
+            errorMessage = error['error'].toString();
+          } else if (error is String && error.isNotEmpty) {
+            errorMessage = error;
+          }
+        } catch (_) {
+          if (responseBody.trim().isNotEmpty) {
+            errorMessage = responseBody.trim();
+          }
+        }
         return ApiResponse(
           success: false,
-          error: error['error'] ?? 'Failed to create post',
+          error: errorMessage.isNotEmpty
+              ? errorMessage
+              : 'Failed to create post (${response.statusCode})',
         );
       }
     } catch (e) {
@@ -374,6 +464,42 @@ class PostService {
     }
   }
 
+  /// ✅ SHARE POST
+  Future<ApiResponse<Map<String, dynamic>>> sharePost(String postId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$postId/share'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data);
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to share post',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
   /// ✅ GET SAVED POSTS
   Future<ApiResponse<List<Map<String, dynamic>>>> getSavedPosts() async {
     try {
@@ -403,6 +529,96 @@ class PostService {
         return ApiResponse(
           success: false,
           error: 'Failed to fetch saved posts',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ TOGGLE POST PREFERENCE
+  Future<ApiResponse<Map<String, dynamic>>> togglePostPreference({
+    required String postId,
+    required String action,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$postId/preference'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'action': action}),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(
+          success: true,
+          data: data['post'] ?? data['data'] ?? data,
+        );
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error:
+              error['error'] ??
+              error['message'] ??
+              'Failed to update preference',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ REPORT POST
+  Future<ApiResponse<Map<String, dynamic>>> reportPost({
+    required String postId,
+    required String reason,
+    String? details,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$postId/report'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'reason': reason, 'details': details ?? ''}),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(
+          success: true,
+          data: data['report'] ?? data['data'] ?? data,
+        );
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? error['message'] ?? 'Failed to report post',
         );
       }
     } catch (e) {

@@ -1,5 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
-// import 'dart:io';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
@@ -24,17 +25,17 @@ class ReelService {
   /// ✅ GET ALL REELS
   Future<ApiResponse<List<Map<String, dynamic>>>> getAllReels() async {
     try {
-      final response = await http.get(
-        Uri.parse(_baseUrl),
-        headers: {'Content-Type': 'application/json'},
-      );
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+      final headers = {'Content-Type': 'application/json'};
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+
+      final response = await http.get(Uri.parse(_baseUrl), headers: headers);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        // Debug: print server response for troubleshooting username fields
-        try {
-          print('DEBUG getAllReels response: ${response.body}');
-        } catch (_) {}
         final reels = List<Map<String, dynamic>>.from(data['reels'] ?? []);
         return ApiResponse(success: true, data: reels);
       } else {
@@ -152,6 +153,46 @@ class ReelService {
     }
   }
 
+  /// ✅ RECORD REEL VIEW
+  Future<ApiResponse<Map<String, dynamic>>> recordReelView(
+    String reelId, {
+    int duration = 0,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$reelId/view'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'duration': duration}),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data['reel']);
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to record reel view',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
   /// ✅ LIKE REEL
   Future<ApiResponse<Map<String, dynamic>>> likeReel(String reelId) async {
     try {
@@ -178,6 +219,169 @@ class ReelService {
         return ApiResponse(success: true, data: data['reel']);
       } else {
         return ApiResponse(success: false, error: 'Failed to like reel');
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ UPDATE REEL
+  Future<ApiResponse<Map<String, dynamic>>> updateReel(
+    String reelId, {
+    String? title,
+    String? description,
+    String? visibility,
+    bool? allowComments,
+    bool? allowLikes,
+    bool? allowShare,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.put(
+        Uri.parse('$_baseUrl/$reelId'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          if (title != null) 'title': title,
+          if (description != null) 'description': description,
+          if (visibility != null) 'visibility': visibility,
+          if (allowComments != null) 'allowComments': allowComments,
+          if (allowLikes != null) 'allowLikes': allowLikes,
+          if (allowShare != null) 'allowShare': allowShare,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data['reel']);
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to update reel',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ SAVE REEL
+  Future<ApiResponse<Map<String, dynamic>>> saveReel(String reelId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$reelId/save'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data);
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to save reel',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ SHARE REEL
+  Future<ApiResponse<Map<String, dynamic>>> shareReel(String reelId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$reelId/share'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+
+        return ApiResponse(success: true, data: data);
+      } else {
+        final error = jsonDecode(response.body);
+
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to share reel',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ GET SAVED REELS
+  Future<ApiResponse<List<Map<String, dynamic>>>> getSavedReels() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.get(
+        Uri.parse('$_baseUrl/saved'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final reels = List<Map<String, dynamic>>.from(data['reels'] ?? []);
+        return ApiResponse(success: true, data: reels);
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to fetch saved reels',
+        );
       }
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
@@ -220,6 +424,96 @@ class ReelService {
     }
   }
 
+  /// ✅ TOGGLE REEL PREFERENCE
+  Future<ApiResponse<Map<String, dynamic>>> toggleReelPreference({
+    required String reelId,
+    required String action,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$reelId/preference'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'action': action}),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(
+          success: true,
+          data: data['reel'] ?? data['data'] ?? data,
+        );
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error:
+              error['error'] ??
+              error['message'] ??
+              'Failed to update preference',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ REPORT REEL
+  Future<ApiResponse<Map<String, dynamic>>> reportReel({
+    required String reelId,
+    required String reason,
+    String? details,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$reelId/report'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'reason': reason, 'details': details ?? ''}),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(
+          success: true,
+          data: data['report'] ?? data['data'] ?? data,
+        );
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? error['message'] ?? 'Failed to report reel',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
   /// ✅ DELETE REEL
   Future<ApiResponse<Map<String, dynamic>>> deleteReel(String reelId) async {
     try {
@@ -253,15 +547,101 @@ class ReelService {
   }
 
   /// ✅ UPLOAD REEL WITH VIDEO (Multipart)
-  // Future<ApiResponse<Map<String, dynamic>>> uploadReel({
-  //   required File videoFile,
-  //   required ReelSettingsModel settings,
-  //   required ReelEditSession editSession,
-  //   File? thumbnailFile,
-  //   void Function(double progress)? onProgress,
-  //   ReelUploadCancelToken? cancelToken,
-  //   bool asDraft = false,
-  // }) async {
+  Future<ApiResponse<Map<String, dynamic>>> uploadReel({
+    required File videoFile,
+    required String caption,
+    String? hashtags,
+    String? location,
+    String? visibility,
+    String? category,
+    List<String>? mentions,
+    bool allowComments = true,
+    bool allowLikes = true,
+    bool allowShare = true,
+    bool allowRemix = true,
+    bool hideLikes = false,
+    bool allowDownload = true,
+    bool allowDuet = true,
+    bool uploadHD = true,
+    bool muteOriginalAudio = false,
+    File? thumbnailFile,
+    bool asDraft = false,
+  }) async {
+    try {
+      if (!await videoFile.exists()) {
+        return ApiResponse(
+          success: false,
+          error: 'Reel video file was not found',
+        );
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final endpoint = asDraft ? '$_baseUrl/draft' : _baseUrl;
+      final request = http.MultipartRequest('POST', Uri.parse(endpoint));
+      request.headers['Authorization'] = 'Bearer $token';
+
+      request.fields['caption'] = caption;
+      request.fields['description'] = caption;
+      request.fields['hashtags'] = hashtags ?? '';
+      request.fields['mentions'] = mentions?.join(',') ?? '';
+      request.fields['category'] = category ?? '';
+      request.fields['location'] = location ?? '';
+      request.fields['visibility'] = visibility ?? 'public';
+      request.fields['allowComments'] = allowComments.toString();
+      request.fields['allowLikes'] = allowLikes.toString();
+      request.fields['allowShare'] = allowShare.toString();
+      request.fields['allowRemix'] = allowRemix.toString();
+      request.fields['hideLikes'] = hideLikes.toString();
+      request.fields['allowDownload'] = allowDownload.toString();
+      request.fields['allowDuet'] = allowDuet.toString();
+      request.fields['uploadHD'] = uploadHD.toString();
+      request.fields['muteOriginalAudio'] = muteOriginalAudio.toString();
+      request.fields['status'] = asDraft ? 'draft' : 'published';
+
+      request.files.add(
+        await http.MultipartFile.fromPath('video', videoFile.path),
+      );
+
+      if (thumbnailFile != null && await thumbnailFile.exists()) {
+        request.files.add(
+          await http.MultipartFile.fromPath('thumbnail', thumbnailFile.path),
+        );
+      }
+
+      final response = await request.send().timeout(
+        const Duration(seconds: 120),
+        onTimeout: () {
+          throw TimeoutException('Upload timed out after 120 seconds');
+        },
+      );
+      final responseBody = await response.stream.bytesToString();
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        final data = jsonDecode(responseBody);
+        return ApiResponse(
+          success: true,
+          data: data['reel'] ?? data['data'] ?? data,
+        );
+      }
+
+      final error = jsonDecode(responseBody);
+      return ApiResponse(
+        success: false,
+        error: error['error'] ?? 'Failed to create reel',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Upload error: $e');
+    }
+  }
   //   try {
   //     // Validate video file exists
   //     if (!await videoFile.exists()) {

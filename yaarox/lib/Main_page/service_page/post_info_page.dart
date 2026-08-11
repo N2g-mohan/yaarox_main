@@ -1,8 +1,10 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 
 import '../../../Api_services/post_service.dart';
+import '../../../Api_services/user_service.dart';
 import '../home_page.dart';
 
 class PostInfoPage extends StatefulWidget {
@@ -26,10 +28,17 @@ class _PostInfoPageState extends State<PostInfoPage> {
   bool _isLoading = false;
   bool _allowComments = true;
   bool _hideLikeCount = false;
-  bool _hdUpload = true;
+  bool _allowShare = true;
+  bool _hdUpload = false;
+
+  final UserService _userService = UserService();
+  final List<Map<String, dynamic>> _taggedUsers = [];
+  final List<Map<String, dynamic>> _userSearchResults = [];
+  bool _isSearchingUsers = false;
 
   int _currentImageIndex = 0;
-  String _privacy = 'Public';
+  String _visibility = 'public';
+  String? _selectedCategory;
 
   String? _errorMessage;
 
@@ -61,6 +70,13 @@ class _PostInfoPageState extends State<PostInfoPage> {
       return;
     }
 
+    if (_selectedCategory == null || _selectedCategory!.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Please select a category before uploading';
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -68,25 +84,25 @@ class _PostInfoPageState extends State<PostInfoPage> {
 
     try {
       final postService = PostService();
+      final normalizedCaption = _normalizeCaption(_captionController.text);
+      final mentions = _getSelectedMentions(
+        _extractMentions(_captionController.text),
+      );
+      final hashtags = _extractHashtags(_captionController.text);
+      final uploadFiles = await _prepareUploadImages();
 
       final response = await postService.uploadPost(
-        imageFiles: widget.imageFiles,
-
-        // Backend abhi title/description leta hai,
-        // isliye caption ko title me bhej rahe hain.
-        title: _captionController.text.trim(),
-
-        description:
-            '''
-              ${_captionController.text.trim()}
-
-              Location: ${_locationController.text.trim()}
-              Tags: ${_tagsController.text.trim()}
-              Privacy: $_privacy
-              Allow Comments: $_allowComments
-              Hide Like Count: $_hideLikeCount
-              HD Upload: $_hdUpload
-            ''',
+        imageFiles: uploadFiles,
+        caption: normalizedCaption,
+        hashtags: hashtags,
+        mentions: mentions,
+        location: _locationController.text.trim(),
+        visibility: _visibility,
+        category: _selectedCategory,
+        allowComments: _allowComments,
+        allowLikes: !_hideLikeCount,
+        allowShare: _allowShare,
+        uploadHD: _hdUpload,
       );
 
       if (!mounted) return;
@@ -105,18 +121,75 @@ class _PostInfoPageState extends State<PostInfoPage> {
           (route) => false,
         );
       } else {
+        final errorMessage = response.error?.trim().isNotEmpty == true
+            ? response.error!
+            : 'Failed to upload post';
         setState(() {
-          _errorMessage = response.error ?? 'Failed to upload post';
-
+          _errorMessage = errorMessage;
           _isLoading = false;
         });
+        _showUploadErrorDialog(errorMessage);
       }
     } catch (e) {
+      final errorMessage = 'Upload error: ${e.toString()}';
       setState(() {
-        _errorMessage = 'Error: $e';
+        _errorMessage = errorMessage;
         _isLoading = false;
       });
+      _showUploadErrorDialog(errorMessage);
     }
+  }
+
+  String _normalizeCaption(String value) {
+    return value
+        .replaceAll(RegExp(r'\r\n'), '\n')
+        .split('\n')
+        .map((line) => line.replaceAll(RegExp(r'\s+'), ' ').trim())
+        .where((line) => line.isNotEmpty)
+        .join('\n')
+        .trim();
+  }
+
+  Future<void> _showUploadErrorDialog(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Upload failed'),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  List<String> _extractMentions(String caption) {
+    final matches = RegExp(r'@([\w.]+)').allMatches(caption).toList();
+    return matches.map((match) => match.group(1)!).toSet().toList();
+  }
+
+  String _extractHashtags(String caption, [String manualTags = '']) {
+    final tags = <String>{};
+
+    for (final match in RegExp(r'#([A-Za-z0-9_]+)').allMatches(caption)) {
+      tags.add(match.group(1)!.toLowerCase());
+    }
+
+    for (final tag in manualTags.split(RegExp(r'[,\s]+'))) {
+      final cleaned = tag.trim().toLowerCase();
+      if (cleaned.isNotEmpty && cleaned.startsWith('#')) {
+        tags.add(cleaned.substring(1));
+      }
+    }
+
+    return tags.join(',');
   }
 
   void _saveDraft() {
@@ -578,9 +651,12 @@ class _PostInfoPageState extends State<PostInfoPage> {
           _optionTile(
             icon: Icons.person_add_alt_1_rounded,
             title: 'Tag people',
-            subtitle: _tagsController.text.isEmpty
+            subtitle: _taggedUsers.isEmpty
                 ? 'Add username like @mohan'
-                : _tagsController.text,
+                : _taggedUsers
+                      .map((user) => '@${user['username'] ?? ''}')
+                      .where((value) => value.trim().isNotEmpty)
+                      .join(', '),
             onTap: _showTagSheet,
           ),
           _sectionDivider(),
@@ -596,8 +672,15 @@ class _PostInfoPageState extends State<PostInfoPage> {
           _optionTile(
             icon: Icons.lock_outline_rounded,
             title: 'Audience',
-            subtitle: _privacy,
-            onTap: _showPrivacySheet,
+            subtitle: _visibility,
+            onTap: _showVisibilitySheet,
+          ),
+          _sectionDivider(),
+          _optionTile(
+            icon: Icons.category_rounded,
+            title: 'Category',
+            subtitle: _selectedCategory ?? 'Select a category',
+            onTap: _showCategorySheet,
           ),
         ],
       ),
@@ -631,6 +714,20 @@ class _PostInfoPageState extends State<PostInfoPage> {
             onChanged: (value) {
               setState(() {
                 _hideLikeCount = value;
+              });
+            },
+          ),
+          _sectionDivider(),
+          _switchTile(
+            icon: Icons.ios_share_rounded,
+            title: 'Allow sharing',
+            subtitle: _allowShare
+                ? 'Others can share this post'
+                : 'Post can only be viewed and not shared',
+            value: _allowShare,
+            onChanged: (value) {
+              setState(() {
+                _allowShare = value;
               });
             },
           ),
@@ -1063,13 +1160,465 @@ class _PostInfoPageState extends State<PostInfoPage> {
   }
 
   void _showTagSheet() {
-    _showInputSheet(
-      title: 'Tag people',
-      subtitle: 'Mention people who appear in this post',
-      hint: '@username, @friend',
-      icon: Icons.person_add_alt_1_rounded,
-      controller: _tagsController,
+    _tagsController.clear();
+    _userSearchResults.clear();
+    _isSearchingUsers = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(0.72),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, sheetSetState) {
+            return Container(
+              height: MediaQuery.of(sheetContext).size.height * 0.74,
+              padding: EdgeInsets.fromLTRB(
+                20,
+                12,
+                20,
+                MediaQuery.viewInsetsOf(sheetContext).bottom + 22,
+              ),
+              decoration: BoxDecoration(
+                color: _surfaceLight,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(30),
+                ),
+                border: Border(
+                  top: BorderSide(color: _luxuryGold.withOpacity(0.20)),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.42),
+                    blurRadius: 40,
+                    offset: const Offset(0, -15),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 46,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: _textSecondary.withOpacity(0.28),
+                      borderRadius: BorderRadius.circular(100),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: _luxuryGold.withOpacity(0.11),
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(
+                            color: _luxuryGold.withOpacity(0.17),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.person_add_alt_1_rounded,
+                          color: _luxuryGold,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'Tag people',
+                          style: TextStyle(
+                            color: _textPrimary,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  TextField(
+                    controller: _tagsController,
+                    autofocus: true,
+                    cursorColor: _luxuryGold,
+                    style: const TextStyle(color: _textPrimary, fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: 'Type username or user ID',
+                      hintStyle: TextStyle(
+                        color: _textSecondary.withOpacity(0.62),
+                      ),
+                      prefixIcon: Icon(
+                        Icons.search_rounded,
+                        color: _luxuryGold,
+                        size: 20,
+                      ),
+                      filled: true,
+                      fillColor: _background.withOpacity(0.52),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: BorderSide.none,
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: const BorderSide(color: _borderColor),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        borderSide: const BorderSide(
+                          color: _luxuryGold,
+                          width: 1.2,
+                        ),
+                      ),
+                    ),
+                    onChanged: _searchUsers,
+                  ),
+                  const SizedBox(height: 14),
+                  if (_taggedUsers.isNotEmpty) ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _taggedUsers.map((user) {
+                        final username = user['username']?.toString() ?? '';
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _luxuryGold.withOpacity(0.16),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: _luxuryGold.withOpacity(0.3),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '@$username',
+                                style: const TextStyle(
+                                  color: _textPrimary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              GestureDetector(
+                                onTap: () {
+                                  sheetSetState(() {
+                                    _taggedUsers.removeWhere(
+                                      (item) =>
+                                          item['_id']?.toString() ==
+                                          user['_id']?.toString(),
+                                    );
+                                  });
+                                  setState(() {});
+                                },
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 16,
+                                  color: _luxuryGold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  Expanded(
+                    child: _isSearchingUsers
+                        ? const Center(child: CircularProgressIndicator())
+                        : _buildUserSearchResults(sheetSetState),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 51,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [_luxuryGold, _lightGold],
+                        ),
+                        borderRadius: BorderRadius.circular(17),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(17),
+                          onTap: () {
+                            setState(() {});
+                            Navigator.pop(sheetContext);
+                          },
+                          child: const Center(
+                            child: Text(
+                              'Done',
+                              style: TextStyle(
+                                color: Color(0xFF18130A),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
+  }
+
+  void _searchUsers(String query) async {
+    final searchQuery = query.trim();
+    if (searchQuery.isEmpty) {
+      setState(() {
+        _userSearchResults.clear();
+        _isSearchingUsers = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isSearchingUsers = true;
+    });
+
+    final response = await _userService.searchUsers(searchQuery);
+    if (!mounted) return;
+
+    if (response.success) {
+      setState(() {
+        _userSearchResults
+          ..clear()
+          ..addAll(response.data ?? []);
+        _isSearchingUsers = false;
+      });
+
+      if (_userSearchResults.isEmpty && _looksLikeUserId(searchQuery)) {
+        final userByIdResponse = await _userService.getUserById(searchQuery);
+        if (!mounted) return;
+
+        if (userByIdResponse.success && userByIdResponse.data != null) {
+          setState(() {
+            _userSearchResults
+              ..clear()
+              ..add(userByIdResponse.data!);
+          });
+        }
+      }
+    } else {
+      setState(() {
+        _userSearchResults.clear();
+        _isSearchingUsers = false;
+      });
+    }
+  }
+
+  bool _looksLikeUserId(String value) {
+    return RegExp(r'^[0-9a-fA-F]{24}\$').hasMatch(value);
+  }
+
+  Widget _buildUserSearchResults(StateSetter sheetSetState) {
+    if (_userSearchResults.isEmpty) {
+      return Center(
+        child: Text(
+          _tagsController.text.trim().isEmpty
+              ? 'Type a username or user ID to find people.'
+              : 'No users found for that query.',
+          style: TextStyle(
+            color: _textSecondary.withOpacity(0.78),
+            fontSize: 13,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      itemCount: _userSearchResults.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        final user = _userSearchResults[index];
+        final userId = user['_id']?.toString() ?? '';
+        final username = user['username']?.toString() ?? 'Unknown';
+        final alreadySelected = _taggedUsers.any(
+          (item) => item['_id']?.toString() == userId,
+        );
+
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              sheetSetState(() {
+                if (alreadySelected) {
+                  _taggedUsers.removeWhere(
+                    (item) => item['_id']?.toString() == userId,
+                  );
+                } else {
+                  _taggedUsers.add(user);
+                }
+              });
+              setState(() {});
+            },
+            borderRadius: BorderRadius.circular(18),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: alreadySelected
+                    ? _luxuryGold.withOpacity(0.14)
+                    : _background.withOpacity(0.34),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: alreadySelected
+                      ? _luxuryGold.withOpacity(0.38)
+                      : _borderColor.withOpacity(0.72),
+                ),
+              ),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 22,
+                    backgroundColor: _luxuryGold.withOpacity(0.18),
+                    child: Text(
+                      username.isNotEmpty ? username[0].toUpperCase() : '?',
+                      style: TextStyle(
+                        color: _luxuryGold,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '@$username',
+                          style: const TextStyle(
+                            color: _textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          userId.isNotEmpty ? userId : 'User ID unavailable',
+                          style: TextStyle(
+                            color: _textSecondary.withOpacity(0.72),
+                            fontSize: 11.5,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: alreadySelected
+                          ? _luxuryGold.withOpacity(0.2)
+                          : _surface.withOpacity(0.7),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          alreadySelected
+                              ? Icons.check_rounded
+                              : Icons.add_rounded,
+                          size: 15,
+                          color: alreadySelected ? _luxuryGold : _textSecondary,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          alreadySelected ? 'Selected' : 'Select',
+                          style: TextStyle(
+                            color: alreadySelected
+                                ? _luxuryGold
+                                : _textSecondary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  List<String> _getSelectedMentions(List<String> captionMentions) {
+    final selectedMentions = _taggedUsers
+        .map((user) => user['username']?.toString().trim())
+        .where((username) => username != null && username.isNotEmpty)
+        .cast<String>()
+        .toSet();
+
+    return {...captionMentions, ...selectedMentions}.toList();
+  }
+
+  Future<List<File>> _prepareUploadImages() async {
+    if (_hdUpload || widget.imageFiles.isEmpty) {
+      return widget.imageFiles;
+    }
+
+    final tempDir = await Directory.systemTemp.createTemp('yaarox_upload_');
+    final compressedFiles = <File>[];
+
+    for (final file in widget.imageFiles) {
+      try {
+        final bytes = await file.readAsBytes();
+        final image = img.decodeImage(bytes);
+        if (image == null) {
+          compressedFiles.add(file);
+          continue;
+        }
+
+        final resizedImage = img.copyResize(
+          image,
+          width: image.width > 1080 ? 1080 : image.width,
+        );
+        final encodedBytes = img.encodeJpg(resizedImage, quality: 45);
+        final fileName = file.uri.pathSegments.isNotEmpty
+            ? file.uri.pathSegments.last
+            : file.path.split(Platform.pathSeparator).last;
+        final tempFile = File(
+          '${tempDir.path}${Platform.pathSeparator}$fileName',
+        );
+        await tempFile.writeAsBytes(encodedBytes);
+        compressedFiles.add(tempFile);
+      } catch (_) {
+        compressedFiles.add(file);
+      }
+    }
+
+    return compressedFiles.isNotEmpty ? compressedFiles : widget.imageFiles;
   }
 
   void _showLocationSheet() {
@@ -1244,7 +1793,174 @@ class _PostInfoPageState extends State<PostInfoPage> {
     );
   }
 
-  void _showPrivacySheet() {
+  void _showCategorySheet() {
+    final categories = [
+      {'title': 'Lifestyle', 'subtitle': 'Daily life, routine', 'emoji': '📸'},
+      {
+        'title': 'Music',
+        'subtitle': 'Songs, singing, instruments',
+        'emoji': '🎵',
+      },
+      {'title': 'Comedy', 'subtitle': 'Funny videos, memes', 'emoji': '😂'},
+      {'title': 'Gaming', 'subtitle': 'Gameplay, streaming', 'emoji': '🎮'},
+      {'title': 'Technology', 'subtitle': 'Coding, gadgets, AI', 'emoji': '💻'},
+      {'title': 'Education', 'subtitle': 'Tutorials, learning', 'emoji': '📚'},
+      {'title': 'Fitness', 'subtitle': 'Gym, workout', 'emoji': '🏋️'},
+      {
+        'title': 'Food',
+        'subtitle': 'Cooking, recipes, restaurants',
+        'emoji': '🍔',
+      },
+      {'title': 'Travel', 'subtitle': 'Trips, vlogs', 'emoji': '✈️'},
+      {
+        'title': 'Art & Design',
+        'subtitle': 'Drawing, photography',
+        'emoji': '🎨',
+      },
+      {
+        'title': 'Business',
+        'subtitle': 'Startup, finance, marketing',
+        'emoji': '💼',
+      },
+      {'title': 'Fashion', 'subtitle': 'Style, beauty', 'emoji': '👗'},
+      {'title': 'Pets', 'subtitle': 'Animals', 'emoji': '🐶'},
+      {'title': 'Sports', 'subtitle': 'Cricket, football, etc.', 'emoji': '⚽'},
+      {
+        'title': 'Entertainment',
+        'subtitle': 'Movies, celebrities',
+        'emoji': '🎬',
+      },
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      builder: (context) {
+        return Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          decoration: BoxDecoration(
+            color: _surfaceLight,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+            border: Border(
+              top: BorderSide(color: _luxuryGold.withValues(alpha: 0.20)),
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 46,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: _textSecondary.withValues(alpha: 0.28),
+                  borderRadius: BorderRadius.circular(100),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Row(
+                children: [
+                  Icon(Icons.category_rounded, color: _luxuryGold, size: 22),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Choose a category',
+                      style: TextStyle(
+                        color: _textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Pick the category that best fits your content. This field is required.',
+                style: TextStyle(
+                  color: _textSecondary.withValues(alpha: 0.8),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: categories.map((entry) {
+                      final title = entry['title'] as String;
+                      final subtitle = entry['subtitle'] as String;
+                      final emoji = entry['emoji'] as String;
+                      final selected = _selectedCategory == title;
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? _luxuryGold.withValues(alpha: 0.12)
+                              : _background.withValues(alpha: 0.46),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: selected ? _luxuryGold : _borderColor,
+                          ),
+                        ),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 6,
+                          ),
+                          leading: CircleAvatar(
+                            radius: 18,
+                            backgroundColor: _luxuryGold.withValues(
+                              alpha: 0.16,
+                            ),
+                            child: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 18),
+                            ),
+                          ),
+                          title: Text(
+                            title,
+                            style: TextStyle(
+                              color: selected ? _textPrimary : _textSecondary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: Text(
+                            subtitle,
+                            style: TextStyle(
+                              color: selected
+                                  ? _textPrimary.withValues(alpha: 0.84)
+                                  : _textSecondary.withValues(alpha: 0.76),
+                              fontSize: 12,
+                            ),
+                          ),
+                          trailing: selected
+                              ? const Icon(
+                                  Icons.check_circle_rounded,
+                                  color: _luxuryGold,
+                                )
+                              : null,
+                          onTap: () {
+                            setState(() {
+                              _selectedCategory = title;
+                            });
+                            Navigator.pop(context);
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showVisibilitySheet() {
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -1283,7 +1999,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
               const SizedBox(height: 21),
               const Row(
                 children: [
-                  _PrivacyHeaderIcon(),
+                  _VisibilityHeaderIcon(),
                   SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1309,7 +2025,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
               ),
               const SizedBox(height: 18),
               ...options.map((option) {
-                final bool selected = _privacy == option;
+                final bool selected = _visibility == option;
 
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 9),
@@ -1319,7 +2035,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                       borderRadius: BorderRadius.circular(18),
                       onTap: () {
                         setState(() {
-                          _privacy = option;
+                          _visibility = option;
                         });
 
                         Navigator.pop(context);
@@ -1350,7 +2066,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                                 borderRadius: BorderRadius.circular(13),
                               ),
                               child: Icon(
-                                _privacyIcon(option),
+                                _visibilityIcon(option),
                                 color: selected ? _luxuryGold : _textSecondary,
                                 size: 19,
                               ),
@@ -1390,7 +2106,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
     );
   }
 
-  IconData _privacyIcon(String option) {
+  IconData _visibilityIcon(String option) {
     switch (option) {
       case 'Public':
         return Icons.public_rounded;
@@ -1410,8 +2126,8 @@ class _PostInfoPageState extends State<PostInfoPage> {
   }
 }
 
-class _PrivacyHeaderIcon extends StatelessWidget {
-  const _PrivacyHeaderIcon();
+class _VisibilityHeaderIcon extends StatelessWidget {
+  const _VisibilityHeaderIcon();
 
   @override
   Widget build(BuildContext context) {

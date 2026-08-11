@@ -4,25 +4,33 @@ const String serverBaseUrl = 'http://10.0.2.2:5000'; // For image URLs
 
 /// 🖼️ Helper function to convert relative URLs to absolute
 String getAbsoluteImageUrl(String? imageUrl) {
-  if (imageUrl == null || imageUrl.isEmpty) return '';
+  final trimmed = imageUrl?.trim() ?? '';
+  if (trimmed.isEmpty ||
+      trimmed.toLowerCase() == 'null' ||
+      trimmed.toLowerCase() == 'undefined') {
+    return '';
+  }
 
   // If it's already a relative path, convert to absolute
-  if (imageUrl.startsWith('/uploads')) {
-    return '$serverBaseUrl$imageUrl';
+  if (trimmed.startsWith('/uploads')) {
+    return '$serverBaseUrl$trimmed';
   }
 
-  // If it has localhost:5000, replace with SERVER_BASE_URL
-  if (imageUrl.contains('localhost:5000')) {
-    return imageUrl.replaceAll('http://localhost:5000', serverBaseUrl);
+  // Replace emulator localhost URLs with the configured server base URL
+  if (trimmed.startsWith('http://localhost:5000')) {
+    return trimmed.replaceFirst('http://localhost:5000', serverBaseUrl);
+  }
+  if (trimmed.startsWith('https://localhost:5000')) {
+    return trimmed.replaceFirst('https://localhost:5000', serverBaseUrl);
   }
 
-  // If it's already absolute with http/https, keep as is
-  if (imageUrl.startsWith('http')) {
-    return imageUrl;
+  // If it is already absolute with http/https, keep as is
+  if (trimmed.startsWith('http')) {
+    return trimmed;
   }
 
   // Default: treat as relative path
-  return '$serverBaseUrl$imageUrl';
+  return '$serverBaseUrl$trimmed';
 }
 
 /// Generic API Response Wrapper

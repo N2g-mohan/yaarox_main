@@ -20,6 +20,11 @@ const ReelSchema = new mongoose.Schema(
       default: '',
       maxlength: 2200,
     },
+    category: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     hashtags: [
       {
         type: String,
@@ -28,8 +33,8 @@ const ReelSchema = new mongoose.Schema(
     ],
     mentions: [
       {
-        type: String,
-        trim: true,
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
       },
     ],
     location: {
@@ -56,11 +61,19 @@ const ReelSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
-    audience: {
+    visibility: {
       type: String,
-      default: 'Public',
+      default: 'public',
     },
     allowComments: {
+      type: Boolean,
+      default: true,
+    },
+    allowLikes: {
+      type: Boolean,
+      default: true,
+    },
+    allowShare: {
       type: Boolean,
       default: true,
     },
@@ -78,6 +91,10 @@ const ReelSchema = new mongoose.Schema(
         ref: 'User',
       },
     ],
+    commentsCount: {
+      type: Number,
+      default: 0,
+    },
     comments: [
       {
         userId: {
@@ -103,6 +120,39 @@ const ReelSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    uniqueViews: {
+      type: Number,
+      default: 0,
+    },
+    repeatViews: {
+      type: Number,
+      default: 0,
+    },
+    averageWatchTime: {
+      type: Number,
+      default: 0,
+    },
+    totalWatchTime: {
+      type: Number,
+      default: 0,
+    },
+    completionRate: {
+      type: Number,
+      default: 0,
+    },
+    rewatchCount: {
+      type: Number,
+      default: 0,
+    },
+    firstViewedAt: {
+      type: Date,
+      default: null,
+    },
+
+    lastViewedAt: {
+      type: Date,
+      default: null,
+    },
     viewHistory: [
       {
         userId: {
@@ -123,6 +173,18 @@ const ReelSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    interestedBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    notInterestedBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
     status: {
       type: String,
       enum: ['draft', 'published'],

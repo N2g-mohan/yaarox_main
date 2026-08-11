@@ -21,6 +21,12 @@ const PostSchema = new mongoose.Schema(
       maxlength: 3000,
     },
 
+    category: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
     // ===========================
     // HASHTAGS
     // ===========================
@@ -148,6 +154,11 @@ const PostSchema = new mongoose.Schema(
     // ===========================
     // COMMENTS
     // ===========================
+    commentsCount: {
+      type: Number,
+      default: 0,
+    },
+
     comments: [
       {
         userId: {
@@ -202,6 +213,68 @@ const PostSchema = new mongoose.Schema(
           type: Date,
           default: Date.now,
         },
+      },
+    ],
+
+    uniqueViews: {
+      type: Number,
+      default: 0,
+    },
+
+    repeatViews: {
+      type: Number,
+      default: 0,
+    },
+
+    averageWatchTime: {
+      type: Number,
+      default: 0,
+    },
+
+    totalWatchTime: {
+      type: Number,
+      default: 0,
+    },
+
+    completionRate: {
+      type: Number,
+      default: 0,
+    },
+
+    reach: {
+      type: Number,
+      default: 0,
+    },
+
+    impressions: {
+      type: Number,
+      default: 0,
+    },
+
+    firstViewedAt: {
+      type: Date,
+      default: null,
+    },
+
+    lastViewedAt: {
+      type: Date,
+      default: null,
+    },
+
+    // ===========================
+    // CONTENT PREFERENCES
+    // ===========================
+    interestedBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
+
+    notInterestedBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
       },
     ],
 

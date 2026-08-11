@@ -1,4 +1,5 @@
 class PostModel {
+  final String? id;
   final String username;
   final String profilePicUrl;
   final String date;
@@ -12,8 +13,10 @@ class PostModel {
   final bool isDisliked;
   final bool isSaved;
   final bool isFollowed;
+  final bool? isNotInterested;
 
   PostModel({
+    this.id,
     required this.username,
     required this.profilePicUrl,
     required this.date,
@@ -27,5 +30,6 @@ class PostModel {
     required this.isDisliked,
     required this.isSaved,
     required this.isFollowed,
+    this.isNotInterested,
   });
 }

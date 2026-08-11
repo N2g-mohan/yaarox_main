@@ -1,5 +1,45 @@
 import 'package:flutter/material.dart';
 import '../../Api_services/api_config.dart';
+import '../../Api_services/post_service.dart';
+import '../profile_page.dart';
+
+class PostUserInfo {
+  final String userId;
+  final String username;
+  final dynamic profilePicture;
+
+  const PostUserInfo({
+    required this.userId,
+    required this.username,
+    required this.profilePicture,
+  });
+}
+
+PostUserInfo extractPostUserInfo(dynamic userValue) {
+  if (userValue is Map<String, dynamic>) {
+    return PostUserInfo(
+      userId: userValue['_id']?.toString() ?? userValue['id']?.toString() ?? '',
+      username: userValue['username']?.toString() ?? 'Unknown',
+      profilePicture: userValue['profilePicture'],
+    );
+  }
+
+  if (userValue is Map) {
+    final map = Map<String, dynamic>.from(userValue);
+    return PostUserInfo(
+      userId: map['_id']?.toString() ?? map['id']?.toString() ?? '',
+      username: map['username']?.toString() ?? 'Unknown',
+      profilePicture: map['profilePicture'],
+    );
+  }
+
+  final stringValue = userValue?.toString() ?? '';
+  return PostUserInfo(
+    userId: stringValue,
+    username: 'Unknown',
+    profilePicture: null,
+  );
+}
 
 class PostDetailPage extends StatefulWidget {
   final Map<String, dynamic> post;
@@ -11,7 +51,8 @@ class PostDetailPage extends StatefulWidget {
 }
 
 class _PostDetailPageState extends State<PostDetailPage> {
-  late final List<dynamic> imagesList;
+  late Map<String, dynamic> _postData;
+  late List<dynamic> imagesList;
   int _currentImageIndex = 0;
 
   static const Color _background = Color(0xFF07090F);
@@ -26,90 +67,210 @@ class _PostDetailPageState extends State<PostDetailPage> {
   @override
   void initState() {
     super.initState();
-    imagesList = _normalizeImages(widget.post);
+    _postData = Map<String, dynamic>.from(widget.post);
+    imagesList = _normalizeImages(_postData);
+    _hydrateMissingPostDetails();
+    _recordPostView();
+  }
+
+  Future<void> _hydrateMissingPostDetails() async {
+    final postId =
+        _postData['_id']?.toString() ?? _postData['id']?.toString() ?? '';
+    if (postId.isEmpty) return;
+
+    final userValue = _postData['userId'];
+    final missingProfile =
+        userValue == null ||
+        userValue is String ||
+        userValue.toString().trim().isEmpty;
+
+    if (!missingProfile) return;
+
+    final response = await PostService().getPost(postId);
+    final data = response.data;
+
+    if (response.success && data != null) {
+      if (mounted) {
+        final incoming = Map<String, dynamic>.from(data);
+        final existingUser = _postData['userId'];
+        final preservedAuthor = existingUser is Map
+            ? Map<String, dynamic>.from(existingUser)
+            : null;
+
+        if (preservedAuthor != null && incoming['userId'] is String) {
+          incoming['userId'] = preservedAuthor;
+        }
+
+        setState(() {
+          _postData = {..._postData, ...incoming};
+          imagesList = _normalizeImages(_postData);
+        });
+      }
+    }
+  }
+
+  Future<void> _recordPostView() async {
+    final postId =
+        _postData['_id']?.toString() ?? _postData['id']?.toString() ?? '';
+    if (postId.isEmpty) return;
+
+    final response = await PostService().recordPostView(postId);
+    final data = response.data;
+
+    if (response.success && data != null) {
+      if (mounted) {
+        final incoming = Map<String, dynamic>.from(data);
+        final existingUser = _postData['userId'];
+        final preservedAuthor = existingUser is Map
+            ? Map<String, dynamic>.from(existingUser)
+            : null;
+
+        if (preservedAuthor != null && incoming['userId'] is String) {
+          incoming['userId'] = preservedAuthor;
+        }
+
+        setState(() {
+          _postData = {..._postData, ...incoming};
+          imagesList = _normalizeImages(_postData);
+        });
+      }
+    }
+  }
+
+  String? _resolveImageUrl(dynamic rawValue) {
+    if (rawValue == null) return null;
+
+    if (rawValue is Map) {
+      final map = Map<String, dynamic>.from(rawValue);
+      final url = map['url'] ?? map['image'] ?? map['mediaUrl'] ?? map['src'];
+      if (url != null && url.toString().trim().isNotEmpty) {
+        return url.toString();
+      }
+      return null;
+    }
+
+    final text = rawValue.toString().trim();
+    if (text.isEmpty || text == 'null' || text == 'undefined') {
+      return null;
+    }
+
+    return text;
   }
 
   List<dynamic> _normalizeImages(Map<String, dynamic> post) {
-    final imageField = post['images'];
+    final List<dynamic> resolved = [];
 
+    final imageField = post['images'];
     if (imageField is List && imageField.isNotEmpty) {
-      return imageField;
+      for (final item in imageField) {
+        final url = _resolveImageUrl(item);
+        if (url != null) resolved.add(url);
+      }
+      if (resolved.isNotEmpty) return resolved;
+    }
+
+    final mediaField = post['media'];
+    if (mediaField is List && mediaField.isNotEmpty) {
+      for (final item in mediaField) {
+        final url = _resolveImageUrl(item);
+        if (url != null) resolved.add(url);
+      }
+      if (resolved.isNotEmpty) return resolved;
     }
 
     final image = post['image'];
+    if (image is List && image.isNotEmpty) {
+      for (final item in image) {
+        final url = _resolveImageUrl(item);
+        if (url != null) resolved.add(url);
+      }
+      if (resolved.isNotEmpty) return resolved;
+    }
 
     if (image != null && image.toString().isNotEmpty) {
-      return [image];
+      final url = _resolveImageUrl(image);
+      if (url != null) return [url];
     }
 
     return [];
   }
 
+  Future<bool> _handleWillPop() async {
+    Navigator.pop(context, _postData);
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final username = widget.post['userId']?['username'] ?? 'Unknown';
-    final profilePic = widget.post['userId']?['profilePicture'];
-    final createdAt = widget.post['createdAt']?.toString() ?? '';
-    final title = widget.post['title'] ?? '';
-    final description = widget.post['description'] ?? '';
-    final likes = widget.post['likes'] ?? 0;
-    final comments = (widget.post['comments'] as List?)?.length ?? 0;
-    final views = widget.post['views'] ?? 0;
+    final userInfo = extractPostUserInfo(_postData['userId']);
+    final username = userInfo.username;
+    final profilePic = userInfo.profilePicture;
+    final createdAt = _postData['createdAt']?.toString() ?? '';
+    final title = _postData['caption'] ?? _postData['title'] ?? '';
+    final description = _postData['description'] ?? '';
+    final likes = _postData['likes'] ?? 0;
+    final comments = (_postData['comments'] as List?)?.length ?? 0;
+    final views = _postData['views'] ?? 0;
 
-    return Scaffold(
-      backgroundColor: _background,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: _PostDetailBackground()),
+    return WillPopScope(
+      onWillPop: _handleWillPop,
+      child: Scaffold(
+        backgroundColor: _background,
+        body: Stack(
+          children: [
+            const Positioned.fill(child: _PostDetailBackground()),
 
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                _buildLuxuryAppBar(),
+            SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  _buildLuxuryAppBar(),
 
-                Expanded(
-                  child: ScrollConfiguration(
-                    behavior: const _NoStretchScrollBehavior(),
-                    child: ListView(
-                      physics: const ClampingScrollPhysics(),
-                      padding: const EdgeInsets.only(bottom: 34),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 760),
-                              child: Column(
-                                children: [
-                                  _buildAuthorCard(
-                                    username: username.toString(),
-                                    profilePic: profilePic,
-                                    createdAt: createdAt,
-                                  ),
-                                  const SizedBox(height: 16),
-                                  _buildPostImageSection(),
-                                  const SizedBox(height: 16),
-                                  _buildPostContentCard(
-                                    title: title.toString(),
-                                    description: description.toString(),
-                                    likes: likes,
-                                    comments: comments,
-                                    views: views,
-                                  ),
-                                ],
+                  Expanded(
+                    child: ScrollConfiguration(
+                      behavior: const _NoStretchScrollBehavior(),
+                      child: ListView(
+                        physics: const ClampingScrollPhysics(),
+                        padding: const EdgeInsets.only(bottom: 34),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 760,
+                                ),
+                                child: Column(
+                                  children: [
+                                    _buildAuthorCard(
+                                      username: username.toString(),
+                                      profilePic: profilePic,
+                                      createdAt: createdAt,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    _buildPostImageSection(),
+                                    const SizedBox(height: 16),
+                                    _buildPostContentCard(
+                                      title: title.toString(),
+                                      description: description.toString(),
+                                      likes: likes,
+                                      comments: comments,
+                                      views: views,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -127,7 +288,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
               child: Material(
                 color: Colors.transparent,
                 child: InkWell(
-                  onTap: () => Navigator.pop(context),
+                  onTap: () => Navigator.pop(context, _postData),
                   borderRadius: BorderRadius.circular(18),
                   child: Ink(
                     width: 46,
@@ -205,121 +366,134 @@ class _PostDetailPageState extends State<PostDetailPage> {
   }) {
     final bool hasProfileImage =
         profilePic != null && profilePic.toString().isNotEmpty;
+    final userId = extractPostUserInfo(_postData['userId']).userId;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            _surfaceLight.withValues(alpha: 0.96),
-            _surface.withValues(alpha: 0.94),
+    return GestureDetector(
+      onTap: () {
+        if (userId.isNotEmpty) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ProfilePage(viewUserId: userId),
+            ),
+          );
+        }
+      },
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              _surfaceLight.withValues(alpha: 0.96),
+              _surface.withValues(alpha: 0.94),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: _luxuryGold.withValues(alpha: 0.16)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.27),
+              blurRadius: 28,
+              offset: const Offset(0, 14),
+            ),
           ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _luxuryGold.withValues(alpha: 0.16)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.27),
-            blurRadius: 28,
-            offset: const Offset(0, 14),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const LinearGradient(
-                colors: [_luxuryGold, _lightGold],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: _luxuryGold.withValues(alpha: 0.22),
-                  blurRadius: 18,
-                  offset: const Offset(0, 7),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  colors: [_luxuryGold, _lightGold],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                 ),
-              ],
-            ),
-            child: CircleAvatar(
-              radius: 25,
-              backgroundColor: _surfaceLight,
-              backgroundImage: hasProfileImage
-                  ? NetworkImage(getAbsoluteImageUrl(profilePic))
-                  : null,
-              child: !hasProfileImage
-                  ? const Icon(
-                      Icons.person_rounded,
-                      color: _textSecondary,
-                      size: 25,
-                    )
-                  : null,
-            ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  username,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _textPrimary,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15.5,
-                    letterSpacing: 0.1,
+                boxShadow: [
+                  BoxShadow(
+                    color: _luxuryGold.withValues(alpha: 0.22),
+                    blurRadius: 18,
+                    offset: const Offset(0, 7),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.schedule_rounded,
-                      size: 14,
-                      color: _textSecondary.withValues(alpha: 0.75),
+                ],
+              ),
+              child: CircleAvatar(
+                radius: 25,
+                backgroundColor: _surfaceLight,
+                backgroundImage: hasProfileImage
+                    ? NetworkImage(getAbsoluteImageUrl(profilePic))
+                    : null,
+                child: !hasProfileImage
+                    ? const Icon(
+                        Icons.person_rounded,
+                        color: _textSecondary,
+                        size: 25,
+                      )
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    username,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _textPrimary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15.5,
+                      letterSpacing: 0.1,
                     ),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Text(
-                        createdAt,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _textSecondary.withValues(alpha: 0.78),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w400,
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.schedule_rounded,
+                        size: 14,
+                        color: _textSecondary.withValues(alpha: 0.75),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          createdAt,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _textSecondary.withValues(alpha: 0.78),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w400,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: _luxuryGold.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: _luxuryGold.withValues(alpha: 0.14)),
+            const SizedBox(width: 10),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: _luxuryGold.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: _luxuryGold.withValues(alpha: 0.14)),
+              ),
+              child: const Icon(
+                Icons.article_outlined,
+                color: _luxuryGold,
+                size: 18,
+              ),
             ),
-            child: const Icon(
-              Icons.article_outlined,
-              color: _luxuryGold,
-              size: 18,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -357,8 +531,9 @@ class _PostDetailPageState extends State<PostDetailPage> {
                         });
                       },
                       itemBuilder: (context, index) {
+                        final rawImage = imagesList[index];
                         final imageUrl = getAbsoluteImageUrl(
-                          imagesList[index]?.toString(),
+                          _resolveImageUrl(rawImage),
                         );
 
                         return Image.network(

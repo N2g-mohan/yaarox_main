@@ -1,11 +1,13 @@
 ﻿import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
 import bcryptjs from 'bcryptjs';
 import { compressImageFile } from '../utils/mediaCompression.js';
 import { saveUser as saveMemoryUser } from '../utils/memoryDB.js';
-import { uploadImageToCloudinary } from '../services/cloudinaryService.js';
+import Post from '../models/Post.js';
+import Reel from '../models/Reel.js';
 
 // ✅ Helper function to normalize image URLs
 const normalizeImageUrl = (url) => {
@@ -15,6 +17,19 @@ const normalizeImageUrl = (url) => {
     return url.replace('http://localhost:5000', '');
   }
   return url;
+};
+
+const buildLocalUploadUrl = (filePath) => {
+  if (!filePath) return null;
+  const normalized = filePath.replace(/\\/g, '/');
+  const match = normalized.match(/.*(\/uploads\/.*)$/);
+  return match ? match[1] : normalized;
+};
+
+const createPasswordResetToken = () => {
+  const resetToken = crypto.randomBytes(20).toString('hex');
+  const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+  return { resetToken, resetTokenHash };
 };
 
 const generateToken = (userId) => {
@@ -186,6 +201,18 @@ export const getProfile = async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
+    const [postCount, reelCount] = await Promise.all([
+      Post.countDocuments({ userId: user._id }),
+      Reel.countDocuments({ userId: user._id }),
+    ]);
+
+    await User.findByIdAndUpdate(user._id, {
+      $set: {
+        posts: postCount,
+        reels: reelCount,
+      },
+    }, { new: true });
+
     res.status(200).json({
       success: true,
       user: {
@@ -195,9 +222,12 @@ export const getProfile = async (req, res) => {
         email: user.email,
         profilePicture: normalizeImageUrl(user.profilePicture),
         bio: user.bio,
+        gender: user.gender,
+        dateOfBirth: user.dateOfBirth,
         followers: user.followers,
         following: user.following,
-        posts: user.posts,
+        posts: postCount,
+        reels: reelCount,
         createdAt: user.createdAt,
       },
     });
@@ -210,10 +240,10 @@ export const getProfile = async (req, res) => {
 export const updateProfile = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { username, fullName, bio } = req.body;
+    const { username, fullName, bio, gender, dateOfBirth } = req.body;
 
     console.log('🔄 Updating profile for user:', userId);
-    console.log('📝 Update data:', { username, fullName, bio });
+    console.log('📝 Update data:', { username, fullName, bio, gender, dateOfBirth });
 
     // Check if username is being changed and if it's unique
     if (username) {
@@ -223,11 +253,18 @@ export const updateProfile = async (req, res) => {
       }
     }
 
+    const normalizedFullName =
+      fullName !== undefined && fullName !== null && String(fullName).trim() === ''
+        ? 'Yaarox Member'
+        : fullName;
+
     // Build update object only with provided fields
     const updateData = {};
     if (username !== undefined) updateData.username = username;
-    if (fullName !== undefined) updateData.fullName = fullName;
+    if (fullName !== undefined) updateData.fullName = normalizedFullName;
     if (bio !== undefined) updateData.bio = bio;
+    if (gender !== undefined) updateData.gender = gender;
+    if (dateOfBirth !== undefined) updateData.dateOfBirth = dateOfBirth;
 
     const user = await User.findByIdAndUpdate(
       userId,
@@ -251,6 +288,8 @@ export const updateProfile = async (req, res) => {
         email: user.email,
         profilePicture: normalizeImageUrl(user.profilePicture),
         bio: user.bio,
+        gender: user.gender,
+        dateOfBirth: user.dateOfBirth,
         followers: user.followers,
         following: user.following,
         posts: user.posts,
@@ -260,6 +299,101 @@ export const updateProfile = async (req, res) => {
   } catch (error) {
     console.error('❌ Profile update error:', error.message);
     res.status(500).json({ error: 'Error updating profile' });
+  }
+};
+
+export const changePassword = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Please provide current and new password' });
+    }
+
+    const user = await User.findById(userId).select('+password');
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const isMatch = await bcryptjs.compare(currentPassword, user.password);
+    if (!isMatch) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    res.status(200).json({ success: true, message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    res.status(500).json({ error: 'Error changing password' });
+  }
+};
+
+export const forgotPassword = async (req, res) => {
+  try {
+    const { usernameOrEmail } = req.body;
+
+    if (!usernameOrEmail) {
+      return res.status(400).json({ error: 'Please provide your username or email' });
+    }
+
+    const user = await User.findOne({
+      $or: [
+        { email: usernameOrEmail },
+        { username: usernameOrEmail },
+      ],
+    });
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const { resetToken, resetTokenHash } = createPasswordResetToken();
+    user.passwordResetToken = resetTokenHash;
+    user.passwordResetExpires = Date.now() + 15 * 60 * 1000; // 15 minutes
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Password reset token generated. Use the token to reset your password.',
+      resetToken,
+    });
+  } catch (error) {
+    console.error('Forgot password error:', error);
+    res.status(500).json({ error: 'Error processing forgot password request' });
+  }
+};
+
+export const resetPassword = async (req, res) => {
+  try {
+    const { resetToken, newPassword } = req.body;
+
+    if (!resetToken || !newPassword) {
+      return res.status(400).json({ error: 'Please provide reset token and new password' });
+    }
+
+    const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+
+    const user = await User.findOne({
+      passwordResetToken: resetTokenHash,
+      passwordResetExpires: { $gt: Date.now() },
+    }).select('+password');
+
+    if (!user) {
+      return res.status(400).json({ error: 'Invalid or expired reset token' });
+    }
+
+    user.password = newPassword;
+    user.passwordResetToken = undefined;
+    user.passwordResetExpires = undefined;
+    await user.save();
+
+    res.status(200).json({ success: true, message: 'Password has been reset successfully' });
+  } catch (error) {
+    console.error('Reset password error:', error);
+    res.status(500).json({ error: 'Error resetting password' });
   }
 };
 
@@ -275,11 +409,17 @@ export const uploadProfilePicture = async (req, res) => {
       quality: 75,
       maxWidth: 1080,
     });
-    const uploadResult = await uploadImageToCloudinary(optimizedPath || req.file.path, {
-      folder: 'yaarox/profiles',
-    });
-    const fileUrl = uploadResult.secureUrl;
-    const optimizedSize = uploadResult.bytes || 0;
+
+    const finalPath = optimizedPath || req.file.path;
+    const fileUrl = buildLocalUploadUrl(finalPath);
+    let optimizedSize = 0;
+
+    try {
+      const stats = await fs.promises.stat(finalPath);
+      optimizedSize = stats.size;
+    } catch (statError) {
+      console.warn('Could not read uploaded file size:', statError.message);
+    }
 
     const user = await User.findByIdAndUpdate(
       userId,
@@ -332,6 +472,17 @@ export const getUserById = async (req, res) => {
     }
 
     const isFollowing = user.followersList.some(f => f._id.toString() === currentUserId);
+    const [postCount, reelCount] = await Promise.all([
+      Post.countDocuments({ userId: user._id }),
+      Reel.countDocuments({ userId: user._id }),
+    ]);
+
+    await User.findByIdAndUpdate(user._id, {
+      $set: {
+        posts: postCount,
+        reels: reelCount,
+      },
+    }, { new: true });
 
     res.status(200).json({
       success: true,
@@ -344,7 +495,8 @@ export const getUserById = async (req, res) => {
         bio: user.bio,
         followers: user.followersList.length,
         following: user.followingList.length,
-        posts: user.posts,
+        posts: postCount,
+        reels: reelCount,
         isFollowing: isFollowing,
         createdAt: user.createdAt,
       },
@@ -499,7 +651,9 @@ export const getFollowing = async (req, res) => {
     }
 
     const following = user.followingList.map(user => ({
-      id: user._id,
+      _id: user._id.toString(),
+      id: user._id.toString(),
+      userId: user._id.toString(),
       username: user.username,
       profilePicture: normalizeImageUrl(user.profilePicture),
       bio: user.bio,
@@ -532,7 +686,9 @@ export const searchUsers = async (req, res) => {
     }).limit(20);
 
     const formattedUsers = users.map(user => ({
-      id: user._id,
+      _id: user._id.toString(),
+      id: user._id.toString(),
+      userId: user._id.toString(),
       username: user.username,
       fullName: user.fullName,
       profilePicture: normalizeImageUrl(user.profilePicture),

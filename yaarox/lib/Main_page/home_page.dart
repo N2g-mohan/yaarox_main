@@ -14,9 +14,25 @@ import '../Models/post_model.dart';
 import '../Screens/search_page.dart';
 import '../Screens/notification_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../Api_services/message_service.dart';
 import '../Api_services/post_service.dart';
 import '../Api_services/api_config.dart';
 import '../Api_services/user_service.dart';
+import '../Api_services/notification_service.dart';
+import '../Main_page/service_page/post_detail_page.dart';
+
+String? normalizeImageUrl(dynamic imageValue) {
+  final raw = imageValue?.toString().trim();
+  final absoluteUrl = getAbsoluteImageUrl(raw);
+  if (absoluteUrl.isEmpty) return null;
+  return absoluteUrl;
+}
+
+ImageProvider<Object>? safeNetworkImageProvider(dynamic imageValue) {
+  final url = normalizeImageUrl(imageValue);
+  if (url == null) return null;
+  return NetworkImage(url);
+}
 
 class HomeLuxuryColors {
   static const Color background = Color(0xFF090A10);
@@ -58,23 +74,43 @@ class _HomePageState extends State<HomePage> {
   bool isLoadingPosts = false;
   final PostService postService = PostService();
   final UserService userService = UserService();
+  final NotificationService notificationService = NotificationService();
   String? currentUserId; // Current logged-in user's ID
   Set<String> followedUsers = {}; // Track followed users
   String? _loadErrorMessage;
   bool _isOffline = false;
+  int _unreadNotificationCount = 0;
   DateTime? _lastBackPressed;
 
   // Part 2: Post media UI state
   final Map<String, int> _postImageIndexes = {};
   final Set<String> _locallySavedPostIds = {};
   final Set<String> _showLikeAnimations = {};
+  final Set<String> _hiddenPostIds = {};
 
   @override
   void initState() {
     super.initState();
     loadUsername();
     _getCurrentUserId();
+    _loadHiddenPostIds();
     _loadPosts();
+    _loadUnreadNotificationCount();
+  }
+
+  Future<void> _loadUnreadNotificationCount() async {
+    try {
+      final response = await notificationService.getUnreadCount();
+      if (response.success) {
+        setState(() {
+          _unreadNotificationCount = response.data ?? 0;
+        });
+      } else {
+        print('❌ Failed to load unread notification count: ${response.error}');
+      }
+    } catch (e) {
+      print('❌ Error loading unread notification count: $e');
+    }
   }
 
   // 👤 Get current user's ID
@@ -109,6 +145,20 @@ class _HomePageState extends State<HomePage> {
       print('❌ Error loading following list: $e');
     }
   }
+
+  bool _currentUserInPreferenceList(dynamic list) {
+    if (currentUserId == null || currentUserId!.isEmpty) return false;
+    if (list is List) {
+      return list.any((item) => item?.toString() == currentUserId);
+    }
+    return false;
+  }
+
+  String? _normalizeImageUrl(dynamic imageValue) =>
+      normalizeImageUrl(imageValue);
+
+  ImageProvider<Object>? _safeNetworkImageProvider(dynamic imageValue) =>
+      safeNetworkImageProvider(imageValue);
 
   // ❤️ Follow user
   Future<void> _followUser(String userId) async {
@@ -171,8 +221,22 @@ class _HomePageState extends State<HomePage> {
 
       if (response.success) {
         if (!mounted) return;
+        final loadedPosts = response.data ?? [];
+        final savedIds = <String>{};
+        for (final post in loadedPosts) {
+          if (post['isSaved'] == true) {
+            final id = post['_id']?.toString() ?? post['id']?.toString() ?? '';
+
+            if (id.isNotEmpty) {
+              savedIds.add(id);
+            }
+          }
+        }
         setState(() {
-          posts = response.data ?? [];
+          posts = loadedPosts;
+          _locallySavedPostIds
+            ..clear()
+            ..addAll(savedIds);
           isLoadingPosts = false;
         });
         print('✅ Loaded ${posts.length} posts');
@@ -244,6 +308,17 @@ class _HomePageState extends State<HomePage> {
     return fallback;
   }
 
+  bool _safeBool(dynamic value, {bool fallback = true}) {
+    if (value is bool) return value;
+    if (value is String) {
+      final lowered = value.trim().toLowerCase();
+      if (lowered == 'true') return true;
+      if (lowered == 'false') return false;
+    }
+    if (value is int) return value != 0;
+    return fallback;
+  }
+
   List<dynamic> _safeList(dynamic value) {
     if (value is List) return value;
     return [];
@@ -309,8 +384,23 @@ class _HomePageState extends State<HomePage> {
 
       if (response.success && response.data != null) {
         if (currentIndex >= 0 && currentIndex < posts.length) {
+          final incoming = response.data is Map<String, dynamic>
+              ? Map<String, dynamic>.from(response.data as Map)
+              : <String, dynamic>{};
+
+          final existing = posts[currentIndex];
+          final preservedUserPayload = existing['userId'] is Map
+              ? Map<String, dynamic>.from(existing['userId'] as Map)
+              : null;
+
+          final safeIncoming = Map<String, dynamic>.from(incoming);
+          if (preservedUserPayload != null &&
+              safeIncoming['userId'] is String) {
+            safeIncoming['userId'] = preservedUserPayload;
+          }
+
           setState(() {
-            posts[currentIndex] = response.data ?? posts[currentIndex];
+            posts[currentIndex] = {...existing, ...safeIncoming};
           });
         }
         print('❤️ Post liked');
@@ -330,7 +420,994 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _sharePostExternally(
+    Map<String, dynamic> post,
+    int index,
+  ) async {
+    final postId = post['_id']?.toString() ?? post['id']?.toString() ?? '';
+    if (postId.isEmpty) return;
+
+    final text =
+        '${post['caption'] ?? post['title'] ?? ''}\n\n'
+        'See this on YaaroX: https://yaarox.app/post/$postId';
+
+    await Share.share(text);
+
+    final response = await postService.sharePost(postId);
+    if (!mounted) return;
+
+    if (response.success && response.data != null) {
+      setState(() {
+        if (index >= 0 && index < posts.length) {
+          posts[index] = {
+            ...posts[index],
+            'shareCount':
+                response.data!['shareCount'] ??
+                posts[index]['shareCount'] ??
+                posts[index]['shares'] ??
+                posts[index]['share_count'] ??
+                0,
+          };
+        }
+      });
+    }
+  }
+
+  Future<void> _shareApp() async {
+    const shareText =
+        'Check out YaaroX — discover new reels, posts, and creators!\n\n'
+        'Download now: https://yaarox.app';
+
+    await Share.share(shareText);
+  }
+
+  Future<void> _sharePostInChat(Map<String, dynamic> post, int index) async {
+    final postId = post['_id']?.toString() ?? post['id']?.toString() ?? '';
+    if (postId.isEmpty) return;
+
+    final messageService = MessageService();
+    final userService = UserService();
+    final searchController = TextEditingController();
+    final List<Map<String, dynamic>> searchResults = [];
+    final List<Map<String, dynamic>> followingUsers = [];
+    final List<Map<String, dynamic>> selectedUsers = [];
+    bool isSearching = false;
+    bool hasLoadedFollowing = false;
+    bool isSendingShare = false;
+    StateSetter? sheetStateSetter;
+
+    Map<String, dynamic> normalizeUserMap(Map<String, dynamic> user) {
+      final rawId =
+          user['_id']?.toString() ??
+          user['id']?.toString() ??
+          user['userId']?.toString() ??
+          '';
+      final id = rawId.isNotEmpty ? rawId : user['userId']?.toString() ?? '';
+      return {
+        ...user,
+        '_id': id,
+        'id': id,
+        'userId': id,
+        'username':
+            user['username']?.toString() ??
+            user['fullName']?.toString() ??
+            'Unknown',
+        'profilePicture': user['profilePicture']?.toString() ?? '',
+      };
+    }
+
+    Future<void> loadFollowingUsers() async {
+      if (currentUserId == null || currentUserId!.isEmpty) return;
+
+      try {
+        final response = await userService.getFollowing(currentUserId!);
+        if (!mounted) return;
+
+        if (response.success && response.data != null) {
+          final users = (response.data ?? [])
+              .map(
+                (item) =>
+                    normalizeUserMap(Map<String, dynamic>.from(item as Map)),
+              )
+              .where((user) => user['_id']?.toString().isNotEmpty == true)
+              .toList();
+
+          if (!mounted) return;
+          sheetStateSetter?.call(() {
+            followingUsers
+              ..clear()
+              ..addAll(users);
+
+            if (searchController.text.trim().isEmpty) {
+              searchResults
+                ..clear()
+                ..addAll(users);
+            }
+          });
+        }
+      } catch (e) {
+        print('❌ Error loading following users: $e');
+      }
+    }
+
+    Future<void> searchUsers(String query) async {
+      final trimmed = query.trim();
+      if (trimmed.isEmpty) {
+        sheetStateSetter?.call(() {
+          searchResults
+            ..clear()
+            ..addAll(followingUsers);
+          isSearching = false;
+        });
+        return;
+      }
+
+      sheetStateSetter?.call(() {
+        isSearching = true;
+      });
+
+      final response = await userService.searchUsers(trimmed);
+      if (!mounted) return;
+
+      if (response.success) {
+        final results = (response.data ?? []).map(
+          (item) => normalizeUserMap(Map<String, dynamic>.from(item as Map)),
+        );
+
+        sheetStateSetter?.call(() {
+          searchResults
+            ..clear()
+            ..addAll(results);
+          isSearching = false;
+        });
+
+        if (results.isEmpty && RegExp(r'^[0-9a-fA-F]{24}$').hasMatch(trimmed)) {
+          final idResponse = await userService.getUserById(trimmed);
+          if (!mounted) return;
+          if (idResponse.success && idResponse.data != null) {
+            sheetStateSetter?.call(() {
+              searchResults
+                ..clear()
+                ..add(
+                  normalizeUserMap(Map<String, dynamic>.from(idResponse.data!)),
+                );
+            });
+          }
+        }
+      } else {
+        sheetStateSetter?.call(() {
+          searchResults.clear();
+          isSearching = false;
+        });
+      }
+    }
+
+    bool isUserSelected(String userId) {
+      return selectedUsers.any((u) => u['_id']?.toString() == userId);
+    }
+
+    void toggleUserSelection(Map<String, dynamic> user) {
+      final userId = user['_id']?.toString() ?? '';
+      if (userId.isEmpty) return;
+
+      sheetStateSetter?.call(() {
+        final existingIndex = selectedUsers.indexWhere(
+          (u) => u['_id']?.toString() == userId,
+        );
+        if (existingIndex >= 0) {
+          selectedUsers.removeAt(existingIndex);
+        } else {
+          selectedUsers.add(user);
+        }
+      });
+    }
+
+    Future<void> sendToSelectedUsers() async {
+      if (selectedUsers.isEmpty) return;
+
+      final navigator = Navigator.of(context);
+
+      sheetStateSetter?.call(() {
+        isSendingShare = true;
+      });
+
+      final message =
+          'Check out this post on YaaroX:\n'
+          'yaarox://post/$postId';
+
+      final sendResults = <String, bool>{};
+
+      for (final user in selectedUsers) {
+        final userId = user['_id']?.toString() ?? '';
+        if (userId.isEmpty) {
+          continue;
+        }
+
+        final sendResponse = await messageService.sendMessage(
+          receiverId: userId,
+          content: message,
+        );
+        sendResults[userId] = sendResponse.success;
+      }
+
+      if (!mounted) return;
+
+      if (sendResults.values.every((success) => success)) {
+        final shareResponse = await postService.sharePost(postId);
+        if (!mounted) return;
+
+        if (shareResponse.success && shareResponse.data != null) {
+          setState(() {
+            if (index >= 0 && index < posts.length) {
+              posts[index] = {
+                ...posts[index],
+                'shareCount':
+                    shareResponse.data!['shareCount'] ??
+                    posts[index]['shareCount'] ??
+                    posts[index]['shares'] ??
+                    posts[index]['share_count'] ??
+                    0,
+              };
+            }
+          });
+        }
+
+        navigator.pop();
+      } else {
+        sheetStateSetter?.call(() {
+          isSendingShare = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Some shares failed. Please try again.')),
+        );
+      }
+    }
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, sheetSetState) {
+            sheetStateSetter = sheetSetState;
+            if (!hasLoadedFollowing) {
+              hasLoadedFollowing = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) async {
+                await loadFollowingUsers();
+              });
+            }
+
+            return Container(
+              height: MediaQuery.of(sheetContext).size.height * 0.82,
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFF11141D),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Share in chat',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: searchController,
+                    autofocus: true,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText: 'Search by username or user ID',
+                      hintStyle: TextStyle(color: Colors.white54),
+                      prefixIcon: const Icon(
+                        Icons.search,
+                        color: Colors.white54,
+                      ),
+                      filled: true,
+                      fillColor: const Color(0xFF161A25),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    onChanged: searchUsers,
+                  ),
+                  const SizedBox(height: 14),
+                  if (selectedUsers.isNotEmpty)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1B2330),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Recipients',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: selectedUsers.map((user) {
+                              final username =
+                                  user['username']?.toString() ?? 'Unknown';
+                              return Chip(
+                                labelPadding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 0,
+                                ),
+                                deleteIcon: const Icon(Icons.close, size: 18),
+                                onDeleted: () {
+                                  sheetStateSetter?.call(() {
+                                    selectedUsers.removeWhere(
+                                      (u) =>
+                                          u['_id']?.toString() ==
+                                          user['_id']?.toString(),
+                                    );
+                                  });
+                                },
+                                label: Text('@$username'),
+                                backgroundColor: const Color(0xFF232B3B),
+                                labelStyle: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (isSearching)
+                    const Expanded(
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (searchResults.isEmpty)
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          searchController.text.trim().isEmpty
+                              ? 'Start by selecting someone you follow'
+                              : 'No users found',
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.72),
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF161A25),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: ListView.separated(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          itemCount: searchResults.length,
+                          separatorBuilder: (_, __) =>
+                              const Divider(color: Colors.white12, height: 1),
+                          itemBuilder: (context, idx) {
+                            final user = searchResults[idx];
+                            final userId = user['_id']?.toString() ?? '';
+                            final username =
+                                user['username']?.toString() ?? 'Unknown';
+                            final profilePicture = user['profilePicture']
+                                ?.toString();
+                            final isSelected = isUserSelected(userId);
+
+                            return Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  if (userId.isEmpty) return;
+                                  toggleUserSelection(user);
+                                },
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? const Color(0xFF2F3A57)
+                                        : const Color(0xFF111922),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? const Color(0xFF6488CF)
+                                          : Colors.transparent,
+                                      width: 1.4,
+                                    ),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 10,
+                                    horizontal: 6,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 20,
+                                        backgroundColor: const Color(
+                                          0xFF1E2230,
+                                        ),
+                                        backgroundImage:
+                                            _safeNetworkImageProvider(
+                                              profilePicture,
+                                            ),
+                                        child:
+                                            profilePicture == null ||
+                                                profilePicture.isEmpty
+                                            ? Text(
+                                                username.isNotEmpty
+                                                    ? username[0].toUpperCase()
+                                                    : '?',
+                                              )
+                                            : null,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '@$username',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            Text(
+                                              userId,
+                                              style: const TextStyle(
+                                                color: Colors.white54,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Icon(
+                                        isSelected
+                                            ? Icons.check_box
+                                            : Icons.check_box_outline_blank,
+                                        color: isSelected
+                                            ? const Color(0xFF90CAF9)
+                                            : Colors.white54,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton.icon(
+                      onPressed: selectedUsers.isEmpty || isSendingShare
+                          ? null
+                          : sendToSelectedUsers,
+                      icon: isSendingShare
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.send_rounded),
+                      label: Text(
+                        isSendingShare
+                            ? 'Sending...'
+                            : 'Send share to ${selectedUsers.length}',
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFD9B66F),
+                        foregroundColor: const Color(0xFF16151A),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _showPostShareSheet(Map<String, dynamic> post, int index) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: const BoxDecoration(
+            color: Color(0xFF11141D),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(100),
+                ),
+              ),
+              const SizedBox(height: 18),
+              ListTile(
+                leading: const Icon(Icons.share_rounded, color: Colors.white),
+                title: const Text(
+                  'Share to other apps',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'Share this post via WhatsApp, Instagram, YouTube, etc.',
+                  style: TextStyle(color: Colors.white70),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _sharePostExternally(post, index);
+                },
+              ),
+              ListTile(
+                leading: const Icon(
+                  Icons.chat_bubble_outline,
+                  color: Colors.white,
+                ),
+                title: const Text(
+                  'Share in chat',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'Send this post directly to another user in the app.',
+                  style: TextStyle(color: Colors.white70),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _sharePostInChat(post, index);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _loadHiddenPostIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hiddenIds = prefs.getStringList('hiddenPostIds') ?? [];
+      if (!mounted) return;
+      setState(() {
+        _hiddenPostIds
+          ..clear()
+          ..addAll(hiddenIds.where((id) => id.isNotEmpty));
+      });
+    } catch (e) {
+      print('❌ Error loading hidden posts: $e');
+    }
+  }
+
+  Future<void> _saveHiddenPostIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('hiddenPostIds', _hiddenPostIds.toList());
+    } catch (e) {
+      print('❌ Error saving hidden posts: $e');
+    }
+  }
+
+  Future<void> _toggleHidePost(
+    String postId,
+    int currentIndex, {
+    required bool hide,
+  }) async {
+    if (postId.isEmpty) return;
+
+    if (!mounted) return;
+
+    setState(() {
+      if (hide) {
+        _hiddenPostIds.add(postId);
+      } else {
+        _hiddenPostIds.remove(postId);
+      }
+
+      if (currentIndex >= 0 && currentIndex < posts.length) {
+        posts[currentIndex] = {...posts[currentIndex], 'isHidden': hide};
+      }
+    });
+
+    await _saveHiddenPostIds();
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(hide ? 'Post hidden' : 'Post unhidden')),
+    );
+  }
+
   // 🗑️ Delete post
+  Future<void> _showEditPostSheet(
+    BuildContext context,
+    Map<String, dynamic> post,
+    int currentIndex,
+  ) async {
+    final postId = post['_id']?.toString() ?? post['id']?.toString() ?? '';
+    if (postId.isEmpty) return;
+
+    final titleController = TextEditingController(
+      text: post['caption']?.toString() ?? post['title']?.toString() ?? '',
+    );
+    final descriptionController = TextEditingController(
+      text: post['description']?.toString() ?? '',
+    );
+
+    String visibility =
+        (post['visibility']?.toString() ??
+                post['privacy']?.toString() ??
+                'public')
+            .trim()
+            .toLowerCase();
+    if (visibility.isEmpty) visibility = 'public';
+
+    bool allowComments = _safeBool(post['allowComments'], fallback: true);
+    bool showLikeCount = _safeBool(post['allowLikes'], fallback: true);
+    bool allowShare = _safeBool(post['allowShare'], fallback: true);
+    bool isSaving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(0.72),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+              ),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                decoration: const BoxDecoration(
+                  color: HomeLuxuryColors.card,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 44,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.16),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Edit post',
+                        style: TextStyle(
+                          color: HomeLuxuryColors.textPrimary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: titleController,
+                        style: const TextStyle(
+                          color: HomeLuxuryColors.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Title',
+                          labelStyle: const TextStyle(
+                            color: HomeLuxuryColors.textSecondary,
+                          ),
+                          filled: true,
+                          fillColor: HomeLuxuryColors.cardLight,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: descriptionController,
+                        maxLines: 3,
+                        style: const TextStyle(
+                          color: HomeLuxuryColors.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Description',
+                          labelStyle: const TextStyle(
+                            color: HomeLuxuryColors.textSecondary,
+                          ),
+                          filled: true,
+                          fillColor: HomeLuxuryColors.cardLight,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        value: visibility,
+                        dropdownColor: HomeLuxuryColors.cardLight,
+                        decoration: InputDecoration(
+                          labelText: 'Visibility',
+                          labelStyle: const TextStyle(
+                            color: HomeLuxuryColors.textSecondary,
+                          ),
+                          filled: true,
+                          fillColor: HomeLuxuryColors.cardLight,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'public',
+                            child: Text('Public'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'followers',
+                            child: Text('Followers'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'private',
+                            child: Text('Private'),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setSheetState(() {
+                              visibility = value;
+                            });
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Allow comments',
+                          style: TextStyle(color: HomeLuxuryColors.textPrimary),
+                        ),
+                        subtitle: const Text(
+                          'Turn comments on or off for this post',
+                          style: TextStyle(
+                            color: HomeLuxuryColors.textSecondary,
+                          ),
+                        ),
+                        value: allowComments,
+                        activeColor: HomeLuxuryColors.purpleLight,
+                        onChanged: (value) {
+                          setSheetState(() {
+                            allowComments = value;
+                          });
+                        },
+                      ),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Show like count',
+                          style: TextStyle(color: HomeLuxuryColors.textPrimary),
+                        ),
+                        subtitle: const Text(
+                          'Show or hide the like count on this post',
+                          style: TextStyle(
+                            color: HomeLuxuryColors.textSecondary,
+                          ),
+                        ),
+                        value: showLikeCount,
+                        activeColor: HomeLuxuryColors.purpleLight,
+                        onChanged: (value) {
+                          setSheetState(() {
+                            showLikeCount = value;
+                          });
+                        },
+                      ),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Allow sharing',
+                          style: TextStyle(color: HomeLuxuryColors.textPrimary),
+                        ),
+                        subtitle: const Text(
+                          'Let people share this post',
+                          style: TextStyle(
+                            color: HomeLuxuryColors.textSecondary,
+                          ),
+                        ),
+                        value: allowShare,
+                        activeColor: HomeLuxuryColors.purpleLight,
+                        onChanged: (value) {
+                          setSheetState(() {
+                            allowShare = value;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton(
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  setSheetState(() {
+                                    isSaving = true;
+                                  });
+
+                                  final updatedTitle =
+                                      titleController.text.trim().isNotEmpty
+                                      ? titleController.text.trim()
+                                      : post['caption']?.toString() ??
+                                            post['title']?.toString() ??
+                                            '';
+                                  final updatedDescription =
+                                      descriptionController.text.trim();
+
+                                  try {
+                                    final response = await postService
+                                        .updatePost(
+                                          postId,
+                                          title: updatedTitle,
+                                          description: updatedDescription,
+                                          visibility: visibility,
+                                          allowComments: allowComments,
+                                          allowLikes: showLikeCount,
+                                          allowShare: allowShare,
+                                        );
+
+                                    if (!mounted) return;
+                                    Navigator.pop(sheetContext);
+
+                                    if (response.success) {
+                                      if (currentIndex >= 0 &&
+                                          currentIndex < posts.length) {
+                                        setState(() {
+                                          posts[currentIndex] = {
+                                            ...posts[currentIndex],
+                                            ...(response.data is Map
+                                                ? Map<String, dynamic>.from(
+                                                    response.data as Map,
+                                                  )
+                                                : <String, dynamic>{}),
+                                            'caption':
+                                                response.data?['caption']
+                                                    ?.toString() ??
+                                                updatedTitle,
+                                            'title':
+                                                response.data?['title']
+                                                    ?.toString() ??
+                                                updatedTitle,
+                                            'description':
+                                                response.data?['description']
+                                                    ?.toString() ??
+                                                updatedDescription,
+                                            'visibility': visibility,
+                                            'allowComments': allowComments,
+                                            'allowLikes': showLikeCount,
+                                            'allowShare': allowShare,
+                                          };
+                                        });
+                                      }
+
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Post updated successfully',
+                                          ),
+                                        ),
+                                      );
+                                    } else {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            response.error ??
+                                                'Failed to update post',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (!mounted) return;
+                                    Navigator.pop(sheetContext);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Error updating post: $e',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: HomeLuxuryColors.purpleLight,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: isSaving
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Save changes',
+                                  style: TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _deletePost(String postId, int currentIndex) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -504,24 +1581,58 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  void _toggleLocalPostSave(String postId) {
+  Future<void> _togglePostSave(String postId, int currentIndex) async {
     if (postId.isEmpty) return;
 
-    setState(() {
-      if (_locallySavedPostIds.contains(postId)) {
-        _locallySavedPostIds.remove(postId);
+    try {
+      final response = await postService.savePost(postId);
+
+      final data = response.data;
+
+      if (response.success && data != null) {
+        final bool isSaved = data['isSaved'] == true;
+
+        final int saveCount = data['saveCount'] is int
+            ? data['saveCount']
+            : int.tryParse(data['saveCount']?.toString() ?? '') ?? 0;
+
+        if (!mounted) return;
+
+        setState(() {
+          if (isSaved) {
+            _locallySavedPostIds.add(postId);
+          } else {
+            _locallySavedPostIds.remove(postId);
+          }
+
+          if (currentIndex >= 0 && currentIndex < posts.length) {
+            posts[currentIndex] = {
+              ...posts[currentIndex],
+              'saveCount': saveCount,
+              'isSaved': isSaved,
+            };
+          }
+        });
 
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Post removed from saved')),
+          SnackBar(
+            content: Text(isSaved ? 'Post saved' : 'Post removed from saved'),
+          ),
         );
       } else {
-        _locallySavedPostIds.add(postId);
+        if (!mounted) return;
 
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Post saved')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(response.error ?? 'Failed to save post')),
+        );
       }
-    });
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error saving post: $e')));
+    }
   }
 
   void _openPostImagePreview({
@@ -812,7 +1923,9 @@ class _HomePageState extends State<HomePage> {
       },
     );
 
-    commentController.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      commentController.dispose();
+    });
   }
 
   // 💬 Add comment
@@ -821,8 +1934,23 @@ class _HomePageState extends State<HomePage> {
       final response = await postService.addComment(postId, comment);
       if (response.success) {
         if (postIndex >= 0 && postIndex < posts.length) {
+          final incoming = response.data is Map<String, dynamic>
+              ? Map<String, dynamic>.from(response.data as Map)
+              : <String, dynamic>{};
+
+          final existing = posts[postIndex];
+          final preservedUserPayload = existing['userId'] is Map
+              ? Map<String, dynamic>.from(existing['userId'] as Map)
+              : null;
+
+          final safeIncoming = Map<String, dynamic>.from(incoming);
+          if (preservedUserPayload != null &&
+              safeIncoming['userId'] is String) {
+            safeIncoming['userId'] = preservedUserPayload;
+          }
+
           setState(() {
-            posts[postIndex] = response.data ?? posts[postIndex];
+            posts[postIndex] = {...existing, ...safeIncoming};
           });
         }
         ScaffoldMessenger.of(context).showSnackBar(
@@ -855,6 +1983,7 @@ class _HomePageState extends State<HomePage> {
     ];
 
     String? selectedReason;
+    bool isSubmitting = false;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -1015,32 +2144,54 @@ class _HomePageState extends State<HomePage> {
                         width: double.infinity,
                         height: 52,
                         child: ElevatedButton.icon(
-                          onPressed: selectedReason == null
+                          onPressed: selectedReason == null || isSubmitting
                               ? null
-                              : () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Report submitted. Thank you!',
+                              : () async {
+                                  setSheetState(() {
+                                    isSubmitting = true;
+                                  });
+
+                                  final response = await postService.reportPost(
+                                    postId: postId,
+                                    reason: selectedReason!,
+                                    details: reportReasonController.text,
+                                  );
+
+                                  if (!mounted) return;
+                                  if (response.success) {
+                                    Navigator.pop(sheetContext);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Report submitted. Thank you!',
+                                        ),
                                       ),
-                                    ),
-                                  );
-
-                                  Navigator.pop(sheetContext);
-
-                                  print(
-                                    '🚩 Post reported: $postId, '
-                                    'Reason: $selectedReason, '
-                                    'Details: '
-                                    '${reportReasonController.text}',
-                                  );
-
-                                  // TODO: Call API to submit report
+                                    );
+                                  } else {
+                                    Navigator.pop(sheetContext);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          response.error ??
+                                              'Failed to submit report',
+                                        ),
+                                      ),
+                                    );
+                                  }
                                 },
-                          icon: const Icon(Icons.flag_rounded, size: 19),
-                          label: const Text(
-                            'Submit Report',
-                            style: TextStyle(fontWeight: FontWeight.w900),
+                          icon: isSubmitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.flag_rounded, size: 19),
+                          label: Text(
+                            isSubmitting ? 'Submitting...' : 'Submit Report',
+                            style: const TextStyle(fontWeight: FontWeight.w900),
                           ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: HomeLuxuryColors.orange,
@@ -1156,199 +2307,369 @@ class _HomePageState extends State<HomePage> {
             final user = _safeMap(post['userId']);
             final postId = post['_id']?.toString() ?? '';
             final userId = user['_id']?.toString() ?? '';
-            final likesCount = _safeInt(post['likes']);
-            final commentsCount = _safeList(post['comments']).length;
+            final likesCount = _safeInt(post['likes'] ?? post['likeCount']);
+            final commentsCount = _safeInt(
+              post['commentsCount'] ??
+                  post['commentCount'] ??
+                  _safeList(post['comments']).length,
+            );
+            final savesCount = _safeInt(
+              post['saveCount'] ?? post['saves'] ?? post['save_count'],
+            );
+            final sharesCount = _safeInt(
+              post['shareCount'] ?? post['shares'] ?? post['share_count'],
+            );
+            final allowComments = _safeBool(
+              post['allowComments'],
+              fallback: true,
+            );
+            final allowLikes = _safeBool(post['allowLikes'], fallback: true);
+            final allowShare = _safeBool(post['allowShare'], fallback: true);
+            final isHidden =
+                _hiddenPostIds.contains(postId) ||
+                _safeBool(post['isHidden'], fallback: false);
 
-            final imagesList = _safeList(post['images']).isNotEmpty
-                ? _safeList(post['images'])
-                : (post['image'] is List
-                      ? List.from(post['image'])
-                      : (post['image'] != null &&
-                                post['image'].toString().isNotEmpty
-                            ? [post['image']]
-                            : []));
+            final mediaList = _safeList(post['media']).isNotEmpty
+                ? _safeList(post['media'])
+                : (post['images'] is List
+                      ? List.from(post['images'])
+                      : (post['image'] is List
+                            ? List.from(post['image'])
+                            : (post['image'] != null &&
+                                      post['image'].toString().isNotEmpty
+                                  ? [post['image']]
+                                  : [])));
+
+            final imagesList = mediaList
+                .map((item) {
+                  if (item is Map && item['url'] != null) {
+                    return item['url']?.toString() ?? '';
+                  }
+                  return item?.toString() ?? '';
+                })
+                .where((url) => url.isNotEmpty)
+                .toList();
 
             return Card(
               clipBehavior: Clip.antiAlias,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ListTile(
-                    contentPadding: const EdgeInsets.fromLTRB(14, 8, 8, 4),
-                    leading: GestureDetector(
-                      onTap: () {
-                        if (currentUserId != null && currentUserId != userId) {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  ProfilePage(viewUserId: userId),
+              child: InkWell(
+                onTap: () async {
+                  final updatedPost =
+                      await Navigator.push<Map<String, dynamic>>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => PostDetailPage(post: post),
+                        ),
+                      );
+
+                  if (updatedPost != null && mounted) {
+                    setState(() {
+                      posts[index] = updatedPost;
+                    });
+                  }
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ListTile(
+                      contentPadding: const EdgeInsets.fromLTRB(14, 8, 8, 4),
+                      leading: GestureDetector(
+                        onTap: () {
+                          if (currentUserId != null &&
+                              currentUserId != userId) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    ProfilePage(viewUserId: userId),
+                              ),
+                            );
+                          }
+                        },
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                HomeLuxuryColors.purple,
+                                HomeLuxuryColors.pink,
+                                HomeLuxuryColors.orange,
+                              ],
                             ),
-                          );
-                        }
-                      },
-                      child: Container(
-                        width: 46,
-                        height: 46,
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              HomeLuxuryColors.purple,
-                              HomeLuxuryColors.pink,
-                              HomeLuxuryColors.orange,
+                            boxShadow: [
+                              BoxShadow(
+                                color: HomeLuxuryColors.purple.withOpacity(
+                                  0.18,
+                                ),
+                                blurRadius: 12,
+                                offset: const Offset(0, 5),
+                              ),
                             ],
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: HomeLuxuryColors.purple.withOpacity(0.18),
-                              blurRadius: 12,
-                              offset: const Offset(0, 5),
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: HomeLuxuryColors.card,
+                            ),
+                            child: CircleAvatar(
+                              backgroundColor: HomeLuxuryColors.cardLight,
+                              backgroundImage: _safeNetworkImageProvider(
+                                user['profilePicture'],
+                              ),
+                              child:
+                                  user['profilePicture'] == null ||
+                                      user['profilePicture'].toString().isEmpty
+                                  ? const Icon(
+                                      Icons.person_rounded,
+                                      color: HomeLuxuryColors.textSecondary,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                      title: GestureDetector(
+                        onTap: () {
+                          if (currentUserId != null &&
+                              currentUserId != userId) {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) =>
+                                    ProfilePage(viewUserId: userId),
+                              ),
+                            );
+                          }
+                        },
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                user['username']?.toString() ?? 'Unknown',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: HomeLuxuryColors.textPrimary,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            const Icon(
+                              Icons.verified_rounded,
+                              color: HomeLuxuryColors.cyan,
+                              size: 15,
                             ),
                           ],
                         ),
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: HomeLuxuryColors.card,
-                          ),
-                          child: CircleAvatar(
-                            backgroundColor: HomeLuxuryColors.cardLight,
-                            backgroundImage: NetworkImage(
-                              getAbsoluteImageUrl(user['profilePicture']),
-                            ),
-                            onBackgroundImageError: (_, __) {},
-                            child:
-                                user['profilePicture'] == null ||
-                                    user['profilePicture'].toString().isEmpty
-                                ? const Icon(
-                                    Icons.person_rounded,
-                                    color: HomeLuxuryColors.textSecondary,
-                                  )
-                                : null,
-                          ),
+                      ),
+                      subtitle: Text(
+                        _formatCreatedAt(post['createdAt']),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: HomeLuxuryColors.textMuted,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                    ),
-                    title: GestureDetector(
-                      onTap: () {
-                        if (currentUserId != null && currentUserId != userId) {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  ProfilePage(viewUserId: userId),
-                            ),
-                          );
-                        }
-                      },
-                      child: Row(
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Flexible(
-                            child: Text(
-                              user['username']?.toString() ?? 'Unknown',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: HomeLuxuryColors.textPrimary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          const Icon(
-                            Icons.verified_rounded,
-                            color: HomeLuxuryColors.cyan,
-                            size: 15,
-                          ),
-                        ],
-                      ),
-                    ),
-                    subtitle: Text(
-                      _formatCreatedAt(post['createdAt']),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: HomeLuxuryColors.textMuted,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (currentUserId != null && currentUserId != userId)
-                          GestureDetector(
-                            onTap: () {
-                              if (followedUsers.contains(userId)) {
-                                _unfollowUser(userId);
-                              } else {
-                                _followUser(userId);
-                              }
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 250),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: followedUsers.contains(userId)
-                                    ? Colors.white.withOpacity(0.05)
-                                    : HomeLuxuryColors.purple,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: followedUsers.contains(userId)
-                                      ? Colors.white.withOpacity(0.09)
-                                      : HomeLuxuryColors.purple,
+                          if (currentUserId != null && currentUserId != userId)
+                            GestureDetector(
+                              onTap: () {
+                                if (followedUsers.contains(userId)) {
+                                  _unfollowUser(userId);
+                                } else {
+                                  _followUser(userId);
+                                }
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 250),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 8,
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    followedUsers.contains(userId)
-                                        ? Icons.check_rounded
-                                        : Icons.person_add_alt_1_rounded,
-                                    size: 14,
+                                decoration: BoxDecoration(
+                                  color: followedUsers.contains(userId)
+                                      ? Colors.white.withOpacity(0.05)
+                                      : HomeLuxuryColors.purple,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
                                     color: followedUsers.contains(userId)
-                                        ? HomeLuxuryColors.textSecondary
-                                        : Colors.white,
+                                        ? Colors.white.withOpacity(0.09)
+                                        : HomeLuxuryColors.purple,
                                   ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    followedUsers.contains(userId)
-                                        ? 'Friend'
-                                        : 'Follow',
-                                    style: TextStyle(
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      followedUsers.contains(userId)
+                                          ? Icons.check_rounded
+                                          : Icons.person_add_alt_1_rounded,
+                                      size: 14,
                                       color: followedUsers.contains(userId)
                                           ? HomeLuxuryColors.textSecondary
                                           : Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w900,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      followedUsers.contains(userId)
+                                          ? 'Friend'
+                                          : 'Follow',
+                                      style: TextStyle(
+                                        color: followedUsers.contains(userId)
+                                            ? HomeLuxuryColors.textSecondary
+                                            : Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
 
-                        PopupMenuButton(
-                          color: HomeLuxuryColors.cardLight,
-                          icon: const Icon(
-                            Icons.more_horiz_rounded,
-                            color: HomeLuxuryColors.textSecondary,
-                          ),
-                          itemBuilder: (BuildContext context) {
-                            final isOwner = currentUserId == userId;
+                          PopupMenuButton(
+                            color: HomeLuxuryColors.cardLight,
+                            icon: const Icon(
+                              Icons.more_horiz_rounded,
+                              color: HomeLuxuryColors.textSecondary,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                              side: BorderSide(
+                                color: Colors.white.withOpacity(0.08),
+                              ),
+                            ),
+                            itemBuilder: (BuildContext context) {
+                              final isOwner = currentUserId == userId;
 
-                            if (isOwner) {
+                              if (isOwner) {
+                                return [
+                                  PopupMenuItem(
+                                    child: const Row(
+                                      children: [
+                                        Icon(
+                                          Icons.info_outline_rounded,
+                                          size: 18,
+                                          color: HomeLuxuryColors.textSecondary,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Text(
+                                          'Details',
+                                          style: TextStyle(
+                                            color: HomeLuxuryColors.textPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    onTap: () {
+                                      final createdAt = post['createdAt']
+                                          ?.toString();
+                                      final formatted = _formatCreatedAt(
+                                        createdAt,
+                                      );
+
+                                      Future.delayed(Duration.zero, () {
+                                        if (!mounted) return;
+
+                                        showDialog(
+                                          context: context,
+                                          builder: (context) => AlertDialog(
+                                            backgroundColor:
+                                                HomeLuxuryColors.cardLight,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(22),
+                                            ),
+                                            title: const Text(
+                                              'Post details',
+                                              style: TextStyle(
+                                                color: HomeLuxuryColors
+                                                    .textPrimary,
+                                              ),
+                                            ),
+                                            content: Text(
+                                              'Posted: $formatted',
+                                              style: const TextStyle(
+                                                color: HomeLuxuryColors
+                                                    .textSecondary,
+                                              ),
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(context),
+                                                child: const Text(
+                                                  'OK',
+                                                  style: TextStyle(
+                                                    color: HomeLuxuryColors
+                                                        .purpleLight,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      });
+                                    },
+                                  ),
+                                  PopupMenuItem(
+                                    child: const Row(
+                                      children: [
+                                        Icon(
+                                          Icons.edit_rounded,
+                                          size: 18,
+                                          color: HomeLuxuryColors.purpleLight,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Text(
+                                          'Edit',
+                                          style: TextStyle(
+                                            color: HomeLuxuryColors.textPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    onTap: () {
+                                      _showEditPostSheet(context, post, index);
+                                    },
+                                  ),
+                                  PopupMenuItem(
+                                    child: const Row(
+                                      children: [
+                                        Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: Colors.redAccent,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Text(
+                                          'Delete',
+                                          style: TextStyle(
+                                            color: Colors.redAccent,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    onTap: () {
+                                      _deletePost(postId, index);
+                                    },
+                                  ),
+                                ];
+                              }
+
                               return [
                                 PopupMenuItem(
                                   child: const Row(
@@ -1359,7 +2680,12 @@ class _HomePageState extends State<HomePage> {
                                         color: HomeLuxuryColors.textSecondary,
                                       ),
                                       SizedBox(width: 10),
-                                      Text('Details'),
+                                      Text(
+                                        'Details',
+                                        style: TextStyle(
+                                          color: HomeLuxuryColors.textPrimary,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                   onTap: () {
@@ -1375,13 +2701,38 @@ class _HomePageState extends State<HomePage> {
                                       showDialog(
                                         context: context,
                                         builder: (context) => AlertDialog(
-                                          title: const Text('Post details'),
-                                          content: Text('Posted: $formatted'),
+                                          backgroundColor:
+                                              HomeLuxuryColors.cardLight,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              22,
+                                            ),
+                                          ),
+                                          title: const Text(
+                                            'Post details',
+                                            style: TextStyle(
+                                              color:
+                                                  HomeLuxuryColors.textPrimary,
+                                            ),
+                                          ),
+                                          content: Text(
+                                            'Posted: $formatted',
+                                            style: const TextStyle(
+                                              color: HomeLuxuryColors
+                                                  .textSecondary,
+                                            ),
+                                          ),
                                           actions: [
                                             TextButton(
                                               onPressed: () =>
                                                   Navigator.pop(context),
-                                              child: const Text('OK'),
+                                              child: const Text(
+                                                'OK',
+                                                style: TextStyle(
+                                                  color: HomeLuxuryColors
+                                                      .purpleLight,
+                                                ),
+                                              ),
                                             ),
                                           ],
                                         ),
@@ -1389,231 +2740,281 @@ class _HomePageState extends State<HomePage> {
                                     });
                                   },
                                 ),
+                                () {
+                                  final bool isNotInterested =
+                                      _currentUserInPreferenceList(
+                                        post['notInterestedBy'],
+                                      );
+                                  final bool showInterestedAction =
+                                      isNotInterested;
+                                  final String action = showInterestedAction
+                                      ? 'interested'
+                                      : 'not-interested';
+                                  final String label = showInterestedAction
+                                      ? 'Interested'
+                                      : 'Not interested';
+                                  final IconData icon = showInterestedAction
+                                      ? Icons.thumb_up_alt_outlined
+                                      : Icons.thumb_down_alt_outlined;
+                                  final Color iconColor = showInterestedAction
+                                      ? HomeLuxuryColors.pink
+                                      : HomeLuxuryColors.textSecondary;
+                                  final String successMessage =
+                                      showInterestedAction
+                                      ? 'Saved as interested'
+                                      : 'Saved as not interested';
+
+                                  return PopupMenuItem(
+                                    child: Row(
+                                      children: [
+                                        Icon(icon, size: 18, color: iconColor),
+                                        const SizedBox(width: 10),
+                                        Text(
+                                          label,
+                                          style: const TextStyle(
+                                            color: HomeLuxuryColors.textPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    onTap: () {
+                                      Future.delayed(Duration.zero, () async {
+                                        if (!mounted) return;
+                                        final messenger = ScaffoldMessenger.of(
+                                          context,
+                                        );
+                                        final response = await postService
+                                            .togglePostPreference(
+                                              postId: postId,
+                                              action: action,
+                                            );
+                                        if (!mounted) return;
+                                        if (response.success) {
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(successMessage),
+                                            ),
+                                          );
+                                          setState(() {
+                                            if (action == 'interested') {
+                                              post['interestedBy'] = [
+                                                currentUserId,
+                                              ];
+                                              post['notInterestedBy'] = [];
+                                            } else {
+                                              post['interestedBy'] = [];
+                                              post['notInterestedBy'] = [
+                                                currentUserId,
+                                              ];
+                                            }
+                                          });
+                                        } else {
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                response.error ??
+                                                    'Failed to save preference',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      });
+                                    },
+                                  );
+                                }(),
                                 PopupMenuItem(
                                   child: const Row(
                                     children: [
                                       Icon(
-                                        Icons.edit_rounded,
+                                        Icons.bookmark_border_rounded,
                                         size: 18,
-                                        color: HomeLuxuryColors.purpleLight,
-                                      ),
-                                      SizedBox(width: 10),
-                                      Text('Edit'),
-                                    ],
-                                  ),
-                                  onTap: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Edit post coming soon'),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                PopupMenuItem(
-                                  child: const Row(
-                                    children: [
-                                      Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 18,
-                                        color: Colors.redAccent,
+                                        color: HomeLuxuryColors.gold,
                                       ),
                                       SizedBox(width: 10),
                                       Text(
-                                        'Delete',
+                                        'Save Post',
                                         style: TextStyle(
-                                          color: Colors.redAccent,
+                                          color: HomeLuxuryColors.textPrimary,
                                         ),
                                       ),
                                     ],
                                   ),
                                   onTap: () {
-                                    _deletePost(postId, index);
+                                    _togglePostSave(postId, index);
+                                  },
+                                ),
+                                PopupMenuItem(
+                                  child: const Row(
+                                    children: [
+                                      Icon(
+                                        Icons.flag_outlined,
+                                        size: 18,
+                                        color: HomeLuxuryColors.orange,
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text(
+                                        'Report',
+                                        style: TextStyle(
+                                          color: HomeLuxuryColors.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  onTap: () {
+                                    _showReportDialog(context, postId);
+                                  },
+                                ),
+                                PopupMenuItem(
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        isHidden
+                                            ? Icons.visibility_rounded
+                                            : Icons.visibility_off_outlined,
+                                        size: 18,
+                                        color: HomeLuxuryColors.textSecondary,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        isHidden ? 'Unhide Post' : 'Hide Post',
+                                        style: const TextStyle(
+                                          color: HomeLuxuryColors.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  onTap: () {
+                                    Future.delayed(Duration.zero, () {
+                                      _toggleHidePost(
+                                        postId,
+                                        index,
+                                        hide: !isHidden,
+                                      );
+                                    });
                                   },
                                 ),
                               ];
-                            }
-
-                            return [
-                              PopupMenuItem(
-                                child: const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.info_outline_rounded,
-                                      size: 18,
-                                      color: HomeLuxuryColors.textSecondary,
-                                    ),
-                                    SizedBox(width: 10),
-                                    Text('Details'),
-                                  ],
-                                ),
-                                onTap: () {
-                                  final createdAt = post['createdAt']
-                                      ?.toString();
-                                  final formatted = _formatCreatedAt(createdAt);
-
-                                  Future.delayed(Duration.zero, () {
-                                    if (!mounted) return;
-
-                                    showDialog(
-                                      context: context,
-                                      builder: (context) => AlertDialog(
-                                        title: const Text('Post details'),
-                                        content: Text('Posted: $formatted'),
-                                        actions: [
-                                          TextButton(
-                                            onPressed: () =>
-                                                Navigator.pop(context),
-                                            child: const Text('OK'),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  });
-                                },
-                              ),
-                              PopupMenuItem(
-                                child: const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.favorite_border_rounded,
-                                      size: 18,
-                                      color: HomeLuxuryColors.pink,
-                                    ),
-                                    SizedBox(width: 10),
-                                    Text('Interested'),
-                                  ],
-                                ),
-                                onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Added to interested posts',
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                              PopupMenuItem(
-                                child: const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.bookmark_border_rounded,
-                                      size: 18,
-                                      color: HomeLuxuryColors.gold,
-                                    ),
-                                    SizedBox(width: 10),
-                                    Text('Save Post'),
-                                  ],
-                                ),
-                                onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Post saved')),
-                                  );
-                                },
-                              ),
-                              PopupMenuItem(
-                                child: const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.flag_outlined,
-                                      size: 18,
-                                      color: HomeLuxuryColors.orange,
-                                    ),
-                                    SizedBox(width: 10),
-                                    Text('Report'),
-                                  ],
-                                ),
-                                onTap: () {
-                                  _showReportDialog(context, postId);
-                                },
-                              ),
-                              PopupMenuItem(
-                                child: const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.visibility_off_outlined,
-                                      size: 18,
-                                      color: HomeLuxuryColors.textSecondary,
-                                    ),
-                                    SizedBox(width: 10),
-                                    Text('Hide Post'),
-                                  ],
-                                ),
-                                onTap: () {
-                                  setState(() {
-                                    posts.removeAt(index);
-                                  });
-
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Post hidden'),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ];
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 13),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (post['title'] != null &&
-                            post['title'].toString().isNotEmpty)
-                          Text(
-                            post['title'].toString(),
-                            style: const TextStyle(
-                              color: HomeLuxuryColors.textPrimary,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.25,
-                              height: 1.3,
-                            ),
+                            },
                           ),
+                        ],
+                      ),
+                    ),
 
-                        if (post['description'] != null &&
-                            post['description'].toString().isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 7),
-                            child: Text(
-                              post['description'].toString(),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 13),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (post['caption'] != null &&
+                              post['caption'].toString().isNotEmpty)
+                            Text(
+                              post['caption'].toString(),
                               style: const TextStyle(
-                                color: HomeLuxuryColors.textSecondary,
-                                fontSize: 13,
-                                height: 1.45,
-                                fontWeight: FontWeight.w400,
+                                color: HomeLuxuryColors.textPrimary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.25,
+                                height: 1.3,
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
 
-                  if (imagesList.isNotEmpty)
-                    _buildLuxuryPostMedia(
-                      imagesList: imagesList,
+                          if (post['description'] != null &&
+                              post['description'].toString().isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 7),
+                              child: Text(
+                                post['description'].toString(),
+                                style: const TextStyle(
+                                  color: HomeLuxuryColors.textSecondary,
+                                  fontSize: 13,
+                                  height: 1.45,
+                                  fontWeight: FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+
+                    if (isHidden)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: HomeLuxuryColors.cardLight.withOpacity(0.55),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: Colors.white.withOpacity(0.08),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.visibility_off_rounded,
+                                color: HomeLuxuryColors.textMuted,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Hidden content',
+                                      style: TextStyle(
+                                        color: HomeLuxuryColors.textPrimary,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'This post is hidden from the image preview. Tap Unhide to restore it.',
+                                      style: TextStyle(
+                                        color: HomeLuxuryColors.textSecondary,
+                                        fontSize: 12,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else if (imagesList.isNotEmpty)
+                      _buildLuxuryPostMedia(
+                        imagesList: imagesList,
+                        postId: postId,
+                        postIndex: index,
+                      ),
+
+                    _buildPostStatisticsRow(
+                      likesCount: likesCount,
+                      commentsCount: commentsCount,
+                      savesCount: savesCount,
+                      sharesCount: sharesCount,
+                      showLikes: allowLikes,
+                      showComments: allowComments,
+                      showShares: allowShare,
+                    ),
+
+                    _buildLuxuryPostActions(
+                      post: post,
                       postId: postId,
                       postIndex: index,
+                      likesCount: likesCount,
+                      commentsCount: commentsCount,
+                      savesCount: savesCount,
+                      sharesCount: sharesCount,
+                      allowComments: allowComments,
+                      allowLikes: allowLikes,
+                      allowShare: allowShare,
                     ),
-
-                  _buildPostStatisticsRow(
-                    likesCount: likesCount,
-                    commentsCount: commentsCount,
-                  ),
-
-                  _buildLuxuryPostActions(
-                    post: post,
-                    postId: postId,
-                    postIndex: index,
-                    likesCount: likesCount,
-                    commentsCount: commentsCount,
-                  ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -1914,7 +3315,7 @@ class _HomePageState extends State<HomePage> {
           child: CircleAvatar(
             backgroundColor: HomeLuxuryColors.cardLight,
             backgroundImage: hasImage
-                ? NetworkImage(getAbsoluteImageUrl(profilePicture))
+                ? _safeNetworkImageProvider(profilePicture)
                 : null,
             child: !hasImage
                 ? const Icon(
@@ -2080,31 +3481,38 @@ class _HomePageState extends State<HomePage> {
       ),
       child: Row(
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: _shareApp,
               borderRadius: BorderRadius.circular(14),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [HomeLuxuryColors.purple, HomeLuxuryColors.pink],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: HomeLuxuryColors.purple.withOpacity(0.30),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
+              child: Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [HomeLuxuryColors.purple, HomeLuxuryColors.pink],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: HomeLuxuryColors.purple.withOpacity(0.30),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            child: const Center(
-              child: Text(
-                'Y',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
+                child: const Center(
+                  child: Text(
+                    'Y',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -2112,35 +3520,39 @@ class _HomePageState extends State<HomePage> {
 
           const SizedBox(width: 12),
 
-          const Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'YaaroX',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: HomeLuxuryColors.textPrimary,
-                    fontSize: 21,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _shareApp,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'YaaroX',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: HomeLuxuryColors.textPrimary,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.5,
+                    ),
                   ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Discover your next scene',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: HomeLuxuryColors.textSecondary,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.2,
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Discover your next scene',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: HomeLuxuryColors.textSecondary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0.2,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
 
@@ -2160,12 +3572,12 @@ class _HomePageState extends State<HomePage> {
           _buildTopActionButton(
             icon: Icons.notifications_none_rounded,
             tooltip: 'Notifications',
-            showDot: true,
+            showDot: _unreadNotificationCount > 0,
             onPressed: () {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => NotificationPage()),
-              );
+              ).then((_) => _loadUnreadNotificationCount());
             },
           ),
 
@@ -2678,9 +4090,33 @@ class _HomePageState extends State<HomePage> {
                     itemBuilder: (context, imageIndex) {
                       final imageValue = imagesList[imageIndex];
 
-                      final imageUrl = getAbsoluteImageUrl(
-                        imageValue?.toString(),
-                      );
+                      final imageUrl = _normalizeImageUrl(imageValue);
+
+                      if (imageUrl == null) {
+                        return Container(
+                          color: HomeLuxuryColors.cardLight,
+                          alignment: Alignment.center,
+                          child: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.broken_image_outlined,
+                                color: HomeLuxuryColors.textMuted,
+                                size: 42,
+                              ),
+                              SizedBox(height: 10),
+                              Text(
+                                'Scene could not be loaded',
+                                style: TextStyle(
+                                  color: HomeLuxuryColors.textMuted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
 
                       return GestureDetector(
                         onTap: () {
@@ -2969,75 +4405,74 @@ class _HomePageState extends State<HomePage> {
   Widget _buildPostStatisticsRow({
     required int likesCount,
     required int commentsCount,
+    int savesCount = 0,
+    int sharesCount = 0,
+    bool showLikes = true,
+    bool showComments = true,
+    bool showShares = true,
   }) {
-    if (likesCount == 0 && commentsCount == 0) {
+    final hasAny =
+        (showLikes && likesCount > 0) ||
+        (showComments && commentsCount > 0) ||
+        savesCount > 0 ||
+        (showShares && sharesCount > 0);
+    if (!hasAny) {
       return const SizedBox.shrink();
     }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-      child: Row(
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 6,
         children: [
-          if (likesCount > 0) ...[
-            SizedBox(
-              width: 42,
-              height: 22,
-              child: Stack(
-                children: [
-                  _buildReactionCircle(
-                    icon: Icons.favorite_rounded,
-                    color: HomeLuxuryColors.pink,
-                    left: 0,
-                  ),
-                  _buildReactionCircle(
-                    icon: Icons.auto_awesome_rounded,
-                    color: HomeLuxuryColors.purpleLight,
-                    left: 17,
-                  ),
-                ],
-              ),
+          if (showLikes && likesCount > 0)
+            _buildCounterChip(
+              icon: Icons.favorite_rounded,
+              label: '$likesCount ${likesCount == 1 ? 'like' : 'likes'}',
             ),
-            const SizedBox(width: 5),
-            Text(
-              '$likesCount likes',
-              style: const TextStyle(
-                color: HomeLuxuryColors.textSecondary,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-              ),
+          if (showComments && commentsCount > 0)
+            _buildCounterChip(
+              icon: Icons.chat_bubble_outline_rounded,
+              label:
+                  '$commentsCount ${commentsCount == 1 ? 'comment' : 'comments'}',
             ),
-          ],
-          const Spacer(),
-          if (commentsCount > 0)
-            Text(
-              '$commentsCount ${commentsCount == 1 ? 'comment' : 'comments'}',
-              style: const TextStyle(
-                color: HomeLuxuryColors.textSecondary,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-              ),
+          if (savesCount > 0)
+            _buildCounterChip(
+              icon: Icons.bookmark_rounded,
+              label: '$savesCount ${savesCount == 1 ? 'save' : 'saves'}',
+            ),
+          if (showShares && sharesCount > 0)
+            _buildCounterChip(
+              icon: Icons.ios_share_rounded,
+              label: '$sharesCount ${sharesCount == 1 ? 'share' : 'shares'}',
             ),
         ],
       ),
     );
   }
 
-  Widget _buildReactionCircle({
-    required IconData icon,
-    required Color color,
-    required double left,
-  }) {
-    return Positioned(
-      left: left,
-      child: Container(
-        width: 22,
-        height: 22,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: color,
-          border: Border.all(color: HomeLuxuryColors.card, width: 2),
-        ),
-        child: Icon(icon, color: Colors.white, size: 11),
+  Widget _buildCounterChip({required IconData icon, required String label}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: HomeLuxuryColors.textSecondary),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              color: HomeLuxuryColors.textSecondary,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -3048,9 +4483,13 @@ class _HomePageState extends State<HomePage> {
     required int postIndex,
     required int likesCount,
     required int commentsCount,
+    int savesCount = 0,
+    int sharesCount = 0,
+    bool allowComments = true,
+    bool allowLikes = true,
+    bool allowShare = true,
   }) {
     final isLiked = _isPostLiked(post);
-    final isSaved = _locallySavedPostIds.contains(postId);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 9, 12, 14),
@@ -3068,7 +4507,7 @@ class _HomePageState extends State<HomePage> {
                 icon: isLiked
                     ? Icons.favorite_rounded
                     : Icons.favorite_border_rounded,
-                label: likesCount > 0 ? '$likesCount' : 'Like',
+                label: allowLikes && likesCount > 0 ? '$likesCount' : 'Like',
                 color: isLiked
                     ? HomeLuxuryColors.pink
                     : HomeLuxuryColors.textSecondary,
@@ -3084,9 +4523,19 @@ class _HomePageState extends State<HomePage> {
             Expanded(
               child: _buildLuxuryActionButton(
                 icon: Icons.chat_bubble_outline_rounded,
-                label: commentsCount > 0 ? '$commentsCount' : 'Comment',
+                label: allowComments && commentsCount > 0
+                    ? '$commentsCount'
+                    : 'Comment',
                 color: HomeLuxuryColors.textSecondary,
                 onTap: () {
+                  if (!allowComments) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Comments are disabled for this post'),
+                      ),
+                    );
+                    return;
+                  }
                   _showCommentDialog(context, postId, postIndex);
                 },
               ),
@@ -3097,33 +4546,18 @@ class _HomePageState extends State<HomePage> {
             Expanded(
               child: _buildLuxuryActionButton(
                 icon: Icons.ios_share_rounded,
-                label: 'Share',
+                label: allowShare && sharesCount > 0 ? '$sharesCount' : 'Share',
                 color: HomeLuxuryColors.textSecondary,
                 onTap: () {
-                  Share.share(
-                    '${post['title'] ?? ''}\n'
-                    '${post['description'] ?? ''}\n'
-                    'Check out YaaroX!',
-                  );
-                },
-              ),
-            ),
-
-            _buildActionDivider(),
-
-            SizedBox(
-              width: 47,
-              child: _buildLuxuryActionButton(
-                icon: isSaved
-                    ? Icons.bookmark_rounded
-                    : Icons.bookmark_border_rounded,
-                label: '',
-                color: isSaved
-                    ? HomeLuxuryColors.gold
-                    : HomeLuxuryColors.textSecondary,
-                isActive: isSaved,
-                onTap: () {
-                  _toggleLocalPostSave(postId);
+                  if (!allowShare) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Sharing is disabled for this post'),
+                      ),
+                    );
+                    return;
+                  }
+                  _showPostShareSheet(post, postIndex);
                 },
               ),
             ),
@@ -3208,9 +4642,11 @@ class _PostTileState extends State<PostTile> {
   late bool isDisliked;
   late bool isSaved;
   late bool isFollowed;
+  late bool isNotInterested;
   late int likeCount;
   late int dislikeCount;
   final TextEditingController _commentController = TextEditingController();
+  final PostService postService = PostService();
   List<String> comments = [];
 
   @override
@@ -3226,12 +4662,16 @@ class _PostTileState extends State<PostTile> {
     isDisliked = widget.post.isDisliked;
     isSaved = widget.post.isSaved;
     isFollowed = widget.post.isFollowed;
+    isNotInterested = widget.post.isNotInterested ?? false;
     likeCount = widget.post.likeCount;
     dislikeCount = widget.post.dislikeCount;
   }
 
   // three dot ke liye
   void showPostOptionsSheet(BuildContext context) {
+    final postId = widget.post.id ?? '';
+    bool isNotInterested = this.isNotInterested;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -3241,7 +4681,23 @@ class _PostTileState extends State<PostTile> {
       ),
       builder: (BuildContext context) {
         return StatefulBuilder(
-          builder: (BuildContext context, StateSetter setState) {
+          builder: (BuildContext context, StateSetter sheetSetState) {
+            final String label = isNotInterested
+                ? 'Interested'
+                : 'Not interested';
+            final IconData icon = isNotInterested
+                ? Icons.thumb_up_alt_outlined
+                : Icons.thumb_down_alt_outlined;
+            final Color iconColor = isNotInterested
+                ? HomeLuxuryColors.pink
+                : HomeLuxuryColors.textSecondary;
+            final String action = isNotInterested
+                ? 'interested'
+                : 'not-interested';
+            final String successMessage = isNotInterested
+                ? 'Saved as interested'
+                : 'Saved as not interested';
+
             return SafeArea(
               child: SingleChildScrollView(
                 child: Padding(
@@ -3253,24 +4709,51 @@ class _PostTileState extends State<PostTile> {
                         leading: const Icon(Icons.person_remove),
                         title: const Text('Unfollow'),
                         onTap: () {
-                          // Handle unfollow
                           Navigator.pop(context);
                         },
                       ),
                       ListTile(
-                        leading: const Icon(Icons.thumb_up_alt_outlined),
-                        title: const Text('Interested'),
+                        leading: Icon(icon, color: iconColor),
+                        title: Text(
+                          label,
+                          style: const TextStyle(
+                            color: HomeLuxuryColors.textPrimary,
+                          ),
+                        ),
                         onTap: () {
-                          // Handle interested
                           Navigator.pop(context);
-                        },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.thumb_down_alt_outlined),
-                        title: const Text('Not Interested'),
-                        onTap: () {
-                          // Handle not interested
-                          Navigator.pop(context);
+                          Future.delayed(Duration.zero, () async {
+                            if (!mounted) return;
+                            final response = await postService
+                                .togglePostPreference(
+                                  postId: postId,
+                                  action: action,
+                                );
+                            if (!mounted) return;
+                            if (response.success) {
+                              if (postId.isNotEmpty) {
+                                setState(() {
+                                  this.isNotInterested =
+                                      action == 'not-interested';
+                                });
+                              }
+                              sheetSetState(() {
+                                isNotInterested = action == 'not-interested';
+                              });
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(successMessage)),
+                              );
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    response.error ??
+                                        'Failed to save preference',
+                                  ),
+                                ),
+                              );
+                            }
+                          });
                         },
                       ),
                       ListTile(
@@ -3417,7 +4900,9 @@ class _PostTileState extends State<PostTile> {
       children: [
         ListTile(
           leading: CircleAvatar(
-            backgroundImage: NetworkImage(widget.post.profilePicUrl),
+            backgroundImage: safeNetworkImageProvider(
+              widget.post.profilePicUrl,
+            ),
           ),
           title: Text('${widget.post.username} • ${widget.post.date}'),
           subtitle: Text(widget.post.caption),
@@ -3443,8 +4928,9 @@ class _PostTileState extends State<PostTile> {
         ),
 
         // Media Section
-        widget.post.mediaType == 'image'
-            ? Image.network(getAbsoluteImageUrl(widget.post.mediaUrl))
+        widget.post.mediaType == 'image' &&
+                normalizeImageUrl(widget.post.mediaUrl) != null
+            ? Image.network(normalizeImageUrl(widget.post.mediaUrl)!)
             : Container(
                 height: 300,
                 color: Colors.black,
@@ -3591,6 +5077,10 @@ class _LuxuryImagePreviewPageState extends State<_LuxuryImagePreviewPage> {
     super.dispose();
   }
 
+  String? _normalizeImageUrl(dynamic imageValue) {
+    return normalizeImageUrl(imageValue);
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -3615,9 +5105,30 @@ class _LuxuryImagePreviewPageState extends State<_LuxuryImagePreviewPage> {
                   });
                 },
                 itemBuilder: (context, index) {
-                  final imageUrl = getAbsoluteImageUrl(
-                    widget.images[index]?.toString(),
-                  );
+                  final imageUrl = normalizeImageUrl(widget.images[index]);
+
+                  if (imageUrl == null) {
+                    return const Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.broken_image_outlined,
+                            color: Colors.white54,
+                            size: 50,
+                          ),
+                          SizedBox(height: 12),
+                          Text(
+                            'Unable to open image',
+                            style: TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
 
                   return InteractiveViewer(
                     minScale: 1,

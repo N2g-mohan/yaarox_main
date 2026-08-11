@@ -1,12 +1,17 @@
 import mongoose from 'mongoose';
 import Reel from '../models/Reel.js';
+import User from '../models/User.js';
 import { sendError, sendSuccess } from '../utils/response.js';
 import { findUserById as findMemoryUserById } from '../utils/memoryDB.js';
-import {
-  uploadImageToCloudinary,
-  uploadVideoToCloudinary,
-} from '../services/cloudinaryService.js';
+import { buildReelPayloadData } from '../utils/reelPayload.js';
+import { buildUserContentCountUpdate } from '../utils/userContentCounts.js';
+import { applySaveCountDelta, applyShareCountDelta, applyCommentCountDelta } from '../utils/contentCounters.js';
+import { normalizeVisibility, canUserViewContent } from '../utils/contentAccess.js';
+import { createNotification } from './notificationController.js';
 import fs from 'fs/promises';
+import ReelViewAnalytics from '../models/ReelViewAnalytics.js';
+import DailyAnalytics from '../models/DailyAnalytics.js';
+import { evaluateViewEligibility, getCooldownMs, getViewerIdentity } from '../utils/viewCounting.js';
 
 let memoryReels = [];
 let memoryCounter = 1;
@@ -111,7 +116,17 @@ const normalizeImageUrl = (url) => {
   if (typeof url === 'string' && url.includes('localhost:5000')) {
     return url.replace('http://localhost:5000', '');
   }
+  if (typeof url === 'string' && (url.includes('/uploads/') || url.includes('\\uploads\\'))) {
+    return url.replace(/.*uploads[\\/]/, '/uploads/').replace(/\\/g, '/');
+  }
   return url;
+};
+
+const buildLocalUploadUrl = (filePath) => {
+  if (!filePath) return null;
+  const normalized = filePath.replace(/\\/g, '/');
+  const match = normalized.match(/.*(\/uploads\/.*)$/);
+  return match ? match[1] : normalized;
 };
 
 const parseFieldValue = (value) => {
@@ -145,6 +160,17 @@ const parseFieldValue = (value) => {
   return value;
 };
 
+const resolveMentionUserIds = async (mentions = []) => {
+  const uniqueNames = [...new Set((mentions || [])
+    .map((mention) => String(mention || '').trim())
+    .filter(Boolean))];
+
+  if (!uniqueNames.length) return [];
+
+  const users = await User.find({ username: { $in: uniqueNames } }).select('_id username');
+  return users.map((user) => user._id);
+};
+
 const normalizeReel = (reel) => {
   if (!reel) return reel;
 
@@ -174,24 +200,11 @@ const buildReelPayload = async (req, status = 'published') => {
   const userId = req.user?.id;
   const body = req.body || {};
 
-  const caption = parseFieldValue(body.caption ?? body.title ?? body.description ?? '');
-  const description = parseFieldValue(body.description ?? body.caption ?? '');
-  const location = parseFieldValue(body.location ?? '');
-  const hashtags = parseFieldValue(body.hashtags ?? []);
-  const mentions = parseFieldValue(body.mentions ?? []);
   const selectedAudio = parseFieldValue(body.selectedAudio ?? body.audioName ?? '');
   const textLayers = parseFieldValue(body.textLayers ?? []);
   const stickerLayers = parseFieldValue(body.stickerLayers ?? []);
   const selectedFilter = parseFieldValue(body.selectedFilter ?? '');
   const coverFrame = parseFieldValue(body.coverFrame ?? null);
-  const audience = parseFieldValue(body.audience ?? body.privacy ?? 'Public');
-  const allowComments = parseFieldValue(body.allowComments ?? true);
-  const allowRemix = parseFieldValue(body.allowRemix ?? true);
-  const hideLikes = parseFieldValue(body.hideLikes ?? false);
-  const allowDownload = parseFieldValue(body.allowDownload ?? true);
-  const allowDuet = parseFieldValue(body.allowDuet ?? true);
-  const uploadHD = parseFieldValue(body.uploadHD ?? true);
-  const muteOriginalAudio = parseFieldValue(body.muteOriginalAudio ?? false);
   const originalAudioVolume = parseFieldValue(body.originalAudioVolume ?? 1);
   const musicVolume = parseFieldValue(body.musicVolume ?? 0.8);
   const speed = parseFieldValue(body.speed ?? 1);
@@ -215,102 +228,39 @@ const buildReelPayload = async (req, status = 'published') => {
   }
 
   const filePath = videoFile.path;
-  let videoUrl = null;
-  let thumbnailUrl = null;
+  let videoUrl = buildLocalUploadUrl(filePath);
+  let thumbnailUrl = videoUrl;
 
-  try {
-    // Upload video to Cloudinary
-    const uploadResult = await uploadVideoToCloudinary(filePath, {
-      folder: 'yaarox/reels',
-      public_id: `reel-${Date.now()}`,
-    });
-
-    if (!uploadResult || !uploadResult.secureUrl) {
-      throw new Error('Cloudinary video upload returned invalid result');
-    }
-
-    videoUrl = uploadResult.secureUrl;
-    thumbnailUrl = uploadResult.thumbnailUrl || uploadResult.secureUrl;
-
-    // Try to upload thumbnail if provided
-    if (thumbnailFile && thumbnailFile.path) {
-      try {
-        const thumbnailResult = await uploadImageToCloudinary(
-          thumbnailFile.path,
-          {
-            folder: 'yaarox/reels/covers',
-            public_id: `cover-${Date.now()}`,
-          },
-        );
-
-        if (thumbnailResult && thumbnailResult.secureUrl) {
-          thumbnailUrl = thumbnailResult.secureUrl;
-        }
-      } catch (thumbnailError) {
-        console.warn(
-          'Reel thumbnail upload failed, using video thumbnail:',
-          thumbnailError.message,
-        );
-        // Continue without custom thumbnail - use video thumbnail
-      }
-    }
-  } catch (cloudinaryError) {
-    console.error('Cloudinary reel upload failed:', cloudinaryError.message);
-    throw new Error('Reel upload failed: ' + (cloudinaryError.message || 'Cloudinary service error'));
-  } finally {
-    // Clean up local files
-    await deleteLocalFile(videoFile?.path);
-    await deleteLocalFile(thumbnailFile?.path);
+  if (thumbnailFile && thumbnailFile.path) {
+    thumbnailUrl = buildLocalUploadUrl(thumbnailFile.path) || thumbnailUrl;
   }
 
-  return {
+  const normalizedPayload = buildReelPayloadData({
     userId,
+    body,
+    status,
     videoUrl,
     thumbnailUrl,
-    caption: String(caption || description || ''),
-    description: String(description || caption || ''),
-    hashtags: Array.isArray(hashtags) ? hashtags : [hashtags].filter(Boolean),
-    mentions: Array.isArray(mentions) ? mentions : [mentions].filter(Boolean),
-    location: String(location || ''),
+  });
+
+  return {
+    ...normalizedPayload,
+    visibility: normalizeVisibility(body.visibility ?? body.privacy ?? normalizedPayload.visibility ?? normalizedPayload.audience),
+    allowComments: body.allowComments !== undefined ? Boolean(parseFieldValue(body.allowComments)) : true,
+    allowLikes: body.allowLikes !== undefined ? Boolean(parseFieldValue(body.allowLikes)) : true,
+    allowShare: body.allowShare !== undefined ? Boolean(parseFieldValue(body.allowShare)) : true,
     selectedAudio: String(selectedAudio || ''),
     textLayers: Array.isArray(textLayers) ? textLayers : (textLayers ? [textLayers] : []),
     stickerLayers: Array.isArray(stickerLayers) ? stickerLayers : (stickerLayers ? [stickerLayers] : []),
     selectedFilter: String(selectedFilter || ''),
     coverFrame,
-    audience: String(audience || 'Public'),
-    allowComments: Boolean(allowComments),
-    allowRemix: Boolean(allowRemix),
-    status,
-    hideLikes: Boolean(hideLikes),
-    allowDownload: Boolean(allowDownload),
-    allowDuet: Boolean(allowDuet),
-    uploadHD: Boolean(uploadHD),
-
-    muteOriginalAudio:
-      Boolean(muteOriginalAudio),
-
-    originalAudioVolume:
-      Number(originalAudioVolume || 1),
-
-    musicVolume:
-      Number(musicVolume || 0.8),
-
+    originalAudioVolume: Number(originalAudioVolume || 1),
+    musicVolume: Number(musicVolume || 0.8),
     speed: Number(speed || 1),
-
     fadeIn: Boolean(fadeIn),
     fadeOut: Boolean(fadeOut),
-
-    scheduledAt:
-      scheduledAt &&
-      !Number.isNaN(scheduledAt.getTime())
-        ? scheduledAt
-        : null,
-
-    editMetadata:
-      editMetadata &&
-      typeof editMetadata === 'object'
-        ? editMetadata
-        : {},
+    scheduledAt: scheduledAt && !Number.isNaN(scheduledAt.getTime()) ? scheduledAt : null,
+    editMetadata: editMetadata && typeof editMetadata === 'object' ? editMetadata : {},
   };
 };
 
@@ -326,25 +276,19 @@ const populateReel = async (reel) => {
     .populate('comments.userId', 'username profilePicture');
 };
 
-const deleteLocalFile = async (filePath) => {
-  if (!filePath) return;
-
-  try {
-    await fs.unlink(filePath);
-  } catch (error) {
-    if (error.code !== 'ENOENT') {
-      console.error(
-        'Temporary file cleanup failed:',
-        error.message,
-      );
-    }
-  }
-};
 
 export const createReel = async (req, res) => {
   try {
     const payload = await buildReelPayload(req, 'published');
-    const reel = await saveReelRecord(payload);
+    const mentionUserIds = await resolveMentionUserIds(payload.mentions || []);
+    const reelPayload = { ...payload, mentions: mentionUserIds };
+    const reel = await saveReelRecord(reelPayload);
+    if (payload.userId) {
+      await User.findByIdAndUpdate(payload.userId, buildUserContentCountUpdate({ postsDelta: 0, reelsDelta: 1 }), { new: true });
+    }
+    for (const mentionedUserId of mentionUserIds) {
+      await createNotification(mentionedUserId, payload.userId, 'mention', null, reel._id, 'You were mentioned in this reel');
+    }
     const populatedReel = await populateReel(reel);
     const normalizedReel = normalizeReel(populatedReel.toObject ? populatedReel.toObject() : populatedReel);
 
@@ -371,7 +315,9 @@ export const uploadReel = async (req, res) => {
 export const createDraftReel = async (req, res) => {
   try {
     const payload = await buildReelPayload(req, 'draft');
-    const reel = await saveReelRecord(payload);
+    const mentionUserIds = await resolveMentionUserIds(payload.mentions || []);
+    const reelPayload = { ...payload, mentions: mentionUserIds };
+    const reel = await saveReelRecord(reelPayload);
     const populatedReel = await populateReel(reel);
     const normalizedReel = normalizeReel(populatedReel.toObject ? populatedReel.toObject() : populatedReel);
 
@@ -394,7 +340,15 @@ export const createDraftReel = async (req, res) => {
 export const publishReel = async (req, res) => {
   try {
     const payload = await buildReelPayload(req, 'published');
-    const reel = await saveReelRecord(payload);
+    const mentionUserIds = await resolveMentionUserIds(payload.mentions || []);
+    const reelPayload = { ...payload, mentions: mentionUserIds };
+    const reel = await saveReelRecord(reelPayload);
+    if (payload.userId) {
+      await User.findByIdAndUpdate(payload.userId, buildUserContentCountUpdate({ postsDelta: 0, reelsDelta: 1 }), { new: true });
+    }
+    for (const mentionedUserId of mentionUserIds) {
+      await createNotification(mentionedUserId, payload.userId, 'mention', null, reel._id, 'You were mentioned in this reel');
+    }
     const populatedReel = await populateReel(reel);
     const normalizedReel = normalizeReel(populatedReel.toObject ? populatedReel.toObject() : populatedReel);
 
@@ -416,8 +370,22 @@ export const publishReel = async (req, res) => {
 
 export const getAllReels = async (req, res) => {
   try {
+    const viewerId = req.user?.id;
+    const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
+    const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
+
     const reels = await findReelRecords();
-    const normalizedReels = (Array.isArray(reels) ? reels : []).map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
+    const normalizedReels = (Array.isArray(reels) ? reels : [])
+      .filter((reel) => {
+        const ownerId = reel.userId?._id || reel.userId;
+        return canUserViewContent({
+          visibility: reel.visibility,
+          ownerId,
+          viewerId,
+          viewerFollowingIds,
+        });
+      })
+      .map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
 
     return sendSuccess(res, 'Reels fetched successfully.', normalizedReels, 200, { reels: normalizedReels });
   } catch (error) {
@@ -448,6 +416,9 @@ export const getUserReels = async (req, res) => {
 export const getUserReelsById = async (req, res) => {
   try {
     const { userId } = req.params;
+    const viewerId = req.user?.id;
+    const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
+    const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
 
     const reels = await Reel.find({ userId })
       .populate('userId', 'username email profilePicture bio')
@@ -455,7 +426,17 @@ export const getUserReelsById = async (req, res) => {
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
 
-    const normalizedReels = reels.map((reel) => normalizeReel(reel.toObject()));
+    const normalizedReels = reels
+      .filter((reel) => {
+        const ownerId = reel.userId?._id || reel.userId;
+        return canUserViewContent({
+          visibility: reel.visibility,
+          ownerId,
+          viewerId,
+          viewerFollowingIds,
+        });
+      })
+      .map((reel) => normalizeReel(reel.toObject()));
 
     return sendSuccess(res, 'User reels fetched successfully.', normalizedReels, 200, { reels: normalizedReels });
   } catch (error) {
@@ -467,11 +448,26 @@ export const getUserReelsById = async (req, res) => {
 export const getReel = async (req, res) => {
   try {
     const { reelId } = req.params;
+    const viewerId = req.user?.id;
+    const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
+    const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
 
     const reel = await findReelRecordById(reelId);
 
     if (!reel) {
       return sendError(res, 'Reel not found', 404);
+    }
+
+    const ownerId = reel.userId?._id || reel.userId;
+    const canView = canUserViewContent({
+      visibility: reel.visibility,
+      ownerId,
+      viewerId,
+      viewerFollowingIds,
+    });
+
+    if (!canView) {
+      return sendError(res, 'You are not allowed to view this reel', 403);
     }
 
     reel.views = (reel.views || 0) + 1;
@@ -512,19 +508,17 @@ export const updateReel = async (req, res) => {
     if (body.selectedFilter !== undefined) reel.selectedFilter = parseFieldValue(body.selectedFilter);
     if (body.coverFrame !== undefined) reel.coverFrame = parseFieldValue(body.coverFrame);
     if (body.audience !== undefined) reel.audience = parseFieldValue(body.audience);
+    if (body.visibility !== undefined) reel.visibility = normalizeVisibility(parseFieldValue(body.visibility));
     if (body.allowComments !== undefined) reel.allowComments = Boolean(parseFieldValue(body.allowComments));
+    if (body.allowLikes !== undefined) reel.allowLikes = Boolean(parseFieldValue(body.allowLikes));
+    if (body.allowShare !== undefined) reel.allowShare = Boolean(parseFieldValue(body.allowShare));
     if (body.allowRemix !== undefined) reel.allowRemix = Boolean(parseFieldValue(body.allowRemix));
     if (body.status !== undefined) reel.status = parseFieldValue(body.status);
 
-    if (req.file) {
-      const filePath = req.file.path;
-      try {
-        const uploadResult = await uploadVideoToCloudinary(filePath, { folder: 'yaarox/reels' });
-        reel.videoUrl = uploadResult.secureUrl;
-        reel.thumbnailUrl = uploadResult.thumbnailUrl || uploadResult.secureUrl;
-      } catch (cloudinaryError) {
-        console.error('Cloudinary reel update failed:', cloudinaryError.message);
-        throw new Error('Reel update failed. Please try again.');
+    if (req.file && req.file.path) {
+      reel.videoUrl = buildLocalUploadUrl(req.file.path) || reel.videoUrl;
+      if (req.file.fieldname === 'thumbnail') {
+        reel.thumbnailUrl = buildLocalUploadUrl(req.file.path) || reel.thumbnailUrl;
       }
     }
 
@@ -555,6 +549,7 @@ export const deleteReel = async (req, res) => {
     }
 
     await removeReelRecord(reelId);
+    await User.findByIdAndUpdate(userId, buildUserContentCountUpdate({ postsDelta: 0, reelsDelta: -1 }), { new: true });
 
     return sendSuccess(res, 'Reel deleted successfully.', null, 200);
   } catch (error) {
@@ -615,12 +610,16 @@ export const addComment = async (req, res) => {
     }
 
     let reel = await findReelRecordById(reelId);
+    if (!reel.allowComments) {
+      return sendError(res, 'Comments are disabled for this reel', 403);
+    }
     if (!reel) {
       return sendError(res, 'Reel not found', 404);
     }
 
     reel.comments = reel.comments || [];
     reel.comments.push({ userId, comment, createdAt: Date.now() });
+    reel.commentsCount = applyCommentCountDelta(reel, 1).commentsCount;
 
     reel = await replaceReelRecord(reel);
     const populated = await populateReel(reel);
@@ -647,10 +646,14 @@ export const shareReel = async (req, res) => {
       return sendError(res, 'Reel not found', 404);
     }
 
-    reel.shares = Number(reel.shares || 0) + 1;
+    if (!reel.allowShare) {
+      return sendError(res, 'Sharing is disabled for this reel', 403);
+    }
+
+    reel.shares = applyShareCountDelta(reel, 1).shareCount;
     await replaceReelRecord(reel);
 
-    return sendSuccess(res, 'Reel shared successfully.', { reelId }, 200);
+    return sendSuccess(res, 'Reel shared successfully.', { reelId, shareCount: reel.shares }, 200);
   } catch (error) {
     console.error('Share reel error:', error.message);
     return sendError(res, 'Error sharing reel', 500);
@@ -659,6 +662,7 @@ export const shareReel = async (req, res) => {
 
 export const saveReel = async (req, res) => {
   try {
+    const userId = req.user.id;
     const body = req.body || {};
     const reelId = req.params.reelId || body.reelId;
 
@@ -671,22 +675,85 @@ export const saveReel = async (req, res) => {
       return sendError(res, 'Reel not found', 404);
     }
 
-    reel.saves = Number(reel.saves || 0) + 1;
-    await replaceReelRecord(reel);
+    const user = !isMongoAvailable()
+      ? findMemoryUserById(userId)
+      : await User.findById(userId);
 
-    return sendSuccess(res, 'Reel saved successfully.', { reelId }, 200);
+    if (!user) {
+      return sendError(res, 'User not found', 404);
+    }
+
+    const savedReels = user.savedReels || [];
+    const isSaved = savedReels.some((id) => id.toString() === reelId.toString());
+
+    if (isSaved) {
+      user.savedReels = savedReels.filter((id) => id.toString() !== reelId.toString());
+      reel.saves = applySaveCountDelta(reel, -1).saveCount;
+    } else {
+      user.savedReels = [...savedReels, reelId];
+      reel.saves = applySaveCountDelta(reel, 1).saveCount;
+    }
+
+    if (isMongoAvailable()) {
+      await Promise.all([user.save(), replaceReelRecord(reel)]);
+    } else {
+      replaceReelRecord(reel);
+    }
+
+    return sendSuccess(
+      res,
+      isSaved ? 'Reel unsaved successfully.' : 'Reel saved successfully.',
+      { reelId, isSaved: !isSaved, saves: reel.saves },
+      200,
+    );
   } catch (error) {
     console.error('Save reel error:', error.message);
     return sendError(res, 'Error saving reel', 500);
   }
 };
 
-export const recordReelView = async (req, res) => {
+export const getSavedReels = async (req, res) => {
   try {
     const userId = req.user.id;
+    const user = !isMongoAvailable()
+      ? findMemoryUserById(userId)
+      : await User.findById(userId).populate({
+          path: 'savedReels',
+          populate: [
+            { path: 'userId', select: 'username email profilePicture bio' },
+            { path: 'likedBy', select: 'username' },
+            { path: 'comments.userId', select: 'username profilePicture' },
+          ],
+        });
+
+    if (!user) {
+      return sendError(res, 'User not found', 404);
+    }
+
+    const savedReels = !isMongoAvailable()
+      ? (user.savedReels || []).map((reelId) => findReelRecordById(reelId)).filter(Boolean)
+      : user.savedReels || [];
+
+    const normalizedReels = savedReels.map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
+
+    return sendSuccess(res, 'Saved reels fetched successfully.', { reels: normalizedReels }, 200);
+  } catch (error) {
+    console.error('Get saved reels error:', error.message);
+    return sendError(res, 'Error fetching saved reels', 500);
+  }
+};
+
+export const recordReelView = async (req, res) => {
+  try {
+    const userId = req.user?.id || null;
     const body = req.body || {};
     const reelId = req.params.reelId || body.reelId;
     const duration = Number(body.duration || 0);
+    const watchPercentage = Number(body.watchPercentage || 0);
+    const completed = Boolean(body.completed || false);
+    const replay = Boolean(body.replay || false);
+    const sessionId = body.sessionId?.toString() || '';
+    const source = body.source?.toString() || 'feed';
 
     if (!reelId) {
       return sendError(res, 'Reel ID is required', 400);
@@ -697,31 +764,147 @@ export const recordReelView = async (req, res) => {
       return sendError(res, 'Reel not found', 404);
     }
 
-    const existing = (reel.viewHistory || []).find((entry) => entry.userId && entry.userId.toString() === userId);
-    if (!existing) {
+    const cooldownMs = getCooldownMs();
+    const viewerIdentity = getViewerIdentity({ userId, sessionId });
+    const eligibility = evaluateViewEligibility({
+      contentType: 'reel',
+      duration,
+      watchPercentage,
+      lastViewedAt: reel.lastViewedAt,
+      cooldownMs,
+    });
+
+    const recentView = await ReelViewAnalytics.findOne({
+      reelId,
+      $or: [
+        ...(userId ? [{ userId }] : []),
+        ...(sessionId ? [{ sessionId }] : []),
+      ],
+      createdAt: { $gte: new Date(Date.now() - cooldownMs) },
+    }).sort({ createdAt: -1 });
+
+    if (!eligibility.shouldCount || recentView) {
+      const normalizedReel = normalizeReel(reel);
+      normalizedReel.analytics = buildContentAnalyticsSummary(
+        {
+          totalViews: reel.views || 0,
+          uniqueViews: reel.uniqueViews || 0,
+          likes: reel.likes,
+          comments: reel.commentsCount,
+          shares: reel.shares,
+          saves: reel.saves,
+          totalWatchTime: reel.totalWatchTime || 0,
+          averageWatchTime: reel.averageWatchTime || 0,
+          completionRate: reel.completionRate || 0,
+          rewatchCount: reel.rewatchCount || 0,
+        },
+        { contentType: 'reel', createdAt: reel.createdAt }
+      );
+      return sendSuccess(res, 'View ignored due to threshold or cooldown.', normalizedReel, 200, { reel: normalizedReel, analytics: normalizedReel.analytics, ignored: true, reason: recentView ? 'cooldown-active' : eligibility.reason });
+    }
+
+    const existing = (reel.viewHistory || []).find((entry) => {
+      if (entry.userId) {
+        return entry.userId.toString() === userId;
+      }
+      return entry.identity === viewerIdentity;
+    });
+    const isNewUniqueView = !existing;
+    if (isNewUniqueView) {
       reel.views = (reel.views || 0) + 1;
+      reel.uniqueViews = (reel.uniqueViews || 0) + 1;
+      reel.firstViewedAt = reel.firstViewedAt || new Date();
       reel.viewHistory = reel.viewHistory || [];
-      reel.viewHistory.push({ userId, duration, createdAt: Date.now() });
+      reel.viewHistory.push({ userId, identity: viewerIdentity, duration, createdAt: Date.now() });
     } else {
+      reel.repeatViews = (reel.repeatViews || 0) + 1;
       existing.duration = Math.max(existing.duration || 0, duration);
       existing.createdAt = Date.now();
     }
 
-    reel = await reel.save();
-    const populated = await populateReel(reel);
-    const normalizedReel = normalizeReel(populated.toObject());
+    reel.totalWatchTime = (reel.totalWatchTime || 0) + Math.max(0, duration);
+    reel.averageWatchTime = reel.totalWatchTime / Math.max(1, reel.views || 1);
+    reel.lastViewedAt = new Date();
+    reel.completionRate = reel.views > 0 ? Math.min(1, (reel.completionRate || 0) + (completed ? 0.01 : 0)) : 0;
+    reel.rewatchCount = replay ? (reel.rewatchCount || 0) + 1 : reel.rewatchCount || 0;
 
-    return sendSuccess(res, 'View recorded successfully.', normalizedReel, 200, { reel: normalizedReel });
+    await ReelViewAnalytics.findOneAndUpdate(
+      { reelId, userId, sessionId: sessionId || { $exists: true } },
+      {
+        $setOnInsert: {
+          reelId,
+          userId,
+          sessionId,
+          source,
+          createdAt: new Date(),
+          firstViewedAt: new Date(),
+        },
+        $set: {
+          watchDuration: Math.max(0, duration),
+          watchPercentage,
+          completed,
+          replay,
+          lastViewedAt: new Date(),
+          source,
+        },
+      },
+      { upsert: true, new: true }
+    );
+
+    const dateKey = new Date().toISOString().slice(0, 10);
+    await DailyAnalytics.findOneAndUpdate(
+      { date: dateKey, ownerId: reel.userId, contentType: 'reel' },
+      {
+        $inc: {
+          views: 1,
+          uniqueViews: isNewUniqueView ? 1 : 0,
+          likes: 0,
+          comments: 0,
+          shares: 0,
+          saves: 0,
+          watchTime: Math.max(0, duration),
+        },
+        $setOnInsert: { date: dateKey, ownerId: reel.userId, contentType: 'reel' },
+      },
+      { upsert: true, new: true }
+    );
+
+    reel = await replaceReelRecord(reel);
+    const populated = await populateReel(reel);
+    const normalizedReel = normalizeReel(populated.toObject ? populated.toObject() : populated);
+
+    normalizedReel.analytics = buildContentAnalyticsSummary(
+      {
+        totalViews: reel.views,
+        uniqueViews: reel.uniqueViews,
+        likes: reel.likes,
+        comments: reel.commentsCount,
+        shares: reel.shares,
+        saves: reel.saves,
+        totalWatchTime: reel.totalWatchTime,
+        averageWatchTime: reel.averageWatchTime,
+        completionRate: reel.completionRate,
+        rewatchCount: reel.rewatchCount,
+      },
+      { contentType: 'reel', createdAt: reel.createdAt }
+    );
+
+    return sendSuccess(res, 'View recorded successfully.', normalizedReel, 200, { reel: normalizedReel, analytics: normalizedReel.analytics });
   } catch (error) {
     console.error('Record reel view error:', error.message);
     return sendError(res, 'Error recording reel view', 500);
   }
 };
 
-export const reportReel = async (req, res) => {
+export const toggleReelPreference = async (req, res) => {
   try {
-    const body = req.body || {};
-    const reelId = req.params.reelId || body.reelId;
+    const userId = req.user?.id;
+    const { action } = req.body || {};
+    const reelId = req.params.reelId || req.body.reelId;
+
+    if (!userId) {
+      return sendError(res, 'Authentication required', 401);
+    }
 
     if (!reelId) {
       return sendError(res, 'Reel ID is required', 400);
@@ -732,10 +915,73 @@ export const reportReel = async (req, res) => {
       return sendError(res, 'Reel not found', 404);
     }
 
+    const state = resolvePreferenceState({
+      currentInterested: (reel.interestedBy || []).some((id) => id.toString() === userId),
+      currentNotInterested: (reel.notInterestedBy || []).some((id) => id.toString() === userId),
+      action,
+    });
+
+    const interestedBy = (reel.interestedBy || []).map((id) => id.toString());
+    const notInterestedBy = (reel.notInterestedBy || []).map((id) => id.toString());
+    const nextInterested = new Set(interestedBy);
+    const nextNotInterested = new Set(notInterestedBy);
+
+    if (state.interested) {
+      nextInterested.add(userId);
+      nextNotInterested.delete(userId);
+    } else if (state.notInterested) {
+      nextNotInterested.add(userId);
+      nextInterested.delete(userId);
+    } else {
+      nextInterested.delete(userId);
+      nextNotInterested.delete(userId);
+    }
+
+    reel.interestedBy = Array.from(nextInterested);
+    reel.notInterestedBy = Array.from(nextNotInterested);
+    await replaceReelRecord(reel);
+
+    return sendSuccess(res, 'Reel preference updated.', { reelId }, 200);
+  } catch (error) {
+    console.error('Toggle reel preference error:', error.message);
+    return sendError(res, 'Error updating reel preference', 500);
+  }
+};
+
+export const reportReel = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const body = req.body || {};
+    const reelId = req.params.reelId || body.reelId || body.contentId;
+
+    if (!reelId) {
+      return sendError(res, 'Reel ID is required', 400);
+    }
+
+    const reel = await findReelRecordById(reelId);
+    if (!reel) {
+      return sendError(res, 'Reel not found', 404);
+    }
+
+    const normalized = normalizeReportPayload({
+      contentType: 'reel',
+      contentId: reelId,
+      reason: body.reason,
+      details: body.details,
+    });
+
     reel.reportCount = Number(reel.reportCount || 0) + 1;
     await replaceReelRecord(reel);
 
-    return sendSuccess(res, 'Reel reported successfully.', { reelId }, 200);
+    const report = await Report.create({
+      contentType: normalized.contentType,
+      contentId: normalized.contentId,
+      reporterUserId: userId || null,
+      reason: normalized.reason,
+      details: normalized.details,
+    });
+
+    return sendSuccess(res, 'Reel reported successfully.', { reelId, report }, 200);
   } catch (error) {
     console.error('Report reel error:', error.message);
     return sendError(res, 'Error reporting reel', 500);

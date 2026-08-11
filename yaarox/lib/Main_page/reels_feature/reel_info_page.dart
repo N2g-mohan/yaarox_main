@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import '../../Api_services/reel_service.dart';
+import '../home_page.dart';
 import 'reel_edit_page.dart';
 import 'reel_settings_model.dart';
 
@@ -39,10 +41,11 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
   late ReelSettingsModel _settings;
 
   bool _isVideoReady = false;
-  final _isLoading = false;
+  bool _isLoading = false;
   bool _showPlayIcon = true;
 
   String? _errorMessage;
+  String? _selectedCategory;
   File? _thumbnailFile;
 
   late File _workingVideoFile;
@@ -130,6 +133,116 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
         _showPlayIcon = false;
       }
     });
+  }
+
+  Future<void> _shareReel() async {
+    if (_captionController.text.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Caption is required';
+      });
+      return;
+    }
+
+    if (_selectedCategory == null || _selectedCategory!.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Please select a category before uploading';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final reelService = ReelService();
+      final normalizedCaption = _normalizeCaption(_captionController.text);
+      final mentions = _extractMentions(_captionController.text);
+      final hashtags = _extractHashtags(
+        _captionController.text,
+        _tagsController.text,
+      );
+
+      final response = await reelService.uploadReel(
+        mentions: mentions,
+        videoFile: _workingVideoFile,
+        caption: normalizedCaption,
+        hashtags: hashtags,
+        location: _locationController.text.trim(),
+        visibility: _settings.privacy.isNotEmpty ? _settings.privacy : 'Public',
+        category: _selectedCategory,
+        allowComments: _settings.allowComments,
+        allowLikes: !_settings.hideLikes,
+        allowShare: true,
+        allowRemix: _settings.allowRemix,
+        hideLikes: _settings.hideLikes,
+        allowDownload: _settings.allowDownload,
+        allowDuet: _settings.allowDuet,
+        uploadHD: _settings.uploadHD,
+        muteOriginalAudio: _settings.muteOriginalAudio,
+        thumbnailFile: _thumbnailFile,
+      );
+
+      if (!mounted) return;
+
+      if (response.success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Reel shared successfully 🎉'),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const HomePage()),
+          (route) => false,
+        );
+      } else {
+        setState(() {
+          _errorMessage = response.error ?? 'Failed to upload reel';
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _errorMessage = 'Error: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  String _normalizeCaption(String value) {
+    return value
+        .replaceAll(RegExp(r'\r\n'), '\n')
+        .split('\n')
+        .map((line) => line.replaceAll(RegExp(r'\s+'), ' ').trim())
+        .where((line) => line.isNotEmpty)
+        .join('\n')
+        .trim();
+  }
+
+  List<String> _extractMentions(String caption) {
+    final matches = RegExp(r'@([\w.]+)').allMatches(caption).toList();
+    return matches.map((match) => match.group(1)!).toSet().toList();
+  }
+
+  String _extractHashtags(String caption, String manualTags) {
+    final tags = <String>{};
+
+    for (final match in RegExp(r'#([A-Za-z0-9_]+)').allMatches(caption)) {
+      tags.add(match.group(1)!.toLowerCase());
+    }
+
+    for (final tag in manualTags.split(RegExp(r'[,\s]+'))) {
+      final cleaned = tag.trim().toLowerCase();
+      if (cleaned.isNotEmpty && cleaned.startsWith('#')) {
+        tags.add(cleaned.substring(1));
+      }
+    }
+
+    return tags.join(',');
   }
 
   Future<bool> _confirmLeavePage() async {
@@ -436,6 +549,13 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                   ),
                   _divider(),
                   _optionTile(
+                    icon: Icons.category_rounded,
+                    title: 'Category',
+                    subtitle: _selectedCategory ?? 'Select a category',
+                    onTap: _showCategorySheet,
+                  ),
+                  _divider(),
+                  _optionTile(
                     icon: Icons.speed_rounded,
                     title: 'Playback speed',
                     subtitle: '1.0x',
@@ -641,7 +761,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                     ],
                   ),
                   child: ElevatedButton(
-                    onPressed: () {},
+                    onPressed: _isLoading ? null : _shareReel,
                     style: ElevatedButton.styleFrom(
                       elevation: 0,
                       backgroundColor: Colors.transparent,
@@ -1135,6 +1255,153 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 },
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showCategorySheet() {
+    final categories = [
+      {'title': 'Lifestyle', 'subtitle': 'Daily life, routine', 'emoji': '📸'},
+      {
+        'title': 'Music',
+        'subtitle': 'Songs, singing, instruments',
+        'emoji': '🎵',
+      },
+      {'title': 'Comedy', 'subtitle': 'Funny videos, memes', 'emoji': '😂'},
+      {'title': 'Gaming', 'subtitle': 'Gameplay, streaming', 'emoji': '🎮'},
+      {'title': 'Technology', 'subtitle': 'Coding, gadgets, AI', 'emoji': '💻'},
+      {'title': 'Education', 'subtitle': 'Tutorials, learning', 'emoji': '📚'},
+      {'title': 'Fitness', 'subtitle': 'Gym, workout', 'emoji': '🏋️'},
+      {
+        'title': 'Food',
+        'subtitle': 'Cooking, recipes, restaurants',
+        'emoji': '🍔',
+      },
+      {'title': 'Travel', 'subtitle': 'Trips, vlogs', 'emoji': '✈️'},
+      {
+        'title': 'Art & Design',
+        'subtitle': 'Drawing, photography',
+        'emoji': '🎨',
+      },
+      {
+        'title': 'Business',
+        'subtitle': 'Startup, finance, marketing',
+        'emoji': '💼',
+      },
+      {'title': 'Fashion', 'subtitle': 'Style, beauty', 'emoji': '👗'},
+      {'title': 'Pets', 'subtitle': 'Animals', 'emoji': '🐶'},
+      {'title': 'Sports', 'subtitle': 'Cricket, football, etc.', 'emoji': '⚽'},
+      {
+        'title': 'Entertainment',
+        'subtitle': 'Movies, celebrities',
+        'emoji': '🎬',
+      },
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: _surface,
+      barrierColor: Colors.black.withValues(alpha: 0.70),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _sheetHandle(),
+                const SizedBox(height: 18),
+                const Text(
+                  'Choose a category',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'This field is required for every post and reel.',
+                  style: TextStyle(color: _muted, fontSize: 12.5),
+                ),
+                const SizedBox(height: 14),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: categories.map((entry) {
+                        final title = entry['title'] as String;
+                        final subtitle = entry['subtitle'] as String;
+                        final emoji = entry['emoji'] as String;
+                        final selected = _selectedCategory == title;
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? _gold.withValues(alpha: 0.12)
+                                : _surfaceSoft,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: selected
+                                  ? _gold
+                                  : Colors.white.withValues(alpha: 0.05),
+                            ),
+                          ),
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            leading: CircleAvatar(
+                              radius: 18,
+                              backgroundColor: _gold.withValues(alpha: 0.16),
+                              child: Text(
+                                emoji,
+                                style: const TextStyle(fontSize: 18),
+                              ),
+                            ),
+                            title: Text(
+                              title,
+                              style: TextStyle(
+                                color: selected ? Colors.white : _muted,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            subtitle: Text(
+                              subtitle,
+                              style: TextStyle(
+                                color: selected
+                                    ? Colors.white.withValues(alpha: 0.78)
+                                    : _muted,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            trailing: selected
+                                ? const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: _goldSoft,
+                                  )
+                                : null,
+                            onTap: () {
+                              setState(() {
+                                _selectedCategory = title;
+                                _hasUnsavedChanges = true;
+                              });
+                              Navigator.pop(context);
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },

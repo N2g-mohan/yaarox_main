@@ -6,6 +6,7 @@ import {
   getUserReels,
   getUserReelsById,
   getReel,
+  getSavedReels,
   updateReel,
   deleteReel,
   likeReel,
@@ -14,11 +15,12 @@ import {
   saveReel,
   recordReelView,
   reportReel,
+  toggleReelPreference,
   createDraftReel,
   publishReel,
   searchReels,
 } from '../controllers/reelController.js';
-import { protect } from '../middlewares/auth.js';
+import { attachUser, protect } from '../middlewares/auth.js';
 import {uploadReelMedia,} from '../middlewares/multer.js';
 import { sendError } from '../utils/response.js';
 
@@ -82,11 +84,12 @@ router.post(
   handleMulterErrors,
   createReel,
 );
-router.get('/', getAllReels);
-router.get('/search', searchReels);
+router.get('/', attachUser, getAllReels);
+router.get('/search', attachUser, searchReels);
 router.get('/user/reels', protect, getUserReels);
 router.get('/user/:userId/reels', protect, getUserReelsById);
-router.get('/:reelId', getReel);
+router.get('/saved', protect, getSavedReels);
+router.get('/:reelId', attachUser, getReel);
 router.put(
   '/:reelId',
   protect,
@@ -106,5 +109,6 @@ router.post('/:reelId/share', protect, shareReel);
 router.post('/:reelId/save', protect, saveReel);
 router.post('/:reelId/view', protect, recordReelView);
 router.post('/:reelId/report', protect, reportReel);
+router.post('/:reelId/preference', protect, toggleReelPreference);
 
 export default router;

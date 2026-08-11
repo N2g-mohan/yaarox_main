@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../Api_services/auth_service.dart';
 import '../Main_page/home_page.dart';
 import 'signup_page.dart';
+import 'forgot_password_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -462,7 +463,15 @@ class _LoginPageState extends State<LoginPage> {
                                     Align(
                                       alignment: Alignment.centerRight,
                                       child: TextButton(
-                                        onPressed: () {},
+                                        onPressed: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  const ForgotPasswordPage(),
+                                            ),
+                                          );
+                                        },
                                         child: const Text(
                                           "Forgot Password?",
                                           style: TextStyle(

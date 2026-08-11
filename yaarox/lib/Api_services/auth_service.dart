@@ -227,6 +227,8 @@ class AuthService {
     String? username,
     String? fullName,
     String? bio,
+    String? gender,
+    String? dateOfBirth,
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -249,6 +251,8 @@ class AuthService {
           if (username != null) 'username': username,
           if (fullName != null) 'fullName': fullName,
           if (bio != null) 'bio': bio,
+          if (gender != null) 'gender': gender,
+          if (dateOfBirth != null) 'dateOfBirth': dateOfBirth,
         }),
       );
 
@@ -260,6 +264,105 @@ class AuthService {
         return ApiResponse(
           success: false,
           error: error['error'] ?? 'Failed to update profile',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ CHANGE PASSWORD (Protected)
+  Future<ApiResponse<Map<String, dynamic>>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/change-password'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data);
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to change password',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ FORGOT PASSWORD
+  Future<ApiResponse<Map<String, dynamic>>> forgotPassword({
+    required String usernameOrEmail,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/forgot-password'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'usernameOrEmail': usernameOrEmail}),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data);
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to request password reset',
+        );
+      }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  /// ✅ RESET PASSWORD
+  Future<ApiResponse<Map<String, dynamic>>> resetPassword({
+    required String resetToken,
+    required String newPassword,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/reset-password'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'resetToken': resetToken,
+          'newPassword': newPassword,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data);
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse(
+          success: false,
+          error: error['error'] ?? 'Failed to reset password',
         );
       }
     } catch (e) {

@@ -2,7 +2,9 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 class ReelEditorPage extends StatefulWidget {
-  const ReelEditorPage({super.key});
+  final Map<String, dynamic>? reel;
+
+  const ReelEditorPage({super.key, this.reel});
 
   @override
   State<ReelEditorPage> createState() => _ReelEditorPageState();

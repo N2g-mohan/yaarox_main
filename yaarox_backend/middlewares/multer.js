@@ -122,20 +122,35 @@ export const uploadReelMedia = multer({
   },
   fileFilter: (req, file, cb) => {
     if (file.fieldname === 'video') {
-      const allowedVideoTypes = new Set([
-        'video/mp4',
-        'video/quicktime',
-        'video/x-m4v',
-        'video/webm',
+      const allowedVideoExtensions = new Set([
+        '.mp4',
+        '.mov',
+        '.m4v',
+        '.webm',
+        '.mkv',
+        '.avi',
+        '.3gp',
+        '.3gpp',
+        '.ts',
+        '.mpeg',
+        '.mpg',
+        '.ogg',
+        '.ogv',
+        '.wmv',
       ]);
 
-      if (!allowedVideoTypes.has(file.mimetype)) {
-        return cb(
-          new Error('Unsupported video format'),
-        );
+      if (file.mimetype && file.mimetype.startsWith('video/')) {
+        return cb(null, true);
       }
 
-      return cb(null, true);
+      const extension = path.extname(file.originalname || '').toLowerCase();
+      if (allowedVideoExtensions.has(extension)) {
+        return cb(null, true);
+      }
+
+      return cb(
+        new Error(`Unsupported video format: ${file.mimetype || 'unknown'} (${extension})`),
+      );
     }
 
     if (file.fieldname === 'thumbnail') {

@@ -4,6 +4,8 @@ import '../Main_page/friends_page.dart';
 import '../Main_page/reels_page.dart';
 import '../Main_page/post_screen/post_reel_upload.dart';
 import '../Main_page/home_page.dart';
+import '../Main_page/service_page/post_detail_page.dart';
+import '../Main_page/reels_feature/reel_detail_page.dart';
 import '../Api_services/notification_service.dart';
 
 class NotificationPage extends StatefulWidget {
@@ -52,11 +54,34 @@ class _NotificationPageState extends State<NotificationPage> {
       });
 
       print('✅ Loaded ${notifications.length} notifications');
+      await _markAllUnreadNotificationsAsRead();
     } else {
       print('❌ Error loading notifications: ${response.error}');
 
       setState(() => isLoadingNotifications = false);
     }
+  }
+
+  Future<void> _markAllUnreadNotificationsAsRead() async {
+    final unreadIds = notifications
+        .where((notification) => notification['isRead'] != true)
+        .map(
+          (notification) =>
+              notification['_id']?.toString() ??
+              notification['id']?.toString() ??
+              '',
+        )
+        .where((id) => id.isNotEmpty)
+        .toList();
+
+    if (unreadIds.isEmpty) return;
+
+    for (final id in unreadIds) {
+      await notificationService.markAsRead(id);
+    }
+
+    if (!mounted) return;
+    _loadNotifications();
   }
 
   void _onTabTapped(int index) {
@@ -141,6 +166,16 @@ class _NotificationPageState extends State<NotificationPage> {
         iconColor = _purple;
         break;
 
+      case 'mention':
+        displayText = notification['postId'] != null
+            ? '$username mentioned you in a post'
+            : (notification['reelId'] != null
+                  ? '$username mentioned you in a reel'
+                  : '$username mentioned you');
+        icon = Icons.alternate_email_rounded;
+        iconColor = _blue;
+        break;
+
       default:
         displayText = message;
     }
@@ -186,6 +221,7 @@ class _NotificationPageState extends State<NotificationPage> {
             if (!isRead) {
               _markAsRead(notification['_id']);
             }
+            _handleNotificationTap(notification);
           },
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 13, 14),
@@ -339,6 +375,34 @@ class _NotificationPageState extends State<NotificationPage> {
 
     if (response.success) {
       _loadNotifications();
+    }
+  }
+
+  void _handleNotificationTap(Map<String, dynamic> notification) {
+    final postPayload = notification['postId'];
+    final reelPayload = notification['reelId'];
+
+    if (postPayload != null) {
+      final postData = postPayload is Map
+          ? Map<String, dynamic>.from(postPayload)
+          : {'_id': postPayload.toString()};
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => PostDetailPage(post: postData)),
+      );
+      return;
+    }
+
+    if (reelPayload != null) {
+      final reelData = reelPayload is Map
+          ? Map<String, dynamic>.from(reelPayload)
+          : {'_id': reelPayload.toString()};
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => ReelDetailPage(reel: reelData)),
+      );
     }
   }
 
@@ -641,6 +705,32 @@ class _NotificationPageState extends State<NotificationPage> {
         ),
         child: Row(
           children: [
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () {
+                  Navigator.maybePop(context);
+                },
+                borderRadius: BorderRadius.circular(15),
+                child: Ink(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: _surface.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(
+                      color: _borderColor.withValues(alpha: 0.75),
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.arrow_back_rounded,
+                    color: _textPrimary,
+                    size: 22,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
             Container(
               width: 46,
               height: 46,

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -45,6 +46,9 @@ class _FriendsPageState extends State<FriendsPage> {
   List<Map<String, dynamic>> nearbyPosts = [];
   List<Map<String, dynamic>> nearbyReels = [];
   List<Map<String, dynamic>> storyItems = [];
+  final Set<String> _dismissedSuggestionIds = {};
+  final Random _random = Random();
+  int _suggestionStartIndex = 0;
   String selectedFeedType = 'Posts';
 
   @override
@@ -134,8 +138,10 @@ class _FriendsPageState extends State<FriendsPage> {
           suggestionMap[authorId] = {
             'id': authorId,
             'username': _extractUsername(post['userId']),
+            'fullName': _extractFullName(post['userId']),
             'profilePicture': _extractProfilePicture(post['userId']),
             'bio': _extractBio(post['userId']),
+            'gender': _extractGender(post['userId']),
           };
         }
 
@@ -146,12 +152,15 @@ class _FriendsPageState extends State<FriendsPage> {
           suggestionMap[authorId] = {
             'id': authorId,
             'username': _extractUsername(reel['userId']),
+            'fullName': _extractFullName(reel['userId']),
             'profilePicture': _extractProfilePicture(reel['userId']),
             'bio': _extractBio(reel['userId']),
+            'gender': _extractGender(reel['userId']),
           };
         }
 
         final nearbySuggestionsResult = suggestionMap.values.toList();
+        nearbySuggestionsResult.shuffle(_random);
 
         final nearbyPostsResult = allPosts.where((post) {
           final authorId = _extractUserId(post['userId']);
@@ -195,6 +204,9 @@ class _FriendsPageState extends State<FriendsPage> {
             nearbySuggestions = nearbySuggestionsResult;
             nearbyPosts = nearbyPostsResult;
             nearbyReels = nearbyReelsResult;
+            if (_suggestionStartIndex >= nearbySuggestionsResult.length) {
+              _suggestionStartIndex = 0;
+            }
           });
         }
       }
@@ -204,6 +216,17 @@ class _FriendsPageState extends State<FriendsPage> {
   }
 
   String _getPostImageUrl(Map<String, dynamic> post) {
+    final media = post['media'];
+    if (media is List && media.isNotEmpty) {
+      final first = media.first;
+      if (first is Map && first['url']?.toString().isNotEmpty == true) {
+        return first['url'].toString();
+      }
+      if (first != null) {
+        return first.toString();
+      }
+    }
+
     final image = post['image']?.toString();
     if (image != null && image.isNotEmpty) {
       return image;
@@ -212,6 +235,9 @@ class _FriendsPageState extends State<FriendsPage> {
     final images = post['images'];
     if (images is List && images.isNotEmpty) {
       final first = images.first;
+      if (first is Map && first['url']?.toString().isNotEmpty == true) {
+        return first['url'].toString();
+      }
       if (first != null) {
         return first.toString();
       }
@@ -288,6 +314,68 @@ class _FriendsPageState extends State<FriendsPage> {
     return '';
   }
 
+  String _extractFullName(dynamic userObject) {
+    if (userObject is Map) {
+      return userObject['fullName']?.toString() ??
+          userObject['name']?.toString() ??
+          '';
+    }
+    return '';
+  }
+
+  String _extractGender(dynamic userObject) {
+    if (userObject is Map) {
+      return userObject['gender']?.toString() ?? '';
+    }
+    return '';
+  }
+
+  List<Map<String, dynamic>> get _activeSuggestions {
+    return nearbySuggestions.where((suggestion) {
+      final userId = _extractUserId(suggestion['id']);
+      return userId.isNotEmpty &&
+          !followedUserIds.contains(userId) &&
+          !_dismissedSuggestionIds.contains(userId);
+    }).toList();
+  }
+
+  List<Map<String, dynamic>> get _visibleSuggestionBatch {
+    final candidates = _activeSuggestions;
+
+    if (candidates.isEmpty) {
+      return candidates;
+    }
+
+    final int count = candidates.length;
+    if (count <= 10) {
+      return candidates;
+    }
+
+    final int start = _suggestionStartIndex % count;
+    final int end = start + 10;
+
+    if (end <= count) {
+      return candidates.sublist(start, end);
+    }
+
+    return [
+      ...candidates.sublist(start),
+      ...candidates.sublist(0, end - count),
+    ];
+  }
+
+  void _rotateSuggestionBatch() {
+    final candidates = _activeSuggestions;
+    final candidateCount = candidates.length;
+
+    if (candidateCount <= 10) {
+      _suggestionStartIndex = 0;
+      return;
+    }
+
+    _suggestionStartIndex = (_suggestionStartIndex + 10) % candidateCount;
+  }
+
   ImageProvider _resolveAvatarImage(String? imageUrl) {
     if (imageUrl == null || imageUrl.isEmpty) {
       return const AssetImage('assets/images/google_icon.png');
@@ -357,6 +445,11 @@ class _FriendsPageState extends State<FriendsPage> {
             'profilePicture': suggestion['profilePicture'] ?? '',
             'bio': suggestion['bio'] ?? '',
           });
+          if (_activeSuggestions.length > 10) {
+            _rotateSuggestionBatch();
+          } else {
+            _suggestionStartIndex = 0;
+          }
         });
       }
       await _loadFriendFeeds();
@@ -519,13 +612,60 @@ class _FriendsPageState extends State<FriendsPage> {
     );
   }
 
+  String _buildFriendSuggestionMessage(Map<String, dynamic> suggestion) {
+    final fullName =
+        suggestion['fullName']?.toString().trim().isNotEmpty == true
+        ? suggestion['fullName'].toString().trim()
+        : suggestion['username']?.toString().trim().isNotEmpty == true
+        ? suggestion['username'].toString().trim()
+        : 'this person';
+
+    final gender = suggestion['gender']?.toString().trim().toLowerCase();
+    final pronoun = gender == 'male'
+        ? 'he'
+        : gender == 'female'
+        ? 'she'
+        : 'they';
+
+    final templates = [
+      'You missed $fullName — $pronoun wants to be your friend.',
+      '$fullName is waiting for a friendly hello from you.',
+      'A warm connection with $fullName could turn into a great friendship.',
+      'You and $fullName might have a lot in common — say hi.',
+      '$fullName would love to be part of your circle.',
+      'A small follow from you could open the door to a new friend.',
+      'Your friend $fullName is still hoping to connect with you.',
+    ];
+
+    final index = Random().nextInt(templates.length);
+    return templates[index];
+  }
+
+  void _dismissSuggestion(Map<String, dynamic> suggestion) {
+    final userId = _extractUserId(suggestion['id']);
+    if (userId.isEmpty) return;
+
+    setState(() {
+      _dismissedSuggestionIds.add(userId);
+      if (_activeSuggestions.length > 10) {
+        _rotateSuggestionBatch();
+      } else {
+        _suggestionStartIndex = 0;
+      }
+    });
+  }
+
   Widget _buildFriendSuggestion(Map<String, dynamic> suggestion) {
-    final username = suggestion['username']?.toString() ?? 'User';
+    final username =
+        suggestion['fullName']?.toString().trim().isNotEmpty == true
+        ? suggestion['fullName'].toString().trim()
+        : suggestion['username']?.toString() ?? 'User';
     final photo = suggestion['profilePicture']?.toString() ?? '';
     final bio = suggestion['bio']?.toString() ?? '';
+    final message = _buildFriendSuggestionMessage(suggestion);
 
     return Container(
-      width: 154,
+      width: 220,
       margin: const EdgeInsets.only(right: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -540,77 +680,125 @@ class _FriendsPageState extends State<FriendsPage> {
           ),
         ],
       ),
-      child: Column(
+      child: Stack(
         children: [
-          GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => ProfilePage(
-                    viewUserId: suggestion['id']?.toString() ?? '',
+          Column(
+            children: [
+              Align(
+                alignment: Alignment.topRight,
+                child: GestureDetector(
+                  onTap: () => _dismissSuggestion(suggestion),
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: _surfaceSoft.withOpacity(0.8),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _border),
+                    ),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: _textSecondary,
+                    ),
                   ),
                 ),
-              );
-            },
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(colors: [_gold, _purple]),
               ),
-              child: CircleAvatar(
-                radius: 31,
-                backgroundImage: _resolveAvatarImage(photo),
-                backgroundColor: _surfaceSoft,
+              GestureDetector(
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ProfilePage(
+                        viewUserId: suggestion['id']?.toString() ?? '',
+                      ),
+                    ),
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(colors: [_gold, _purple]),
+                  ),
+                  child: CircleAvatar(
+                    radius: 31,
+                    backgroundImage: _resolveAvatarImage(photo),
+                    backgroundColor: _surfaceSoft,
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            username,
-            style: const TextStyle(
-              color: _textPrimary,
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 3),
-          Text(
-            bio.isEmpty ? 'New connection' : bio,
-            style: const TextStyle(color: _textSecondary, fontSize: 10.5),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const Spacer(),
-          SizedBox(
-            width: double.infinity,
-            height: 34,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [_purple, _purpleSoft]),
-                borderRadius: BorderRadius.circular(14),
+              const SizedBox(height: 10),
+              Text(
+                username,
+                style: const TextStyle(
+                  color: _textPrimary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              child: ElevatedButton(
-                onPressed: () => _followSuggestedUser(suggestion),
-                style: ElevatedButton.styleFrom(
-                  elevation: 0,
-                  shadowColor: Colors.transparent,
-                  backgroundColor: Colors.transparent,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
+              const SizedBox(height: 3),
+              Text(
+                bio.isEmpty ? 'New connection' : bio,
+                style: const TextStyle(color: _textSecondary, fontSize: 10.5),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: _purple.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _purple.withOpacity(0.18)),
+                ),
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    color: _textPrimary,
+                    fontSize: 11.5,
+                    height: 1.4,
+                  ),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const Spacer(),
+              SizedBox(
+                width: double.infinity,
+                height: 34,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [_purple, _purpleSoft],
+                    ),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                ),
-                child: const Text(
-                  'Follow',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  child: ElevatedButton(
+                    onPressed: () => _followSuggestedUser(suggestion),
+                    style: ElevatedButton.styleFrom(
+                      elevation: 0,
+                      shadowColor: Colors.transparent,
+                      backgroundColor: Colors.transparent,
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Follow',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -933,7 +1121,14 @@ class _FriendsPageState extends State<FriendsPage> {
                         : RefreshIndicator(
                             color: _purple,
                             backgroundColor: _surfaceSoft,
-                            onRefresh: _initializeFriendsPage,
+                            onRefresh: () async {
+                              if (mounted) {
+                                setState(() {
+                                  _rotateSuggestionBatch();
+                                });
+                              }
+                              await _initializeFriendsPage();
+                            },
                             child: ListView(
                               physics: const AlwaysScrollableScrollPhysics(
                                 parent: ClampingScrollPhysics(),
@@ -968,20 +1163,20 @@ class _FriendsPageState extends State<FriendsPage> {
                                 ),
                                 const SizedBox(height: 22),
                                 _buildSectionTitle(
-                                  'Nearby Suggestions',
+                                  'Friend Suggestions',
                                   subtitle:
-                                      '${nearbySuggestions.length} suggestions',
+                                      '${_visibleSuggestionBatch.length} suggestions',
                                   icon: Icons.travel_explore_rounded,
                                 ),
                                 const SizedBox(height: 14),
-                                if (nearbySuggestions.isEmpty)
+                                if (_visibleSuggestionBatch.isEmpty)
                                   _buildEmptyState(
-                                    'No nearby suggestions available yet. Follow more users to get better recommendations.',
+                                    'No friend suggestions right now. Pull to refresh for fresh ideas to connect.',
                                     Icons.person_search_rounded,
                                   )
                                 else
                                   SizedBox(
-                                    height: 184,
+                                    height: 220,
                                     child: ListView.builder(
                                       physics: const ClampingScrollPhysics(),
                                       scrollDirection: Axis.horizontal,
@@ -989,10 +1184,10 @@ class _FriendsPageState extends State<FriendsPage> {
                                         left: 14,
                                         right: 2,
                                       ),
-                                      itemCount: nearbySuggestions.length,
+                                      itemCount: _visibleSuggestionBatch.length,
                                       itemBuilder: (context, index) {
                                         return _buildFriendSuggestion(
-                                          nearbySuggestions[index],
+                                          _visibleSuggestionBatch[index],
                                         );
                                       },
                                     ),
