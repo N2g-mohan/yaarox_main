@@ -76,6 +76,68 @@ const UserSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    isVerified: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    verificationStatus: {
+      type: String,
+      enum: ['none', 'pending', 'verified', 'rejected', 'revoked'],
+      default: 'none',
+      index: true,
+    },
+    verificationType: {
+      type: String,
+      enum: ['identity', 'creator', 'organization', 'official', ''],
+      default: '',
+    },
+    verificationRequestedAt: {
+      type: Date,
+      default: null,
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
+    verificationRevokedAt: {
+      type: Date,
+      default: null,
+    },
+    verificationRejectedAt: {
+      type: Date,
+      default: null,
+    },
+    verificationRejectedReason: {
+      type: String,
+      default: '',
+    },
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    verificationExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    role: {
+      type: String,
+      enum: ['user', 'moderator', 'admin', 'super_admin'],
+      default: 'user',
+      index: true,
+    },
+    status: {
+      type: String,
+      enum: ['active', 'suspended', 'banned'],
+      default: 'active',
+      index: true,
+    },
+    permissions: [
+      {
+        type: String,
+      },
+    ],
     followersList: [
       {
         type: mongoose.Schema.Types.ObjectId,

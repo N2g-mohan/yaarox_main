@@ -1,12 +1,12 @@
-const normalizeStringArray = (value) => {
-  if (Array.isArray(value)) {
-    return value.map((item) => String(item).trim()).filter(Boolean);
+const normalizeStringArray = (initialValue) => {
+  if (Array.isArray(initialValue)) {
+    return initialValue.map((item) => String(item).trim()).filter(Boolean);
   }
 
-  if (typeof value === 'string') {
-    if (!value.trim()) return [];
+  if (typeof initialValue === 'string') {
+    if (!initialValue.trim()) return [];
 
-    return value
+    return initialValue
       .split(/[,\s]+/)
       .map((item) => item.trim())
       .filter(Boolean)
@@ -16,10 +16,10 @@ const normalizeStringArray = (value) => {
   return [];
 };
 
-const normalizeCaptionValue = (value) => {
-  if (value === undefined || value === null) return '';
+const normalizeCaptioninitialValue = (initialValue) => {
+  if (initialValue === undefined || initialValue === null) return '';
 
-  return String(value)
+  return String(initialValue)
     .replace(/\r\n/g, '\n')
     .split('\n')
     .map((line) => line.replace(/\s+/g, ' ').trim())
@@ -28,10 +28,10 @@ const normalizeCaptionValue = (value) => {
     .trim();
 };
 
-const extractMentions = (value) => {
-  if (!value) return [];
+const extractMentions = (initialValue) => {
+  if (!initialValue) return [];
 
-  const entries = Array.isArray(value) ? value : [value];
+  const entries = Array.isArray(initialValue) ? initialValue : [initialValue];
   const mentions = [];
 
   entries.forEach((entry) => {
@@ -46,7 +46,7 @@ const extractMentions = (value) => {
   return [...new Set(mentions.filter(Boolean))];
 };
 
-const extractHashtags = (caption, ...explicitValues) => {
+const extractHashtags = (caption, ...explicitinitialValues) => {
   const tags = [];
 
   if (typeof caption === 'string') {
@@ -56,7 +56,7 @@ const extractHashtags = (caption, ...explicitValues) => {
     }
   }
 
-  explicitValues.flat().forEach((entry) => {
+  explicitinitialValues.flat().forEach((entry) => {
     if (Array.isArray(entry)) {
       entry.forEach((item) => {
         if (typeof item === 'string' && item.trim()) {
@@ -87,8 +87,8 @@ const extractHashtags = (caption, ...explicitValues) => {
   return [...new Set(tags.filter(Boolean))];
 };
 
-const normalizeCategory = (value) => {
-  if (value === undefined || value === null) return '';
+const normalizeCategory = (initialValue) => {
+  if (initialValue === undefined || initialValue === null) return '';
 
   const categories = [
     'Lifestyle',
@@ -108,18 +108,18 @@ const normalizeCategory = (value) => {
     'Entertainment',
   ];
 
-  const normalized = String(value).trim();
+  const normalized = String(initialValue).trim();
   if (!normalized) return '';
 
   const exactMatch = categories.find((option) => option.toLowerCase() === normalized.toLowerCase());
   return exactMatch ?? normalized;
 };
 
-const parseFieldValue = (value) => {
-  if (value === undefined || value === null) return value;
+const parseFieldinitialValue = (initialValue) => {
+  if (initialValue === undefined || initialValue === null) return initialValue;
 
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
+  if (typeof initialValue === 'string') {
+    const trimmed = initialValue.trim();
     if (!trimmed) return '';
 
     if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
@@ -143,7 +143,7 @@ const parseFieldValue = (value) => {
     return trimmed;
   }
 
-  return value;
+  return initialValue;
 };
 
 export const buildReelPayloadData = ({
@@ -153,22 +153,22 @@ export const buildReelPayloadData = ({
   videoUrl,
   thumbnailUrl,
 }) => {
-  const caption = normalizeCaptionValue(parseFieldValue(body.caption ?? body.title ?? body.description ?? ''));
-  const description = normalizeCaptionValue(parseFieldValue(body.description ?? body.caption ?? ''));
-  const location = parseFieldValue(body.location ?? '');
-  const hashtags = extractHashtags(caption, parseFieldValue(body.hashtags ?? []), parseFieldValue(body.tags ?? []));
-  const mentions = extractMentions([caption, parseFieldValue(body.mentions ?? [])]);
-  const visibilityValue = parseFieldValue(body.visibility ?? body.audience ?? body.privacy ?? 'Public');
-  const category = normalizeCategory(parseFieldValue(body.category ?? body.categoryName ?? ''));
-  const allowComments = parseFieldValue(body.allowComments ?? true);
-  const allowLikes = parseFieldValue(body.allowLikes ?? true);
-  const allowShare = parseFieldValue(body.allowShare ?? true);
-  const allowRemix = parseFieldValue(body.allowRemix ?? true);
-  const hideLikes = parseFieldValue(body.hideLikes ?? false);
-  const allowDownload = parseFieldValue(body.allowDownload ?? true);
-  const allowDuet = parseFieldValue(body.allowDuet ?? true);
-  const uploadHD = parseFieldValue(body.uploadHD ?? true);
-  const muteOriginalAudio = parseFieldValue(body.muteOriginalAudio ?? false);
+  const caption = normalizeCaptioninitialValue(parseFieldinitialValue(body.caption ?? body.title ?? body.description ?? ''));
+  const description = normalizeCaptioninitialValue(parseFieldinitialValue(body.description ?? body.caption ?? ''));
+  const location = parseFieldinitialValue(body.location ?? '');
+  const hashtags = extractHashtags(caption, parseFieldinitialValue(body.hashtags ?? []), parseFieldinitialValue(body.tags ?? []));
+  const mentions = extractMentions([caption, parseFieldinitialValue(body.mentions ?? [])]);
+  const visibilityinitialValue = parseFieldinitialValue(body.visibility ?? body.audience ?? body.privacy ?? 'Public');
+  const category = normalizeCategory(parseFieldinitialValue(body.category ?? body.categoryName ?? ''));
+  const allowComments = parseFieldinitialValue(body.allowComments ?? true);
+  const allowLikes = parseFieldinitialValue(body.allowLikes ?? true);
+  const allowShare = parseFieldinitialValue(body.allowShare ?? true);
+  const allowRemix = parseFieldinitialValue(body.allowRemix ?? true);
+  const hideLikes = parseFieldinitialValue(body.hideLikes ?? false);
+  const allowDownload = parseFieldinitialValue(body.allowDownload ?? true);
+  const allowDuet = parseFieldinitialValue(body.allowDuet ?? true);
+  const uploadHD = parseFieldinitialValue(body.uploadHD ?? true);
+  const muteOriginalAudio = parseFieldinitialValue(body.muteOriginalAudio ?? false);
 
   return {
     userId,
@@ -180,7 +180,7 @@ export const buildReelPayloadData = ({
     mentions,
     category,
     location: String(location || ''),
-    visibility: String(visibilityValue || 'Public'),
+    visibility: String(visibilityinitialValue || 'Public'),
     allowComments: Boolean(allowComments),
     allowLikes: Boolean(allowLikes),
     allowShare: Boolean(allowShare),

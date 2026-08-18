@@ -259,7 +259,7 @@ yaarox_backend/
 
 ## 🔐 Production Checklist
 
-- [ ] Change JWT_SECRET to a strong random value
+- [ ] Change JWT_SECRET to a strong random initialValue
 - [ ] Use environment variables for sensitive data
 - [ ] Enable HTTPS
 - [ ] Setup CORS properly for your domain

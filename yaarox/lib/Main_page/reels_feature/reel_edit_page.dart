@@ -62,13 +62,13 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
                             padding: const EdgeInsets.all(32),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(28),
-                              color: Colors.white.withOpacity(.08),
+                              color: Colors.white.withValues(alpha: .08),
                               border: Border.all(
-                                color: Colors.white.withOpacity(.12),
+                                color: Colors.white.withValues(alpha: .12),
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withOpacity(.25),
+                                  color: Colors.black.withValues(alpha: .25),
                                   blurRadius: 30,
                                   offset: const Offset(0, 20),
                                 ),
@@ -92,7 +92,7 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
                                       BoxShadow(
                                         color: const Color(
                                           0xff7B61FF,
-                                        ).withOpacity(.45),
+                                        ).withValues(alpha: .45),
                                         blurRadius: 30,
                                         spreadRadius: 2,
                                       ),
@@ -123,7 +123,7 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
                                   "Advanced editing tools are currently under development.\nThey'll be available in a future update.",
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    color: Colors.white.withOpacity(.72),
+                                    color: Colors.white.withValues(alpha: .72),
                                     fontSize: 15,
                                     height: 1.6,
                                   ),
@@ -140,11 +140,11 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
                                     borderRadius: BorderRadius.circular(100),
                                     color: const Color(
                                       0xff7B61FF,
-                                    ).withOpacity(.18),
+                                    ).withValues(alpha: .18),
                                     border: Border.all(
                                       color: const Color(
                                         0xff7B61FF,
-                                      ).withOpacity(.35),
+                                      ).withValues(alpha: .35),
                                     ),
                                   ),
                                   child: const Text(
@@ -183,9 +183,9 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
               height: 46,
               width: 46,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(.08),
+                color: Colors.white.withValues(alpha: .08),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withOpacity(.12)),
+                border: Border.all(color: Colors.white.withValues(alpha: .12)),
               ),
               child: const Icon(
                 Icons.arrow_back_ios_new,
@@ -218,10 +218,10 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: color.withOpacity(.28),
+        color: color.withValues(alpha: .28),
         boxShadow: [
           BoxShadow(
-            color: color.withOpacity(.45),
+            color: color.withValues(alpha: .45),
             blurRadius: 100,
             spreadRadius: 40,
           ),

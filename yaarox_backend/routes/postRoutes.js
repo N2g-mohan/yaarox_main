@@ -27,7 +27,7 @@ router.post('/', protect, uploadImage, createPost); // Create post with image
 router.get('/', attachUser, getAllPosts); // Get all posts
 router.get('/search', attachUser, searchPosts); // Search posts
 router.get('/user/posts', protect, getUserPosts); // Get current user's posts
-router.get('/user/:userId/posts', protect, getUserPostsById); // Get another user's posts
+router.get('/user/:userId/posts', attachUser, getUserPostsById); // Get another user's posts
 router.get('/saved', protect, getSavedPosts); // Get saved posts
 router.get('/:postId', attachUser, getPost); // Get single post
 router.post('/:postId/view', protect, recordPostView); // Record post view (unique)

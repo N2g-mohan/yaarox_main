@@ -14,10 +14,10 @@ const normalizePrivacy = (privacy) => {
   return 'public';
 };
 
-const normalizeCaption = (value) => {
-  if (value === undefined || value === null) return '';
+const normalizeCaption = (initialValue) => {
+  if (initialValue === undefined || initialValue === null) return '';
 
-  return String(value)
+  return String(initialValue)
     .replace(/\r\n/g, '\n')
     .split('\n')
     .map((line) => line.replace(/\s+/g, ' ').trim())
@@ -26,10 +26,10 @@ const normalizeCaption = (value) => {
     .trim();
 };
 
-const extractMentions = (value) => {
-  if (!value) return [];
+const extractMentions = (initialValue) => {
+  if (!initialValue) return [];
 
-  const entries = Array.isArray(value) ? value : [value];
+  const entries = Array.isArray(initialValue) ? initialValue : [initialValue];
   const mentions = [];
 
   entries.forEach((entry) => {
@@ -44,7 +44,7 @@ const extractMentions = (value) => {
   return [...new Set(mentions.filter(Boolean))];
 };
 
-const extractHashtags = (caption, ...explicitValues) => {
+const extractHashtags = (caption, ...explicitinitialValues) => {
   const tags = [];
 
   if (typeof caption === 'string') {
@@ -54,7 +54,7 @@ const extractHashtags = (caption, ...explicitValues) => {
     }
   }
 
-  explicitValues.flat().forEach((entry) => {
+  explicitinitialValues.flat().forEach((entry) => {
     if (Array.isArray(entry)) {
       entry.forEach((item) => {
         if (typeof item === 'string' && item.trim()) {
@@ -85,12 +85,12 @@ const extractHashtags = (caption, ...explicitValues) => {
   return [...new Set(tags.filter(Boolean))];
 };
 
-const normalizeBoolean = (value, fallback = true) => {
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'number') return value !== 0;
+const normalizeBoolean = (initialValue, fallback = true) => {
+  if (typeof initialValue === 'boolean') return initialValue;
+  if (typeof initialValue === 'number') return initialValue !== 0;
 
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
+  if (typeof initialValue === 'string') {
+    const normalized = initialValue.trim().toLowerCase();
     if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
     if (['false', '0', 'no', 'off'].includes(normalized)) return false;
   }
@@ -98,8 +98,8 @@ const normalizeBoolean = (value, fallback = true) => {
   return fallback;
 };
 
-const normalizeCategory = (value) => {
-  if (value === undefined || value === null) return '';
+const normalizeCategory = (initialValue) => {
+  if (initialValue === undefined || initialValue === null) return '';
 
   const categories = [
     'Lifestyle',
@@ -119,7 +119,7 @@ const normalizeCategory = (value) => {
     'Entertainment',
   ];
 
-  const normalized = String(value).trim();
+  const normalized = String(initialValue).trim();
   if (!normalized) return '';
 
   const exactMatch = categories.find((option) => option.toLowerCase() === normalized.toLowerCase());

@@ -1,5 +1,5 @@
-const toNumber = (value, fallback = 0) => {
-  const num = Number(value ?? fallback);
+const toNumber = (initialValue, fallback = 0) => {
+  const num = Number(initialValue ?? fallback);
   return Number.isFinite(num) ? num : fallback;
 };
 

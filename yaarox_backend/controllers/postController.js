@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import fs from 'fs';
 import path from 'path';
 import Post from '../models/Post.js';
@@ -15,6 +16,17 @@ import PostViewAnalytics from '../models/PostViewAnalytics.js';
 import DailyAnalytics from '../models/DailyAnalytics.js';
 import { buildContentAnalyticsSummary } from '../utils/analytics.js';
 import { evaluateViewEligibility, getCooldownMs, getViewerIdentity } from '../utils/viewCounting.js';
+import { feedConfig } from '../config/feed.js';
+import {
+  buildFeedCursorFilter,
+  buildFeedPage,
+  buildFeedVisibilityFilter,
+  decodeFeedCursor,
+  feedSort,
+  InvalidFeedCursorError,
+  isFeedQueryTimeout,
+  parseFeedLimit,
+} from '../utils/feedPagination.js';
 
 // ✅ Helper function to normalize image URLs
 const normalizeImageUrl = (url) => {
@@ -265,47 +277,62 @@ export const reportPost = async (req, res) => {
 
 export const getAllPosts = async (req, res) => {
   try {
+    const limit = parseFeedLimit(req.query.limit);
+    const cursor = req.query.cursor ? decodeFeedCursor(req.query.cursor) : null;
     const viewerId = req.user?.id;
     const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
     const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
+    const visibilityFilter = buildFeedVisibilityFilter({ viewerId, followingIds: viewerFollowingIds });
+    const queryFilter = cursor
+      ? { $and: [visibilityFilter, buildFeedCursorFilter(cursor)] }
+      : visibilityFilter;
 
-    const posts = await Post.find()
+    const posts = await Post.find(queryFilter)
       .populate('userId', 'username email profilePicture bio')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
-      .sort({ createdAt: -1 });
+      .sort(feedSort)
+      .limit(limit + 1)
+      .maxTimeMS(feedConfig.queryTimeoutMs);
 
-    const normalizedPosts = posts
-      .filter((post) => {
-        const ownerId = post.userId?._id || post.userId;
-        return canUserViewContent({
-          visibility: post.visibility,
-          ownerId,
-          viewerId,
-          viewerFollowingIds,
-        });
-      })
-      .map(post => normalizePost(post));
+    const page = buildFeedPage(posts, limit);
+    const normalizedPosts = page.items.map(post => normalizePost(post));
 
     console.log('✅ Fetched', posts.length, 'posts');
 
     res.status(200).json({
       success: true,
       posts: normalizedPosts,
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
     });
   } catch (error) {
+    if (error instanceof InvalidFeedCursorError || error.statusCode === 400) {
+      return res.status(400).json({ error: error.message });
+    }
+    if (isFeedQueryTimeout(error)) {
+      return res.status(503).json({ error: 'Feed query timed out' });
+    }
     console.error('❌ Get posts error:', error.message);
-    res.status(500).json({ error: 'Error fetching posts' });
+    return res.status(500).json({ error: 'Error fetching posts' });
   }
 };
 
 // ✅ GET USER POSTS
 export const getUserPosts = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const rawUserId = req.user._id || req.user.id;
+    const userObjectId = mongoose.Types.ObjectId.isValid(rawUserId)
+      ? new mongoose.Types.ObjectId(rawUserId)
+      : null;
+    const userStringId = rawUserId?.toString();
 
-    const posts = await Post.find({ userId })
-      .populate('userId', 'username email profilePicture bio')
+    const query = userObjectId
+      ? { $or: [{ userId: userObjectId }, { userId: userStringId }] }
+      : { userId: userStringId };
+
+    const posts = await Post.find(query)
+      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
@@ -332,8 +359,17 @@ export const getUserPostsById = async (req, res) => {
     const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
     const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
 
-    const posts = await Post.find({ userId })
-      .populate('userId', 'username email profilePicture bio')
+    const userObjectId = mongoose.Types.ObjectId.isValid(userId)
+      ? new mongoose.Types.ObjectId(userId)
+      : null;
+    const userStringId = userId?.toString();
+
+    const query = userObjectId
+      ? { $or: [{ userId: userObjectId }, { userId: userStringId }] }
+      : { userId: userStringId };
+
+    const posts = await Post.find(query)
+      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
@@ -350,7 +386,7 @@ export const getUserPostsById = async (req, res) => {
       })
       .map(post => normalizePost(post));
 
-    console.log('✅ Fetched', posts.length, `posts for user ${userId}`);
+    console.log('✅ Fetched', normalizedPosts.length, `posts for user ${userId}`);
 
     res.status(200).json({
       success: true,

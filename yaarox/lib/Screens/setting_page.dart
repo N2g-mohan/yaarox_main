@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../Api_services/auth_service.dart';
 import '../Login_signup/login_page.dart';
 import '../Login_signup/change_password_page.dart';
 
@@ -37,6 +38,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool autoplayVideos = true;
   bool dataSaver = false;
   bool biometricLock = false;
+  bool _verificationRequested = false;
+  bool _isVerificationRequestLoading = false;
 
   final Map<int, bool> sectionExpanded = <int, bool>{};
 
@@ -46,6 +49,7 @@ class _SettingsPageState extends State<SettingsPage> {
     for (int i = 1; i <= 10; i++) {
       sectionExpanded[i] = i == 1;
     }
+    _loadVerificationRequestState();
   }
 
   Future<void> _logout() async {
@@ -65,6 +69,165 @@ class _SettingsPageState extends State<SettingsPage> {
       debugPrint('Logout error: $e');
       if (!mounted) return;
       _showMessage('Unable to logout. Please try again.');
+    }
+  }
+
+  Future<void> _loadVerificationRequestState() async {
+    try {
+      final profileResponse = await AuthService().getProfile();
+      if (!mounted) return;
+      if (profileResponse.success && profileResponse.data != null) {
+        final status =
+            (profileResponse.data!['verificationStatus'] ??
+                    profileResponse.data!['status'] ??
+                    'none')
+                .toString()
+                .toLowerCase();
+        final isVerified =
+            profileResponse.data!['isVerified'] == true || status == 'verified';
+        setState(() {
+          _verificationRequested = status == 'pending' || isVerified;
+        });
+        return;
+      }
+      setState(() {
+        _verificationRequested = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _verificationRequested = false;
+      });
+    }
+  }
+
+  Widget _buildVerificationRequestCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _surfaceSoft,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: _gold.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text(
+                      'Verified account request',
+                      style: TextStyle(
+                        color: _textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      'Get a verified badge for better trust and visibility.',
+                      style: TextStyle(
+                        color: _textSecondary,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: _goldSoft.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.verified_outlined,
+                  color: _goldSoft,
+                  size: 24,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _verificationRequested || _isVerificationRequestLoading
+                ? null
+                : _requestVerification,
+            style: FilledButton.styleFrom(
+              backgroundColor: _goldSoft,
+              foregroundColor: Colors.black,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: _isVerificationRequestLoading
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Colors.black,
+                    ),
+                  )
+                : Text(
+                    _verificationRequested
+                        ? 'Request submitted'
+                        : 'Request verification',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+          ),
+          if (_verificationRequested) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Your request is pending admin review.',
+              style: TextStyle(
+                color: _textSecondary,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _requestVerification() async {
+    if (_verificationRequested || _isVerificationRequestLoading) return;
+
+    setState(() {
+      _isVerificationRequestLoading = true;
+    });
+
+    final response = await AuthService().requestVerification();
+
+    if (!mounted) return;
+    setState(() {
+      _isVerificationRequestLoading = false;
+    });
+
+    if (response.success) {
+      setState(() {
+        _verificationRequested = true;
+      });
+      await _loadVerificationRequestState();
+      _showMessage(
+        'Verification request submitted. Please wait for admin approval.',
+      );
+    } else {
+      _showMessage(response.error ?? 'Unable to submit verification request.');
     }
   }
 
@@ -373,8 +536,6 @@ class _SettingsPageState extends State<SettingsPage> {
         borderRadius: BorderRadius.circular(16),
         child: RadioListTile<String>(
           value: value,
-          groupValue: groupValue,
-          onChanged: onChanged,
           activeColor: _goldSoft,
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
           title: Text(
@@ -406,7 +567,7 @@ class _SettingsPageState extends State<SettingsPage> {
         child: SwitchListTile.adaptive(
           value: value,
           onChanged: onChanged,
-          activeColor: _goldSoft,
+          activeThumbColor: _goldSoft,
           activeTrackColor: _gold.withValues(alpha: 0.38),
           contentPadding: const EdgeInsets.symmetric(horizontal: 15),
           title: Text(
@@ -553,6 +714,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         ],
                       ),
                     ),
+                    const SizedBox(height: 20),
+
+                    _buildVerificationRequestCard(),
+
                     const SizedBox(height: 20),
 
                     _sectionContainer(

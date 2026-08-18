@@ -296,4 +296,6 @@ const PostSchema = new mongoose.Schema(
   }
 );
 
+PostSchema.index({ createdAt: -1, _id: -1 });
+
 export default mongoose.model("Post", PostSchema);

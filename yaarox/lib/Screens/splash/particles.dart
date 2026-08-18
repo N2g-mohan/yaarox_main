@@ -70,7 +70,8 @@ class _ParticlesPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(dx, dy),
         radius,
-        Paint()..color = Colors.white.withOpacity(random.nextDouble() * .8),
+        Paint()
+          ..color = Colors.white.withValues(alpha: random.nextDouble() * .8),
       );
     }
 
@@ -91,7 +92,7 @@ class _ParticlesPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(dx, dy),
         random.nextDouble() * 3 + 1,
-        Paint()..color = Colors.deepPurpleAccent.withOpacity(.35),
+        Paint()..color = Colors.deepPurpleAccent.withValues(alpha: .35),
       );
     }
 
@@ -112,7 +113,7 @@ class _ParticlesPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(dx, dy),
         random.nextDouble() * 4 + 1,
-        Paint()..color = Colors.blueAccent.withOpacity(.30),
+        Paint()..color = Colors.blueAccent.withValues(alpha: .30),
       );
     }
   }

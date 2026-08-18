@@ -78,9 +78,9 @@ class _AuroraBackgroundState extends State<AuroraBackground>
 
                     gradient: RadialGradient(
                       colors: [
-                        Colors.deepPurpleAccent.withOpacity(.35),
+                        Colors.deepPurpleAccent.withValues(alpha: .35),
 
-                        Colors.deepPurple.withOpacity(.12),
+                        Colors.deepPurple.withValues(alpha: .12),
 
                         Colors.transparent,
                       ],
@@ -111,9 +111,9 @@ class _AuroraBackgroundState extends State<AuroraBackground>
 
                     gradient: RadialGradient(
                       colors: [
-                        Colors.blueAccent.withOpacity(.28),
+                        Colors.blueAccent.withValues(alpha: .28),
 
-                        Colors.blue.withOpacity(.10),
+                        Colors.blue.withValues(alpha: .10),
 
                         Colors.transparent,
                       ],
@@ -142,7 +142,7 @@ class _AuroraBackgroundState extends State<AuroraBackground>
 
                     gradient: RadialGradient(
                       colors: [
-                        Colors.white.withOpacity(.05),
+                        Colors.white.withValues(alpha: .05),
 
                         Colors.transparent,
                       ],

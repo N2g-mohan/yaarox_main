@@ -2,28 +2,43 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../Api_services/api_config.dart';
+import '../../Api_services/auth_service.dart';
 
 class AnalyticsService {
   Future<Map<String, dynamic>> fetchOwnerAnalytics() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return {};
+      }
       final postResponse = await http.get(
         Uri.parse('$baseUrl/analytics/user/posts'),
         headers: {
           'Content-Type': 'application/json',
-          if (token != null && token.isNotEmpty)
-            'Authorization': 'Bearer $token',
+          'Authorization': 'Bearer $token',
         },
       );
+      if (postResponse.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          postResponse,
+          context: 'AnalyticsService.fetchOwnerAnalytics',
+        );
+        return {};
+      }
       final reelResponse = await http.get(
         Uri.parse('$baseUrl/analytics/user/reels'),
         headers: {
           'Content-Type': 'application/json',
-          if (token != null && token.isNotEmpty)
-            'Authorization': 'Bearer $token',
+          'Authorization': 'Bearer $token',
         },
       );
+      if (reelResponse.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          reelResponse,
+          context: 'AnalyticsService.fetchOwnerAnalytics',
+        );
+        return {};
+      }
 
       if (postResponse.statusCode == 200 && reelResponse.statusCode == 200) {
         final postBody = jsonDecode(postResponse.body);
@@ -93,8 +108,10 @@ class AnalyticsService {
 
   Future<Map<String, dynamic>> fetchReelAnalytics({String? reelId}) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return {};
+      }
       final uri = reelId == null || reelId.isEmpty
           ? Uri.parse('$baseUrl/analytics/reel/')
           : Uri.parse('$baseUrl/analytics/reel/$reelId');
@@ -102,10 +119,16 @@ class AnalyticsService {
         uri,
         headers: {
           'Content-Type': 'application/json',
-          if (token != null && token.isNotEmpty)
-            'Authorization': 'Bearer $token',
+          'Authorization': 'Bearer $token',
         },
       );
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'AnalyticsService.fetchReelAnalytics',
+        );
+        return {};
+      }
       if (response.statusCode == 200) {
         final body = jsonDecode(response.body);
         return body['analytics'] ?? {};
@@ -118,8 +141,10 @@ class AnalyticsService {
 
   Future<Map<String, dynamic>> fetchPostAnalytics({String? postId}) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return {};
+      }
       final uri = postId == null || postId.isEmpty
           ? Uri.parse('$baseUrl/analytics/post/')
           : Uri.parse('$baseUrl/analytics/post/$postId');
@@ -127,10 +152,16 @@ class AnalyticsService {
         uri,
         headers: {
           'Content-Type': 'application/json',
-          if (token != null && token.isNotEmpty)
-            'Authorization': 'Bearer $token',
+          'Authorization': 'Bearer $token',
         },
       );
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'AnalyticsService.fetchPostAnalytics',
+        );
+        return {};
+      }
       if (response.statusCode == 200) {
         final body = jsonDecode(response.body);
         return body['analytics'] ?? {};

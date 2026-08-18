@@ -3,8 +3,8 @@ import Reel from '../models/Reel.js';
 import DailyAnalytics from '../models/DailyAnalytics.js';
 import { buildContentAnalyticsSummary } from '../utils/analytics.js';
 
-const normalizeNumber = (value, fallback = 0) => {
-  const num = Number(value ?? fallback);
+const normalizeNumber = (initialValue, fallback = 0) => {
+  const num = Number(initialValue ?? fallback);
   return Number.isFinite(num) ? num : fallback;
 };
 
@@ -12,7 +12,7 @@ const buildDailySeries = (items = [], metric = 'views') => {
   const sorted = [...items].sort((a, b) => a.date.localeCompare(b.date));
   return sorted.map((entry) => ({
     date: entry.date,
-    value: normalizeNumber(entry[metric], 0),
+    initialValue: normalizeNumber(entry[metric], 0),
   }));
 };
 
@@ -20,12 +20,12 @@ const buildGrowthSnapshot = (dailyItems = [], metric = 'views') => {
   const sorted = [...dailyItems].sort((a, b) => a.date.localeCompare(b.date));
   const latest = sorted[sorted.length - 1];
   const previous = sorted[sorted.length - 2];
-  const latestValue = normalizeNumber(latest?.[metric], 0);
-  const previousValue = normalizeNumber(previous?.[metric], 0);
-  const change = previousValue > 0 ? latestValue - previousValue : latestValue;
+  const latestinitialValue = normalizeNumber(latest?.[metric], 0);
+  const previousinitialValue = normalizeNumber(previous?.[metric], 0);
+  const change = previousinitialValue > 0 ? latestinitialValue - previousinitialValue : latestinitialValue;
   return {
-    today: latestValue,
-    yesterday: previousValue,
+    today: latestinitialValue,
+    yesterday: previousinitialValue,
     last7Days: sorted.slice(-7).reduce((sum, item) => sum + normalizeNumber(item[metric], 0), 0),
     last30Days: sorted.slice(-30).reduce((sum, item) => sum + normalizeNumber(item[metric], 0), 0),
     change,

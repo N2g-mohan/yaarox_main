@@ -31,10 +31,10 @@ class SplashBackground extends StatelessWidget {
             height: 380,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.deepPurple.withOpacity(.25),
+              color: Colors.deepPurple.withValues(alpha: .25),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.deepPurple.withOpacity(.45),
+                  color: Colors.deepPurple.withValues(alpha: .45),
                   blurRadius: 220,
                   spreadRadius: 90,
                 ),
@@ -54,10 +54,10 @@ class SplashBackground extends StatelessWidget {
             height: 420,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.blue.withOpacity(.18),
+              color: Colors.blue.withValues(alpha: .18),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.blue.withOpacity(.40),
+                  color: Colors.blue.withValues(alpha: .40),
                   blurRadius: 220,
                   spreadRadius: 90,
                 ),
@@ -77,10 +77,10 @@ class SplashBackground extends StatelessWidget {
             height: 180,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.purpleAccent.withOpacity(.15),
+              color: Colors.purpleAccent.withValues(alpha: .15),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.purpleAccent.withOpacity(.35),
+                  color: Colors.purpleAccent.withValues(alpha: .35),
                   blurRadius: 130,
                   spreadRadius: 45,
                 ),
@@ -100,7 +100,10 @@ class SplashBackground extends StatelessWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(
-                colors: [Colors.white.withOpacity(.06), Colors.transparent],
+                colors: [
+                  Colors.white.withValues(alpha: .06),
+                  Colors.transparent,
+                ],
               ),
             ),
           ),

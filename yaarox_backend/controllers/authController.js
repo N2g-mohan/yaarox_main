@@ -1,4 +1,5 @@
-﻿import fs from 'fs';
+import mongoose from 'mongoose';
+import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import User from '../models/User.js';
@@ -8,6 +9,7 @@ import { compressImageFile } from '../utils/mediaCompression.js';
 import { saveUser as saveMemoryUser } from '../utils/memoryDB.js';
 import Post from '../models/Post.js';
 import Reel from '../models/Reel.js';
+import { normalizeVerificationStatus, isVerifiedStatus, canSubmitVerificationRequest } from '../utils/verificationStatus.js';
 
 // ✅ Helper function to normalize image URLs
 const normalizeImageUrl = (url) => {
@@ -33,7 +35,13 @@ const createPasswordResetToken = () => {
 };
 
 const generateToken = (userId) => {
-  return jwt.sign({ id: userId }, process.env.JWT_SECRET || 'your_super_secret_jwt_key_change_this_in_production_12345', {
+  const jwtSecret = process.env.JWT_SECRET;
+
+  if (!jwtSecret) {
+    throw new Error('JWT_SECRET environment variable is missing. Set it before starting the server.');
+  }
+
+  return jwt.sign({ id: userId }, jwtSecret, {
     expiresIn: '30d',
   });
 };
@@ -94,6 +102,7 @@ export const signup = async (req, res) => {
         following: newUser.following,
         posts: newUser.posts,
         profilePicture: newUser.profilePicture,
+        isVerified: newUser.isVerified,
       },
     });
   } catch (error) {
@@ -176,6 +185,8 @@ export const getCurrentUser = async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
+    const verificationStatus = normalizeVerificationStatus(user.verificationStatus || (user.isVerified ? 'verified' : 'none'));
+
     res.status(200).json({
       success: true,
       user: {
@@ -183,6 +194,9 @@ export const getCurrentUser = async (req, res) => {
         username: user.username,
         email: user.email,
         createdAt: user.createdAt,
+        isVerified: isVerifiedStatus(verificationStatus),
+        verificationStatus,
+        verificationType: user.verificationType || '',
       },
     });
   } catch (error) {
@@ -192,7 +206,7 @@ export const getCurrentUser = async (req, res) => {
 
 export const getProfile = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = req.user.id || req.user._id;
     console.log('Fetching profile for user:', userId);
 
     const user = await User.findById(userId);
@@ -202,14 +216,22 @@ export const getProfile = async (req, res) => {
     }
 
     const [postCount, reelCount] = await Promise.all([
-      Post.countDocuments({ userId: user._id }),
-      Reel.countDocuments({ userId: user._id }),
+      Post.countDocuments({ $or: [{ userId: user._id }, { userId: user._id.toString() }] }),
+      Reel.countDocuments({ $or: [{ userId: user._id }, { userId: user._id.toString() }] }),
     ]);
+
+    const verificationStatus = normalizeVerificationStatus(user.verificationStatus || (user.isVerified ? 'verified' : 'none'));
+    const safeFollowers = Array.isArray(user.followersList) ? user.followersList : [];
+    const safeFollowing = Array.isArray(user.followingList) ? user.followingList : [];
+    const followersCount = safeFollowers.length > 0 ? safeFollowers.length : (user.followers || 0);
+    const followingCount = safeFollowing.length > 0 ? safeFollowing.length : (user.following || 0);
 
     await User.findByIdAndUpdate(user._id, {
       $set: {
         posts: postCount,
         reels: reelCount,
+        verificationStatus,
+        isVerified: verificationStatus === 'verified',
       },
     }, { new: true });
 
@@ -217,6 +239,7 @@ export const getProfile = async (req, res) => {
       success: true,
       user: {
         id: user._id,
+        _id: user._id,
         username: user.username,
         fullName: user.fullName,
         email: user.email,
@@ -224,10 +247,13 @@ export const getProfile = async (req, res) => {
         bio: user.bio,
         gender: user.gender,
         dateOfBirth: user.dateOfBirth,
-        followers: user.followers,
-        following: user.following,
+        followers: followersCount,
+        following: followingCount,
         posts: postCount,
         reels: reelCount,
+        isVerified: verificationStatus === 'verified',
+        verificationStatus,
+        verificationType: user.verificationType || '',
         createdAt: user.createdAt,
       },
     });
@@ -241,6 +267,21 @@ export const updateProfile = async (req, res) => {
   try {
     const userId = req.user.id;
     const { username, fullName, bio, gender, dateOfBirth } = req.body;
+
+    const protectedVerificationFields = [
+      'verificationStatus',
+      'verificationType',
+      'isVerified',
+      'verifiedAt',
+      'verifiedBy',
+      'verificationExpiresAt',
+      'verificationRevokedAt',
+    ];
+
+    const attemptedProtectedField = protectedVerificationFields.find((field) => req.body && Object.prototype.hasOwnProperty.call(req.body, field));
+    if (attemptedProtectedField) {
+      return res.status(403).json({ error: `Verification field ${attemptedProtectedField} is protected and cannot be modified by users.` });
+    }
 
     console.log('🔄 Updating profile for user:', userId);
     console.log('📝 Update data:', { username, fullName, bio, gender, dateOfBirth });
@@ -276,6 +317,7 @@ export const updateProfile = async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
+    const verificationStatus = normalizeVerificationStatus(user.verificationStatus || (user.isVerified ? 'verified' : 'none'));
     console.log('✅ Profile updated successfully');
 
     res.status(200).json({
@@ -293,6 +335,9 @@ export const updateProfile = async (req, res) => {
         followers: user.followers,
         following: user.following,
         posts: user.posts,
+        isVerified: verificationStatus === 'verified',
+        verificationStatus,
+        verificationType: user.verificationType || '',
         createdAt: user.createdAt,
       },
     });
@@ -448,6 +493,7 @@ export const uploadProfilePicture = async (req, res) => {
         followers: user.followers,
         following: user.following,
         posts: user.posts,
+        isVerified: user.isVerified,
         createdAt: user.createdAt,
       },
     });
@@ -463,6 +509,10 @@ export const getUserById = async (req, res) => {
     const { userId } = req.params;
     const currentUserId = req.user?.id;
 
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+
     const user = await User.findById(userId)
       .populate('followersList', 'username profilePicture')
       .populate('followingList', 'username profilePicture');
@@ -471,16 +521,28 @@ export const getUserById = async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const isFollowing = user.followersList.some(f => f._id.toString() === currentUserId);
+    const verificationStatus = normalizeVerificationStatus(user.verificationStatus || (user.isVerified ? 'verified' : 'none'));
+    const safeFollowers = Array.isArray(user.followersList) ? user.followersList : [];
+    const safeFollowing = Array.isArray(user.followingList) ? user.followingList : [];
+
+    const isFollowing = currentUserId
+      ? safeFollowers.some(f => (f?._id?.toString() || f?.toString() || '') === currentUserId)
+      : false;
+
     const [postCount, reelCount] = await Promise.all([
       Post.countDocuments({ userId: user._id }),
       Reel.countDocuments({ userId: user._id }),
     ]);
 
+    const followersCount = safeFollowers.length > 0 ? safeFollowers.length : (user.followers || 0);
+    const followingCount = safeFollowing.length > 0 ? safeFollowing.length : (user.following || 0);
+
     await User.findByIdAndUpdate(user._id, {
       $set: {
         posts: postCount,
         reels: reelCount,
+        verificationStatus,
+        isVerified: verificationStatus === 'verified',
       },
     }, { new: true });
 
@@ -493,16 +555,19 @@ export const getUserById = async (req, res) => {
         email: user.email,
         profilePicture: normalizeImageUrl(user.profilePicture),
         bio: user.bio,
-        followers: user.followersList.length,
-        following: user.followingList.length,
+        followers: followersCount,
+        following: followingCount,
         posts: postCount,
         reels: reelCount,
+        isVerified: verificationStatus === 'verified',
+        verificationStatus,
+        verificationType: user.verificationType || '',
         isFollowing: isFollowing,
         createdAt: user.createdAt,
       },
     });
   } catch (error) {
-    console.error('❌ Get user error:', error.message);
+    console.error('❌ Get user error:', error);
     res.status(500).json({ error: 'Error fetching user' });
   }
 };
@@ -685,16 +750,22 @@ export const searchUsers = async (req, res) => {
       ],
     }).limit(20);
 
-    const formattedUsers = users.map(user => ({
-      _id: user._id.toString(),
-      id: user._id.toString(),
-      userId: user._id.toString(),
-      username: user.username,
-      fullName: user.fullName,
-      profilePicture: normalizeImageUrl(user.profilePicture),
-      bio: user.bio,
-      followers: user.followers,
-    }));
+    const formattedUsers = users.map(user => {
+      const verificationStatus = normalizeVerificationStatus(user.verificationStatus || (user.isVerified ? 'verified' : 'none'));
+      return {
+        _id: user._id.toString(),
+        id: user._id.toString(),
+        userId: user._id.toString(),
+        username: user.username,
+        fullName: user.fullName,
+        profilePicture: normalizeImageUrl(user.profilePicture),
+        bio: user.bio,
+        followers: user.followers,
+        isVerified: verificationStatus === 'verified',
+        verificationStatus,
+        verificationType: user.verificationType || '',
+      };
+    });
 
     res.status(200).json({
       success: true,
@@ -703,5 +774,54 @@ export const searchUsers = async (req, res) => {
   } catch (error) {
     console.error('❌ Search users error:', error.message);
     res.status(500).json({ error: 'Error searching users' });
+  }
+};
+
+export const requestVerification = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { verificationType = '' } = req.body || {};
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const currentStatus = normalizeVerificationStatus(user.verificationStatus || (user.isVerified ? 'verified' : 'none'));
+    if (!canSubmitVerificationRequest(currentStatus)) {
+      return res.status(409).json({
+        success: false,
+        message: `Verification request already ${currentStatus === 'pending' ? 'pending' : 'in progress'}.`,
+      });
+    }
+
+    const normalizedType = ['identity', 'creator', 'organization', 'official'].includes(String(verificationType).trim())
+      ? String(verificationType).trim()
+      : '';
+
+    user.verificationStatus = 'pending';
+    user.verificationType = normalizedType;
+    user.verificationRequestedAt = new Date();
+    user.isVerified = false;
+    user.verifiedAt = null;
+    user.verificationRevokedAt = null;
+    user.verificationRejectedAt = null;
+    user.verificationRejectedReason = '';
+    user.verifiedBy = null;
+    user.verificationExpiresAt = null;
+    await user.save();
+
+    return res.status(201).json({
+      success: true,
+      message: 'Verification request submitted successfully. Please wait for admin review.',
+      data: {
+        verificationStatus: user.verificationStatus,
+        verificationType: user.verificationType,
+        requestedAt: user.verificationRequestedAt,
+      },
+    });
+  } catch (error) {
+    console.error('Request verification error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to submit verification request' });
   }
 };

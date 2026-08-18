@@ -52,7 +52,7 @@ list(APPEND FLUTTER_LIBRARY_HEADERS
   "fl_standard_message_codec.h"
   "fl_standard_method_codec.h"
   "fl_string_codec.h"
-  "fl_value.h"
+  "fl_initialValue.h"
   "fl_view.h"
   "flutter_linux.h"
 )

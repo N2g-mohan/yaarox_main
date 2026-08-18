@@ -51,6 +51,14 @@ class _FriendsPageState extends State<FriendsPage> {
   int _suggestionStartIndex = 0;
   String selectedFeedType = 'Posts';
 
+  bool _isUserVerified(Map<String, dynamic> user) {
+    final status =
+        (user['verificationStatus'] ?? user['verification_status'] ?? '')
+            .toString()
+            .toLowerCase();
+    return status == 'verified' || user['isVerified'] == true;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -558,7 +566,7 @@ class _FriendsPageState extends State<FriendsPage> {
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: _purple.withOpacity(0.22),
+                        color: _purple.withValues(alpha: 0.22),
                         blurRadius: 18,
                         offset: const Offset(0, 7),
                       ),
@@ -674,7 +682,7 @@ class _FriendsPageState extends State<FriendsPage> {
         border: Border.all(color: _border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.24),
+            color: Colors.black.withValues(alpha: 0.24),
             blurRadius: 18,
             offset: const Offset(0, 9),
           ),
@@ -692,7 +700,7 @@ class _FriendsPageState extends State<FriendsPage> {
                     width: 30,
                     height: 30,
                     decoration: BoxDecoration(
-                      color: _surfaceSoft.withOpacity(0.8),
+                      color: _surfaceSoft.withValues(alpha: 0.8),
                       shape: BoxShape.circle,
                       border: Border.all(color: _border),
                     ),
@@ -710,7 +718,11 @@ class _FriendsPageState extends State<FriendsPage> {
                     context,
                     MaterialPageRoute(
                       builder: (context) => ProfilePage(
-                        viewUserId: suggestion['id']?.toString() ?? '',
+                        viewUserId: (suggestion['_id'] ??
+                                suggestion['id'] ??
+                                suggestion['userId'] ??
+                                '')
+                            .toString(),
                       ),
                     ),
                   );
@@ -729,15 +741,26 @@ class _FriendsPageState extends State<FriendsPage> {
                 ),
               ),
               const SizedBox(height: 10),
-              Text(
-                username,
-                style: const TextStyle(
-                  color: _textPrimary,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      username,
+                      style: const TextStyle(
+                        color: _textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (_isUserVerified(suggestion)) ...[
+                    const SizedBox(width: 4),
+                    const VerifiedBadge(size: 14),
+                  ],
+                ],
               ),
               const SizedBox(height: 3),
               Text(
@@ -750,9 +773,9 @@ class _FriendsPageState extends State<FriendsPage> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: _purple.withOpacity(0.10),
+                  color: _purple.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: _purple.withOpacity(0.18)),
+                  border: Border.all(color: _purple.withValues(alpha: 0.18)),
                 ),
                 child: Text(
                   message,
@@ -761,11 +784,11 @@ class _FriendsPageState extends State<FriendsPage> {
                     fontSize: 11.5,
                     height: 1.4,
                   ),
-                  maxLines: 3,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const Spacer(),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
                 height: 34,
@@ -875,7 +898,7 @@ class _FriendsPageState extends State<FriendsPage> {
                     end: Alignment.bottomCenter,
                     colors: [
                       Colors.transparent,
-                      Colors.black.withOpacity(0.48),
+                      Colors.black.withValues(alpha: 0.48),
                     ],
                   ),
                 ),
@@ -1019,7 +1042,7 @@ class _FriendsPageState extends State<FriendsPage> {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: _purple.withOpacity(0.12),
+                color: _purple.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(11),
               ),
               child: Icon(icon, color: _purpleSoft, size: 18),
@@ -1066,7 +1089,7 @@ class _FriendsPageState extends State<FriendsPage> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: _purple.withOpacity(0.12),
+              color: _purple.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Icon(icon, color: _purpleSoft, size: 21),
@@ -1176,7 +1199,7 @@ class _FriendsPageState extends State<FriendsPage> {
                                   )
                                 else
                                   SizedBox(
-                                    height: 220,
+                                    height: 300,
                                     child: ListView.builder(
                                       physics: const ClampingScrollPhysics(),
                                       scrollDirection: Axis.horizontal,
@@ -1329,7 +1352,7 @@ class _FriendsPageState extends State<FriendsPage> {
           border: Border.all(color: _border),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.22),
+              color: Colors.black.withValues(alpha: 0.22),
               blurRadius: 20,
               offset: const Offset(0, 10),
             ),
@@ -1365,13 +1388,13 @@ class _FriendsPageState extends State<FriendsPage> {
                   ),
                   decoration: BoxDecoration(
                     color: type == 'post'
-                        ? _purple.withOpacity(0.14)
-                        : _gold.withOpacity(0.13),
+                        ? _purple.withValues(alpha: 0.14)
+                        : _gold.withValues(alpha: 0.13),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
                       color: type == 'post'
-                          ? _purple.withOpacity(0.28)
-                          : _gold.withOpacity(0.28),
+                          ? _purple.withValues(alpha: 0.28)
+                          : _gold.withValues(alpha: 0.28),
                     ),
                   ),
                   child: Text(
@@ -1539,7 +1562,7 @@ class _LuxuryBottomNav extends StatelessWidget {
           border: Border.all(color: _FriendsPageState._border),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.38),
+              color: Colors.black.withValues(alpha: 0.38),
               blurRadius: 24,
               offset: const Offset(0, 10),
             ),
@@ -1563,7 +1586,7 @@ class _LuxuryBottomNav extends StatelessWidget {
                       height: 31,
                       decoration: BoxDecoration(
                         color: selected
-                            ? _FriendsPageState._purple.withOpacity(0.16)
+                            ? _FriendsPageState._purple.withValues(alpha: 0.16)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
                       ),

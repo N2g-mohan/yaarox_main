@@ -15,43 +15,26 @@ const MessageSchema = new mongoose.Schema(
         required: true,
       },
     ],
-    messages: [
-      {
-        senderId: {
-          type: mongoose.Schema.Types.ObjectId,
-          ref: 'User',
-          required: [true, 'Sender ID is required'],
-        },
-        receiverId: {
-          type: mongoose.Schema.Types.ObjectId,
-          ref: 'User',
-          required: [true, 'Receiver ID is required'],
-        },
-        content: {
-          type: String,
-          required: [true, 'Message content is required'],
-          maxlength: 10000,
-        },
-        isRead: {
-          type: Boolean,
-          default: false,
-        },
-        createdAt: {
-          type: Date,
-          default: Date.now,
-        },
-      },
-    ],
     lastMessage: {
       type: String,
     },
+    lastMessageType: {
+      type: String,
+      default: 'text',
+    },
     lastMessageTime: {
+      type: Date,
+      default: Date.now,
+    },
+    updatedAt: {
       type: Date,
       default: Date.now,
     },
   },
   { timestamps: true }
 );
+
+MessageSchema.index({ participants: 1, updatedAt: -1 });
 
 const Message = mongoose.model('Message', MessageSchema);
 export default Message;

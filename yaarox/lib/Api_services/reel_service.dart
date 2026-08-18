@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
+import 'auth_service.dart';
 // import '../Main_page/reels_feature/reel_settings_model.dart';
 // import '../Main_page/reels_feature/reels_models/reel_edit_session.dart';
 
@@ -25,14 +26,24 @@ class ReelService {
   /// ✅ GET ALL REELS
   Future<ApiResponse<List<Map<String, dynamic>>>> getAllReels() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
+      final token = await AuthService.getValidToken();
       final headers = {'Content-Type': 'application/json'};
       if (token != null && token.isNotEmpty) {
         headers['Authorization'] = 'Bearer $token';
       }
 
       final response = await http.get(Uri.parse(_baseUrl), headers: headers);
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.getAllReels',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -55,14 +66,9 @@ class ReelService {
     int? duration,
   }) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
-
-      if (token == null || token.isEmpty) {
-        return ApiResponse(
-          success: false,
-          error: 'No authentication token found',
-        );
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
       }
 
       final response = await http.post(
@@ -79,6 +85,17 @@ class ReelService {
           'duration': duration ?? 0,
         }),
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.createReel',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 201) {
         final data = jsonDecode(response.body);
@@ -121,6 +138,17 @@ class ReelService {
           'Authorization': 'Bearer $token',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.getUserReels',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -178,6 +206,17 @@ class ReelService {
         body: jsonEncode({'duration': duration}),
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.recordReelView',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data['reel']);
@@ -213,6 +252,17 @@ class ReelService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.likeReel',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -262,6 +312,17 @@ class ReelService {
         }),
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.updateReel',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data['reel']);
@@ -298,6 +359,17 @@ class ReelService {
         },
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.saveReel',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data);
@@ -333,6 +405,17 @@ class ReelService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.shareReel',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -371,6 +454,17 @@ class ReelService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.getSavedReels',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -413,6 +507,17 @@ class ReelService {
         body: jsonEncode({'comment': comment}),
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.addComment',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data['reel']);
@@ -448,6 +553,17 @@ class ReelService {
         },
         body: jsonEncode({'action': action}),
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.toggleReelPreference',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
@@ -496,6 +612,17 @@ class ReelService {
         body: jsonEncode({'reason': reason, 'details': details ?? ''}),
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.reportReel',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
         return ApiResponse(
@@ -534,6 +661,17 @@ class ReelService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.deleteReel',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -624,6 +762,17 @@ class ReelService {
         },
       );
       final responseBody = await response.stream.bytesToString();
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ReelService.uploadReel',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 201 || response.statusCode == 200) {
         final data = jsonDecode(responseBody);
@@ -730,19 +879,19 @@ class ReelService {
   //     // Process hashtags and mentions from tags
   //     final hashtags = settings.tags
   //         .split(RegExp(r'[,\s]+'))
-  //         .map((value) => value.trim())
-  //         .where((value) => value.isNotEmpty)
-  //         .map((value) {
-  //           return value.startsWith('#') ? value.substring(1) : value;
+  //         .map((initialValue) => initialValue.trim())
+  //         .where((initialValue) => initialValue.isNotEmpty)
+  //         .map((initialValue) {
+  //           return initialValue.startsWith('#') ? initialValue.substring(1) : initialValue;
   //         })
   //         .toList();
 
   //     final mentions = settings.tags
   //         .split(RegExp(r'[,\s]+'))
-  //         .map((value) => value.trim())
-  //         .where((value) => value.startsWith('@'))
-  //         .map((value) => value.substring(1))
-  //         .where((value) => value.isNotEmpty)
+  //         .map((initialValue) => initialValue.trim())
+  //         .where((initialValue) => initialValue.startsWith('@'))
+  //         .map((initialValue) => initialValue.substring(1))
+  //         .where((initialValue) => initialValue.isNotEmpty)
   //         .toList();
 
   //     // Add form fields

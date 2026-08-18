@@ -15,7 +15,6 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   static const Color _surfaceSoft = Color(0xFF171D30);
   static const Color _purple = Color(0xFF8B5CF6);
   static const Color _purpleSoft = Color(0xFFA78BFA);
-  static const Color _gold = Color(0xFFF4C86A);
   static const Color _textPrimary = Color(0xFFF8F8FC);
   static const Color _textSecondary = Color(0xFFA7AEC0);
   static const Color _border = Color(0xFF283046);
@@ -181,7 +180,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         border: Border.all(color: _border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.24),
+            color: Colors.black.withValues(alpha: 0.24),
             blurRadius: 20,
             offset: const Offset(0, 9),
           ),
@@ -274,12 +273,12 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: _surface.withOpacity(0.90),
+                    color: _surface.withValues(alpha: 0.90),
                     borderRadius: BorderRadius.circular(26),
                     border: Border.all(color: _border),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.30),
+                        color: Colors.black.withValues(alpha: 0.30),
                         blurRadius: 28,
                         offset: const Offset(0, 13),
                       ),
@@ -377,12 +376,12 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: _surface.withOpacity(0.90),
+                    color: _surface.withValues(alpha: 0.90),
                     borderRadius: BorderRadius.circular(26),
                     border: Border.all(color: _border),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.30),
+                        color: Colors.black.withValues(alpha: 0.30),
                         blurRadius: 28,
                         offset: const Offset(0, 13),
                       ),

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
@@ -8,6 +10,9 @@ import 'api_config.dart';
 /// 📌 Authentication Service (Singleton)
 class AuthService {
   static final AuthService _instance = AuthService._internal();
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+  static VoidCallback? onSessionExpired;
 
   factory AuthService() {
     return _instance;
@@ -62,6 +67,30 @@ class AuthService {
         error is TimeoutException ||
         error is HandshakeException ||
         error is HttpException;
+  }
+
+  static Future<String?> getValidToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+
+    if (token == null || token.isEmpty) {
+      await AuthService().logout();
+      return null;
+    }
+
+    return token;
+  }
+
+  static Future<void> handleUnauthorizedResponse(
+    http.BaseResponse response, {
+    String? context,
+  }) async {
+    if (response.statusCode != 401) {
+      return;
+    }
+
+    debugPrint('🚫 401 Unauthorized${context != null ? ' [$context]' : ''}');
+    await AuthService().logout();
   }
 
   /// ✅ SIGNUP
@@ -157,6 +186,10 @@ class AuthService {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
 
+      debugPrint(
+        '🔑 getProfile token: ${token != null ? '${token.substring(0, token.length > 20 ? 20 : token.length)}...' : 'NULL'}',
+      );
+
       if (token == null || token.isEmpty) {
         return ApiResponse(
           success: false,
@@ -172,15 +205,30 @@ class AuthService {
         },
       );
 
+      debugPrint('📡 getProfile status: ${response.statusCode}');
+
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.getProfile',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data['user']);
       } else {
-        final error = jsonDecode(response.body);
-        return ApiResponse(
-          success: false,
-          error: error['error'] ?? 'Failed to fetch profile',
-        );
+        String errorMsg = 'Failed to fetch profile (${response.statusCode})';
+        try {
+          final errBody = jsonDecode(response.body);
+          errorMsg = errBody['error'] ?? errBody['message'] ?? errorMsg;
+        } catch (_) {}
+        debugPrint('❌ getProfile error body: ${response.body}');
+        return ApiResponse(success: false, error: errorMsg);
       }
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
@@ -191,8 +239,22 @@ class AuthService {
   Future<ApiResponse<Map<String, dynamic>>> logout() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('token');
-      await prefs.remove('userId');
+      const authKeys = [
+        'token',
+        'refreshToken',
+        'accessToken',
+        'userId',
+        'session',
+        'auth',
+        'rememberMe',
+      ];
+
+      for (final key in authKeys) {
+        await prefs.remove(key);
+      }
+
+      await prefs.setBool('isLoggedIn', false);
+      onSessionExpired?.call();
 
       return ApiResponse(
         success: true,
@@ -256,6 +318,17 @@ class AuthService {
         }),
       );
 
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.updateProfile',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data['user']);
@@ -267,6 +340,57 @@ class AuthService {
         );
       }
     } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> requestVerification() async {
+    try {
+      final token = await getToken();
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/request-verification'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'verificationType': 'identity'}),
+      );
+
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.requestVerification',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data['data'] ?? {});
+      }
+
+      final error = jsonDecode(response.body);
+      return ApiResponse(
+        success: false,
+        error: error['error'] ?? 'Failed to request verification',
+      );
+    } catch (e) {
+      if (_isNoInternetException(e)) {
+        return ApiResponse(
+          success: false,
+          error: 'Internet connection not available.',
+        );
+      }
       return ApiResponse(success: false, error: 'Connection error: $e');
     }
   }
@@ -298,6 +422,17 @@ class AuthService {
           'newPassword': newPassword,
         }),
       );
+
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.changePassword',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -407,6 +542,17 @@ class AuthService {
         },
       );
       final responseBody = await response.stream.bytesToString();
+
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.uploadProfilePicture',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(responseBody);

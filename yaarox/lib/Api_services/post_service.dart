@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
+import 'auth_service.dart';
 
 /// 📝 Posts Service
 class PostService {
@@ -20,14 +21,24 @@ class PostService {
   /// ✅ GET ALL POSTS
   Future<ApiResponse<List<Map<String, dynamic>>>> getAllPosts() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
+      final token = await AuthService.getValidToken();
       final headers = {'Content-Type': 'application/json'};
       if (token != null && token.isNotEmpty) {
         headers['Authorization'] = 'Bearer $token';
       }
 
       final response = await http.get(Uri.parse(_baseUrl), headers: headers);
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.getAllPosts',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -53,14 +64,9 @@ class PostService {
     String? image,
   }) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
-
-      if (token == null || token.isEmpty) {
-        return ApiResponse(
-          success: false,
-          error: 'No authentication token found',
-        );
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
       }
 
       final response = await http.post(
@@ -80,6 +86,17 @@ class PostService {
           'image': image,
         }),
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.createPost',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 201) {
         final data = jsonDecode(response.body);
@@ -122,6 +139,17 @@ class PostService {
           'Authorization': 'Bearer $token',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.getUserPosts',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -175,6 +203,17 @@ class PostService {
         },
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.likePost',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data['post']);
@@ -211,6 +250,17 @@ class PostService {
         body: jsonEncode({'comment': comment}),
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.addComment',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data['post']);
@@ -244,6 +294,17 @@ class PostService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.recordPostView',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -280,6 +341,17 @@ class PostService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.deletePost',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -330,6 +402,17 @@ class PostService {
           if (allowShare != null) 'allowShare': allowShare,
         }),
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.updatePost',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -403,6 +486,17 @@ class PostService {
       );
       final responseBody = await response.stream.bytesToString();
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.uploadPost',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 201) {
         final data = jsonDecode(responseBody);
         return ApiResponse(success: true, data: data['post']);
@@ -453,6 +547,17 @@ class PostService {
         },
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.savePost',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data);
@@ -484,6 +589,17 @@ class PostService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.sharePost',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -520,6 +636,17 @@ class PostService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.getSavedPosts',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -560,6 +687,17 @@ class PostService {
         },
         body: jsonEncode({'action': action}),
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.togglePostPreference',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
@@ -607,6 +745,17 @@ class PostService {
         },
         body: jsonEncode({'reason': reason, 'details': details ?? ''}),
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'PostService.reportPost',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);

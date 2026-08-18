@@ -95,8 +95,8 @@ class _SplashScreenState extends State<SplashScreen>
                     end: Alignment.bottomCenter,
                     colors: [
                       Colors.transparent,
-                      Colors.black.withOpacity(.08),
-                      Colors.black.withOpacity(.22),
+                      Colors.black.withValues(alpha: .08),
+                      Colors.black.withValues(alpha: .22),
                     ],
                   ),
                 ),
@@ -138,14 +138,16 @@ class _SplashScreenState extends State<SplashScreen>
 
                         gradient: LinearGradient(
                           colors: [
-                            Colors.deepPurpleAccent.withOpacity(.60),
-                            Colors.blueAccent.withOpacity(.40),
+                            Colors.deepPurpleAccent.withValues(alpha: .60),
+                            Colors.blueAccent.withValues(alpha: .40),
                           ],
                         ),
 
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.deepPurpleAccent.withOpacity(.50),
+                            color: Colors.deepPurpleAccent.withValues(
+                              alpha: .50,
+                            ),
                             blurRadius: 35,
                             spreadRadius: 10,
                           ),
@@ -187,7 +189,7 @@ class _SplashScreenState extends State<SplashScreen>
                       "Adventure • Friends • Explore",
 
                       style: TextStyle(
-                        color: Colors.white.withOpacity(.55),
+                        color: Colors.white.withValues(alpha: .55),
                         fontSize: 14,
                         letterSpacing: 2,
                       ),

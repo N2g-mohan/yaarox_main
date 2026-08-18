@@ -53,9 +53,9 @@ class LuxuryWavePainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          const Color(0xffA67DFF).withOpacity(.45),
+          const Color(0xffA67DFF).withValues(alpha: .45),
 
-          const Color(0xff6B3DFF).withOpacity(.18),
+          const Color(0xff6B3DFF).withValues(alpha: .18),
 
           Colors.transparent,
         ],
@@ -72,7 +72,7 @@ class LuxuryWavePainter extends CustomPainter {
       ..strokeWidth = 2.3
       ..shader = LinearGradient(
         colors: [
-          Colors.white.withOpacity(.06),
+          Colors.white.withValues(alpha: .06),
 
           Colors.deepPurpleAccent,
 
@@ -88,7 +88,7 @@ class LuxuryWavePainter extends CustomPainter {
 
     final glowPaint = Paint()
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 55)
-      ..color = Colors.deepPurpleAccent.withOpacity(.18);
+      ..color = Colors.deepPurpleAccent.withValues(alpha: .18);
 
     canvas.drawOval(
       Rect.fromCenter(

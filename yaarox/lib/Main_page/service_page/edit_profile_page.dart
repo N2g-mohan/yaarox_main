@@ -589,7 +589,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         ),
         const SizedBox(height: 13),
         DropdownButtonFormField<String>(
-          value: _selectedGender,
+          initialValue: _selectedGender,
           isExpanded: true,
           decoration: InputDecoration(
             hintText: 'Select gender',
@@ -755,7 +755,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
               surface: _EditProfilePageState._surface,
               onSurface: _EditProfilePageState._textPrimary,
             ),
-            dialogBackgroundColor: _EditProfilePageState._surface,
+            dialogTheme: const DialogThemeData(
+              backgroundColor: _EditProfilePageState._surface,
+            ),
           ),
           child: child!,
         );

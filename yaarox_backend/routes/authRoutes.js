@@ -16,8 +16,9 @@ import {
   changePassword,
   forgotPassword,
   resetPassword,
+  requestVerification,
 } from '../controllers/authController.js';
-import { protect } from '../middlewares/auth.js';
+import { protect, attachUser } from '../middlewares/auth.js';
 import { uploadImage } from '../middlewares/multer.js';
 
 const router = express.Router();
@@ -35,9 +36,10 @@ router.get('/profile', protect, getProfile);
 router.put('/profile', protect, updateProfile);
 router.post('/profile/picture', protect, uploadImage, uploadProfilePicture);
 router.post('/change-password', protect, changePassword);
+router.post('/request-verification', protect, requestVerification);
 
 // 👥 User Routes
-router.get('/user/:userId', protect, getUserById);
+router.get('/user/:userId', attachUser, getUserById);
 router.post('/user/:userId/follow', protect, followUser);
 router.post('/user/:userId/unfollow', protect, unfollowUser);
 router.get('/user/:userId/followers', getFollowers);

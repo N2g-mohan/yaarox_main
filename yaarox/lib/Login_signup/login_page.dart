@@ -33,7 +33,7 @@ class _LoginPageState extends State<LoginPage> {
   bool isPasswordVisible = false;
   bool isNotRobot = false;
   bool _isLoggingIn = false;
-  bool _isSelectingGoogleAccount = false;
+  final bool _isSelectingGoogleAccount = false;
 
   @override
   void dispose() {
@@ -157,7 +157,7 @@ class _LoginPageState extends State<LoginPage> {
         border: Border.all(color: _border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.24),
+            color: Colors.black.withValues(alpha: 0.24),
             blurRadius: 20,
             offset: const Offset(0, 9),
           ),
@@ -227,7 +227,7 @@ class _LoginPageState extends State<LoginPage> {
               border: Border.all(color: _border),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.20),
+                  color: Colors.black.withValues(alpha: 0.20),
                   blurRadius: 16,
                   offset: const Offset(0, 8),
                 ),
@@ -382,7 +382,7 @@ class _LoginPageState extends State<LoginPage> {
                                   borderRadius: BorderRadius.circular(19),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: _purple.withOpacity(0.35),
+                                      color: _purple.withValues(alpha: 0.35),
                                       blurRadius: 24,
                                       offset: const Offset(0, 10),
                                     ),
@@ -418,12 +418,14 @@ class _LoginPageState extends State<LoginPage> {
                               Container(
                                 padding: const EdgeInsets.all(18),
                                 decoration: BoxDecoration(
-                                  color: _surface.withOpacity(0.90),
+                                  color: _surface.withValues(alpha: 0.90),
                                   borderRadius: BorderRadius.circular(26),
                                   border: Border.all(color: _border),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withOpacity(0.30),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.30,
+                                      ),
                                       blurRadius: 28,
                                       offset: const Offset(0, 13),
                                     ),
@@ -543,7 +545,9 @@ class _LoginPageState extends State<LoginPage> {
                                           ),
                                           boxShadow: [
                                             BoxShadow(
-                                              color: _purple.withOpacity(0.30),
+                                              color: _purple.withValues(
+                                                alpha: 0.30,
+                                              ),
                                               blurRadius: 20,
                                               offset: const Offset(0, 9),
                                             ),

@@ -1,5 +1,5 @@
-export const normalizeVisibility = (value) => {
-  const normalized = String(value ?? '').trim().toLowerCase();
+export const normalizeVisibility = (initialValue) => {
+  const normalized = String(initialValue ?? '').trim().toLowerCase();
   if (!normalized) return 'public';
   if (normalized.includes('private')) return 'private';
   if (

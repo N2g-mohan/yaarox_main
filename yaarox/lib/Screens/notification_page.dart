@@ -53,10 +53,10 @@ class _NotificationPageState extends State<NotificationPage> {
         isLoadingNotifications = false;
       });
 
-      print('✅ Loaded ${notifications.length} notifications');
+      debugPrint('✅ Loaded ${notifications.length} notifications');
       await _markAllUnreadNotificationsAsRead();
     } else {
-      print('❌ Error loading notifications: ${response.error}');
+      debugPrint('❌ Error loading notifications: ${response.error}');
 
       setState(() => isLoadingNotifications = false);
     }

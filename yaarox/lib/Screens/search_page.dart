@@ -4,6 +4,7 @@ import '../Api_services/post_service.dart';
 import '../Api_services/reel_service.dart';
 import '../Api_services/api_config.dart';
 import '../Main_page/profile_page.dart';
+import '../Main_page/home_page.dart';
 import '../Main_page/service_page/post_detail_page.dart';
 import '../Main_page/reels_feature/reel_detail_page.dart';
 
@@ -36,6 +37,14 @@ class _SearchPageState extends State<SearchPage> {
   static const Color _borderColor = Color(0xFF292E3A);
 
   final List<String> menuOptions = ['Accounts', 'Posts', 'Reels'];
+
+  bool _isUserVerified(Map<String, dynamic> user) {
+    final status =
+        (user['verificationStatus'] ?? user['verification_status'] ?? '')
+            .toString()
+            .toLowerCase();
+    return status == 'verified' || user['isVerified'] == true;
+  }
 
   void _onSearchTap() {
     setState(() {});
@@ -794,15 +803,25 @@ class _SearchPageState extends State<SearchPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              user['username'] ?? 'Unknown',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: _textPrimary,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    user['username'] ?? 'Unknown',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: _textPrimary,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                if (_isUserVerified(user)) ...[
+                                  const SizedBox(width: 5),
+                                  const VerifiedBadge(size: 15),
+                                ],
+                              ],
                             ),
                             const SizedBox(height: 5),
                             Text(

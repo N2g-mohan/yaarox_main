@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'Api_services/auth_service.dart';
 import 'Main_page/home_page.dart';
 import 'Login_signup/login_page.dart';
 import 'Screens/splash/splash_screen.dart';
@@ -31,10 +32,20 @@ class YaaroXApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    AuthService.onSessionExpired = () {
+      final ctx = AuthService.navigatorKey.currentContext;
+      if (ctx == null || !Navigator.of(ctx).mounted) return;
+      Navigator.of(ctx).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginPage()),
+        (route) => false,
+      );
+    };
+
+    return MaterialApp(
+      navigatorKey: AuthService.navigatorKey,
       debugShowCheckedModeBanner: false,
-      scrollBehavior: NoStretchScrollBehavior(),
-      home: SplashScreen(nextScreen: AuthWrapper()),
+      scrollBehavior: const NoStretchScrollBehavior(),
+      home: const SplashScreen(nextScreen: AuthWrapper()),
     );
   }
 }

@@ -12,6 +12,17 @@ import fs from 'fs/promises';
 import ReelViewAnalytics from '../models/ReelViewAnalytics.js';
 import DailyAnalytics from '../models/DailyAnalytics.js';
 import { evaluateViewEligibility, getCooldownMs, getViewerIdentity } from '../utils/viewCounting.js';
+import { feedConfig } from '../config/feed.js';
+import {
+  buildFeedCursorFilter,
+  buildFeedPage,
+  buildFeedVisibilityFilter,
+  decodeFeedCursor,
+  feedSort,
+  InvalidFeedCursorError,
+  isFeedQueryTimeout,
+  parseFeedLimit,
+} from '../utils/feedPagination.js';
 
 let memoryReels = [];
 let memoryCounter = 1;
@@ -64,24 +75,28 @@ const saveReelRecord = async (payload) => {
   return Reel.create(payload);
 };
 
-const findReelRecords = async (filter = {}) => {
+const findReelRecords = async (filter = {}, options = {}) => {
   if (!isMongoAvailable()) {
     return listMemoryReels().filter((reel) => {
       if (!filter || Object.keys(filter).length === 0) return true;
-      return Object.entries(filter).every(([key, value]) => {
+      return Object.entries(filter).every(([key, initialValue]) => {
         if (key === 'userId') {
-          return reel.userId?.toString() === value.toString();
+          return reel.userId?.toString() === initialValue.toString();
         }
-        return reel[key] === value;
+        return reel[key] === initialValue;
       });
     });
   }
 
-  return Reel.find(filter)
-    .sort({ createdAt: -1 })
+  const query = Reel.find(filter)
+    .sort(feedSort)
     .populate('userId', 'username email profilePicture bio')
     .populate('likedBy', 'username')
     .populate('comments.userId', 'username profilePicture');
+
+  if (options.limit) query.limit(options.limit);
+  if (options.maxTimeMS) query.maxTimeMS(options.maxTimeMS);
+  return query;
 };
 
 const findReelRecordById = async (id) => {
@@ -129,11 +144,11 @@ const buildLocalUploadUrl = (filePath) => {
   return match ? match[1] : normalized;
 };
 
-const parseFieldValue = (value) => {
-  if (value === undefined || value === null) return value;
+const parseFieldinitialValue = (initialValue) => {
+  if (initialValue === undefined || initialValue === null) return initialValue;
 
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
+  if (typeof initialValue === 'string') {
+    const trimmed = initialValue.trim();
     if (!trimmed) return '';
 
     if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
@@ -157,7 +172,7 @@ const parseFieldValue = (value) => {
     return trimmed;
   }
 
-  return value;
+  return initialValue;
 };
 
 const resolveMentionUserIds = async (mentions = []) => {
@@ -200,19 +215,19 @@ const buildReelPayload = async (req, status = 'published') => {
   const userId = req.user?.id;
   const body = req.body || {};
 
-  const selectedAudio = parseFieldValue(body.selectedAudio ?? body.audioName ?? '');
-  const textLayers = parseFieldValue(body.textLayers ?? []);
-  const stickerLayers = parseFieldValue(body.stickerLayers ?? []);
-  const selectedFilter = parseFieldValue(body.selectedFilter ?? '');
-  const coverFrame = parseFieldValue(body.coverFrame ?? null);
-  const originalAudioVolume = parseFieldValue(body.originalAudioVolume ?? 1);
-  const musicVolume = parseFieldValue(body.musicVolume ?? 0.8);
-  const speed = parseFieldValue(body.speed ?? 1);
-  const fadeIn = parseFieldValue(body.fadeIn ?? false);
-  const fadeOut = parseFieldValue(body.fadeOut ?? false);
+  const selectedAudio = parseFieldinitialValue(body.selectedAudio ?? body.audioName ?? '');
+  const textLayers = parseFieldinitialValue(body.textLayers ?? []);
+  const stickerLayers = parseFieldinitialValue(body.stickerLayers ?? []);
+  const selectedFilter = parseFieldinitialValue(body.selectedFilter ?? '');
+  const coverFrame = parseFieldinitialValue(body.coverFrame ?? null);
+  const originalAudioVolume = parseFieldinitialValue(body.originalAudioVolume ?? 1);
+  const musicVolume = parseFieldinitialValue(body.musicVolume ?? 0.8);
+  const speed = parseFieldinitialValue(body.speed ?? 1);
+  const fadeIn = parseFieldinitialValue(body.fadeIn ?? false);
+  const fadeOut = parseFieldinitialValue(body.fadeOut ?? false);
 
   const scheduledAt = body.scheduledAt ? new Date(body.scheduledAt) : null;
-  const editMetadata = parseFieldValue(body.editMetadata ?? {});
+  const editMetadata = parseFieldinitialValue(body.editMetadata ?? {});
 
   // Get video file from multer
   const videoFile = req.files?.video?.[0] || req.file || null;
@@ -246,9 +261,9 @@ const buildReelPayload = async (req, status = 'published') => {
   return {
     ...normalizedPayload,
     visibility: normalizeVisibility(body.visibility ?? body.privacy ?? normalizedPayload.visibility ?? normalizedPayload.audience),
-    allowComments: body.allowComments !== undefined ? Boolean(parseFieldValue(body.allowComments)) : true,
-    allowLikes: body.allowLikes !== undefined ? Boolean(parseFieldValue(body.allowLikes)) : true,
-    allowShare: body.allowShare !== undefined ? Boolean(parseFieldValue(body.allowShare)) : true,
+    allowComments: body.allowComments !== undefined ? Boolean(parseFieldinitialValue(body.allowComments)) : true,
+    allowLikes: body.allowLikes !== undefined ? Boolean(parseFieldinitialValue(body.allowLikes)) : true,
+    allowShare: body.allowShare !== undefined ? Boolean(parseFieldinitialValue(body.allowShare)) : true,
     selectedAudio: String(selectedAudio || ''),
     textLayers: Array.isArray(textLayers) ? textLayers : (textLayers ? [textLayers] : []),
     stickerLayers: Array.isArray(stickerLayers) ? stickerLayers : (stickerLayers ? [stickerLayers] : []),
@@ -370,12 +385,21 @@ export const publishReel = async (req, res) => {
 
 export const getAllReels = async (req, res) => {
   try {
+    const limit = parseFeedLimit(req.query.limit);
+    const cursor = req.query.cursor ? decodeFeedCursor(req.query.cursor) : null;
     const viewerId = req.user?.id;
     const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
     const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
+    const visibilityFilter = buildFeedVisibilityFilter({ viewerId, followingIds: viewerFollowingIds });
+    const queryFilter = cursor
+      ? { $and: [visibilityFilter, buildFeedCursorFilter(cursor)] }
+      : visibilityFilter;
 
-    const reels = await findReelRecords();
-    const normalizedReels = (Array.isArray(reels) ? reels : [])
+    const reels = await findReelRecords(queryFilter, {
+      limit: limit + 1,
+      maxTimeMS: feedConfig.queryTimeoutMs,
+    });
+    const visibleReels = (Array.isArray(reels) ? reels : [])
       .filter((reel) => {
         const ownerId = reel.userId?._id || reel.userId;
         return canUserViewContent({
@@ -384,11 +408,22 @@ export const getAllReels = async (req, res) => {
           viewerId,
           viewerFollowingIds,
         });
-      })
-      .map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
+      });
+    const page = buildFeedPage(visibleReels, limit);
+    const normalizedReels = page.items.map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
 
-    return sendSuccess(res, 'Reels fetched successfully.', normalizedReels, 200, { reels: normalizedReels });
+    return sendSuccess(res, 'Reels fetched successfully.', normalizedReels, 200, {
+      reels: normalizedReels,
+      nextCursor: page.nextCursor,
+      hasMore: page.hasMore,
+    });
   } catch (error) {
+    if (error instanceof InvalidFeedCursorError || error.statusCode === 400) {
+      return sendError(res, error.message, 400);
+    }
+    if (isFeedQueryTimeout(error)) {
+      return sendError(res, 'Feed query timed out', 503);
+    }
     console.error('Get reels error:', error.message);
     return sendError(res, 'Error fetching reels', 500);
   }
@@ -396,15 +431,23 @@ export const getAllReels = async (req, res) => {
 
 export const getUserReels = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const rawUserId = req.user._id || req.user.id;
+    const userObjectId = mongoose.Types.ObjectId.isValid(rawUserId)
+      ? new mongoose.Types.ObjectId(rawUserId)
+      : null;
+    const userStringId = rawUserId?.toString();
 
-    const reels = await Reel.find({ userId })
-      .populate('userId', 'username email profilePicture bio')
+    const query = userObjectId
+      ? { $or: [{ userId: userObjectId }, { userId: userStringId }] }
+      : { userId: userStringId };
+
+    const reels = await Reel.find(query)
+      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
 
-    const normalizedReels = reels.map((reel) => normalizeReel(reel.toObject()));
+    const normalizedReels = reels.map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
 
     return sendSuccess(res, 'User reels fetched successfully.', normalizedReels, 200, { reels: normalizedReels });
   } catch (error) {
@@ -420,8 +463,17 @@ export const getUserReelsById = async (req, res) => {
     const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
     const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
 
-    const reels = await Reel.find({ userId })
-      .populate('userId', 'username email profilePicture bio')
+    const userObjectId = mongoose.Types.ObjectId.isValid(userId)
+      ? new mongoose.Types.ObjectId(userId)
+      : null;
+    const userStringId = userId?.toString();
+
+    const query = userObjectId
+      ? { $or: [{ userId: userObjectId }, { userId: userStringId }] }
+      : { userId: userStringId };
+
+    const reels = await Reel.find(query)
+      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
@@ -436,7 +488,7 @@ export const getUserReelsById = async (req, res) => {
           viewerFollowingIds,
         });
       })
-      .map((reel) => normalizeReel(reel.toObject()));
+      .map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
 
     return sendSuccess(res, 'User reels fetched successfully.', normalizedReels, 200, { reels: normalizedReels });
   } catch (error) {
@@ -497,23 +549,23 @@ export const updateReel = async (req, res) => {
       return sendError(res, 'Unauthorized to update this reel', 403);
     }
 
-    if (body.caption !== undefined) reel.caption = parseFieldValue(body.caption);
-    if (body.description !== undefined) reel.description = parseFieldValue(body.description);
-    if (body.location !== undefined) reel.location = parseFieldValue(body.location);
-    if (body.hashtags !== undefined) reel.hashtags = parseFieldValue(body.hashtags);
-    if (body.mentions !== undefined) reel.mentions = parseFieldValue(body.mentions);
-    if (body.selectedAudio !== undefined) reel.selectedAudio = parseFieldValue(body.selectedAudio);
-    if (body.textLayers !== undefined) reel.textLayers = parseFieldValue(body.textLayers);
-    if (body.stickerLayers !== undefined) reel.stickerLayers = parseFieldValue(body.stickerLayers);
-    if (body.selectedFilter !== undefined) reel.selectedFilter = parseFieldValue(body.selectedFilter);
-    if (body.coverFrame !== undefined) reel.coverFrame = parseFieldValue(body.coverFrame);
-    if (body.audience !== undefined) reel.audience = parseFieldValue(body.audience);
-    if (body.visibility !== undefined) reel.visibility = normalizeVisibility(parseFieldValue(body.visibility));
-    if (body.allowComments !== undefined) reel.allowComments = Boolean(parseFieldValue(body.allowComments));
-    if (body.allowLikes !== undefined) reel.allowLikes = Boolean(parseFieldValue(body.allowLikes));
-    if (body.allowShare !== undefined) reel.allowShare = Boolean(parseFieldValue(body.allowShare));
-    if (body.allowRemix !== undefined) reel.allowRemix = Boolean(parseFieldValue(body.allowRemix));
-    if (body.status !== undefined) reel.status = parseFieldValue(body.status);
+    if (body.caption !== undefined) reel.caption = parseFieldinitialValue(body.caption);
+    if (body.description !== undefined) reel.description = parseFieldinitialValue(body.description);
+    if (body.location !== undefined) reel.location = parseFieldinitialValue(body.location);
+    if (body.hashtags !== undefined) reel.hashtags = parseFieldinitialValue(body.hashtags);
+    if (body.mentions !== undefined) reel.mentions = parseFieldinitialValue(body.mentions);
+    if (body.selectedAudio !== undefined) reel.selectedAudio = parseFieldinitialValue(body.selectedAudio);
+    if (body.textLayers !== undefined) reel.textLayers = parseFieldinitialValue(body.textLayers);
+    if (body.stickerLayers !== undefined) reel.stickerLayers = parseFieldinitialValue(body.stickerLayers);
+    if (body.selectedFilter !== undefined) reel.selectedFilter = parseFieldinitialValue(body.selectedFilter);
+    if (body.coverFrame !== undefined) reel.coverFrame = parseFieldinitialValue(body.coverFrame);
+    if (body.audience !== undefined) reel.audience = parseFieldinitialValue(body.audience);
+    if (body.visibility !== undefined) reel.visibility = normalizeVisibility(parseFieldinitialValue(body.visibility));
+    if (body.allowComments !== undefined) reel.allowComments = Boolean(parseFieldinitialValue(body.allowComments));
+    if (body.allowLikes !== undefined) reel.allowLikes = Boolean(parseFieldinitialValue(body.allowLikes));
+    if (body.allowShare !== undefined) reel.allowShare = Boolean(parseFieldinitialValue(body.allowShare));
+    if (body.allowRemix !== undefined) reel.allowRemix = Boolean(parseFieldinitialValue(body.allowRemix));
+    if (body.status !== undefined) reel.status = parseFieldinitialValue(body.status);
 
     if (req.file && req.file.path) {
       reel.videoUrl = buildLocalUploadUrl(req.file.path) || reel.videoUrl;

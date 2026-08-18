@@ -194,5 +194,7 @@ const ReelSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+ReelSchema.index({ createdAt: -1, _id: -1 });
+
 const Reel = mongoose.model('Reel', ReelSchema);
 export default Reel;

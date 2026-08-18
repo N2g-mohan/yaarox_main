@@ -87,7 +87,7 @@ router.post(
 router.get('/', attachUser, getAllReels);
 router.get('/search', attachUser, searchReels);
 router.get('/user/reels', protect, getUserReels);
-router.get('/user/:userId/reels', protect, getUserReelsById);
+router.get('/user/:userId/reels', attachUser, getUserReelsById);
 router.get('/saved', protect, getSavedReels);
 router.get('/:reelId', attachUser, getReel);
 router.put(

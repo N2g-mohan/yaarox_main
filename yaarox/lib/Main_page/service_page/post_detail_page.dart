@@ -195,11 +195,6 @@ class _PostDetailPageState extends State<PostDetailPage> {
     return [];
   }
 
-  Future<bool> _handleWillPop() async {
-    Navigator.pop(context, _postData);
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final userInfo = extractPostUserInfo(_postData['userId']);
@@ -212,10 +207,15 @@ class _PostDetailPageState extends State<PostDetailPage> {
     final comments = (_postData['comments'] as List?)?.length ?? 0;
     final views = _postData['views'] ?? 0;
 
-    return WillPopScope(
-      onWillPop: _handleWillPop,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+
+        Navigator.pop(context, _postData);
+      },
       child: Scaffold(
-        backgroundColor: _background,
+        backgroundColor: Colors.black,
         body: Stack(
           children: [
             const Positioned.fill(child: _PostDetailBackground()),

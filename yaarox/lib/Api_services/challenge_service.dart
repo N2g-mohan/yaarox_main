@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
+import 'auth_service.dart';
 
 /// 🏆 Challenge Service
 class ChallengeService {
@@ -18,14 +19,9 @@ class ChallengeService {
 
   Future<ApiResponse<Map<String, dynamic>>> getOverview() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
-
-      if (token == null || token.isEmpty) {
-        return ApiResponse(
-          success: false,
-          error: 'No authentication token found',
-        );
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
       }
 
       final response = await http.get(
@@ -35,6 +31,17 @@ class ChallengeService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ChallengeService.getOverview',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -62,14 +69,9 @@ class ChallengeService {
 
   Future<ApiResponse<Map<String, dynamic>>> getProgress() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
-
-      if (token == null || token.isEmpty) {
-        return ApiResponse(
-          success: false,
-          error: 'No authentication token found',
-        );
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
       }
 
       final response = await http.get(
@@ -79,6 +81,17 @@ class ChallengeService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ChallengeService.getProgress',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -108,14 +121,9 @@ class ChallengeService {
     String challengeId,
   ) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
-
-      if (token == null || token.isEmpty) {
-        return ApiResponse(
-          success: false,
-          error: 'No authentication token found',
-        );
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
       }
 
       final response = await http.post(
@@ -125,6 +133,17 @@ class ChallengeService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ChallengeService.claimChallengeReward',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -180,6 +199,17 @@ class ChallengeService {
         }),
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ChallengeService.updateChallengeProgress',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(
@@ -223,6 +253,17 @@ class ChallengeService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'ChallengeService.resetChallenges',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);

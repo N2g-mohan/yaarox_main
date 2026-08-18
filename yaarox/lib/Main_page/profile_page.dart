@@ -4,6 +4,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../Api_services/auth_service.dart';
 import '../Api_services/api_config.dart';
 import '../Api_services/message_service.dart';
@@ -77,6 +78,21 @@ class _ProfilePageState extends State<ProfilePage> {
     _initializeProfile();
   }
 
+  String get _effectiveTargetUserId {
+    final raw = (widget.viewUserId ?? '').trim();
+    if (raw.isNotEmpty) return raw;
+    return (_currentUserId ?? '').trim();
+  }
+
+  bool get _isEffectiveCurrentUser {
+    final target = _effectiveTargetUserId;
+    if (target.isEmpty) return true;
+    if (_currentUserId != null && _currentUserId!.trim().isNotEmpty) {
+      return target == _currentUserId!.trim();
+    }
+    return widget.viewUserId == null || widget.viewUserId!.trim().isEmpty;
+  }
+
   Future<void> _initializeProfile() async {
     await _checkLoginStatus();
     if (!mounted) return;
@@ -87,11 +103,21 @@ class _ProfilePageState extends State<ProfilePage> {
 
     setState(() {
       _currentUserId = currentUserId;
-      _isCurrentUserProfile =
-          widget.viewUserId == null || widget.viewUserId == currentUserId;
+      _isCurrentUserProfile = _isEffectiveCurrentUser;
     });
 
     await _loadProfileData();
+
+    final fetchedId =
+        userProfile['id']?.toString() ?? userProfile['_id']?.toString();
+    if ((_currentUserId == null || _currentUserId!.isEmpty) &&
+        fetchedId != null &&
+        fetchedId.isNotEmpty) {
+      _currentUserId = fetchedId;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('userId', fetchedId);
+    }
+
     await _loadUserPosts();
     await _loadUserReels();
     await _loadTaggedContent();
@@ -118,10 +144,31 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _loadProfileData() async {
     try {
       final authService = AuthService();
-      final response =
-          widget.viewUserId != null && widget.viewUserId != _currentUserId
-          ? await userService.getUserById(widget.viewUserId!)
+
+      // If no viewUserId passed, or it's the same as current user → own profile
+      final rawViewId = (widget.viewUserId ?? '').trim();
+      final rawCurrentId = (_currentUserId ?? '').trim();
+      final isOtherUser =
+          rawViewId.isNotEmpty &&
+          (rawCurrentId.isEmpty || rawViewId != rawCurrentId);
+
+      var response = isOtherUser
+          ? await userService.getUserById(rawViewId)
           : await authService.getProfile();
+
+      debugPrint('========== PROFILE DEBUG ==========');
+      debugPrint('widget.viewUserId: ${widget.viewUserId}');
+      debugPrint('_currentUserId: $_currentUserId');
+      debugPrint('_effectiveTargetUserId: $_effectiveTargetUserId');
+      debugPrint('_isEffectiveCurrentUser: $_isEffectiveCurrentUser');
+      debugPrint('rawViewId: $rawViewId');
+      debugPrint('rawCurrentId: $rawCurrentId');
+      debugPrint('isOtherUser: $isOtherUser');
+      debugPrint('===================================');
+
+      debugPrint(
+        '🔍 Calling API: ${isOtherUser ? 'getUserById($rawViewId)' : 'getProfile()'}',
+      );
 
       if (response.success) {
         if (!mounted) return;
@@ -129,20 +176,20 @@ class _ProfilePageState extends State<ProfilePage> {
           userProfile = response.data ?? {};
           _username = response.data?['username'];
           _isLoadingProfile = false;
-          _isCurrentUserProfile =
-              widget.viewUserId == null || widget.viewUserId == _currentUserId;
+          _isCurrentUserProfile = _isEffectiveCurrentUser;
         });
-        print('✅ Profile loaded: ${response.data?['username']}');
-        print('✅ Profile picture URL: ${response.data?['profilePicture']}');
-        print('✅ Full profile data: $userProfile');
+        debugPrint('✅ Profile loaded: ${response.data?['username']}');
+        debugPrint(
+          '✅ Profile picture URL: ${response.data?['profilePicture']}',
+        );
+        debugPrint('✅ Full profile data: $userProfile');
       } else {
-        print('❌ Profile load failed: ${response.error}');
+        debugPrint('❌ Profile load failed: ${response.error}');
         if (!mounted) return;
-        if (response.error?.toString().contains('Token is not valid') == true ||
-            response.error?.toString().contains(
-                  'No authentication token found',
-                ) ==
-                true) {
+
+        final errorText = response.error?.toString() ?? '';
+        if (errorText.contains('Session expired') ||
+            errorText.contains('Authentication required')) {
           await authService.logout();
           setState(() {
             _isLoggedIn = false;
@@ -150,12 +197,16 @@ class _ProfilePageState extends State<ProfilePage> {
           });
           return;
         }
+
+        debugPrint('🔍 response.success = ${response.success}');
+        debugPrint('🔍 response.data = ${response.data}');
+        debugPrint('🔍 response.error = ${response.error}');
         setState(() {
           _isLoadingProfile = false;
         });
       }
     } catch (e) {
-      print('❌ Error loading profile: $e');
+      debugPrint('❌ Error loading profile: $e');
       if (!mounted) return;
       setState(() {
         _isLoadingProfile = false;
@@ -166,32 +217,44 @@ class _ProfilePageState extends State<ProfilePage> {
   /// ✅ Load user's posts from API
   Future<void> _loadUserPosts() async {
     try {
-      final response = await postService.getUserPosts(widget.viewUserId ?? '');
+      final rawViewId = (widget.viewUserId ?? '').trim();
+      final rawCurrentId = (_currentUserId ?? '').trim();
+      final isOther =
+          rawViewId.isNotEmpty &&
+          (rawCurrentId.isEmpty || rawViewId != rawCurrentId);
+      final targetUserId = isOther ? rawViewId : '';
+      final response = await postService.getUserPosts(targetUserId);
       if (response.success && response.data != null) {
         if (!mounted) return;
         setState(() {
           myPosts = response.data ?? [];
         });
-        print('✅ Loaded ${myPosts.length} posts');
+        debugPrint('✅ Loaded ${myPosts.length} posts');
       }
     } catch (e) {
-      print('❌ Error loading posts: $e');
+      debugPrint('❌ Error loading posts: $e');
     }
   }
 
   /// ✅ Load user's reels from API
   Future<void> _loadUserReels() async {
     try {
-      final response = await reelService.getUserReels(widget.viewUserId ?? '');
+      final rawViewId = (widget.viewUserId ?? '').trim();
+      final rawCurrentId = (_currentUserId ?? '').trim();
+      final isOther =
+          rawViewId.isNotEmpty &&
+          (rawCurrentId.isEmpty || rawViewId != rawCurrentId);
+      final targetUserId = isOther ? rawViewId : '';
+      final response = await reelService.getUserReels(targetUserId);
       if (response.success && response.data != null) {
         if (!mounted) return;
         setState(() {
           myReels = response.data ?? [];
         });
-        print('✅ Loaded ${myReels.length} reels');
+        debugPrint('✅ Loaded ${myReels.length} reels');
       }
     } catch (e) {
-      print('❌ Error loading reels: $e');
+      debugPrint('❌ Error loading reels: $e');
     }
   }
 
@@ -248,7 +311,7 @@ class _ProfilePageState extends State<ProfilePage> {
         myTagged = combinedTagged;
       });
     } catch (e) {
-      print('❌ Error loading tagged content: $e');
+      debugPrint('❌ Error loading tagged content: $e');
     }
   }
 
@@ -261,10 +324,10 @@ class _ProfilePageState extends State<ProfilePage> {
         setState(() {
           mySaved = response.data ?? [];
         });
-        print('✅ Loaded ${mySaved.length} saved posts');
+        debugPrint('✅ Loaded ${mySaved.length} saved posts');
       }
     } catch (e) {
-      print('❌ Error loading saved posts: $e');
+      debugPrint('❌ Error loading saved posts: $e');
     }
   }
 
@@ -277,11 +340,20 @@ class _ProfilePageState extends State<ProfilePage> {
         setState(() {
           mySavedReels = response.data ?? [];
         });
-        print('✅ Loaded ${mySavedReels.length} saved reels');
+        debugPrint('✅ Loaded ${mySavedReels.length} saved reels');
       }
     } catch (e) {
-      print('❌ Error loading saved reels: $e');
+      debugPrint('❌ Error loading saved reels: $e');
     }
+  }
+
+  void _refreshSavedContent() {
+    if (!_isCurrentUserProfile) {
+      return;
+    }
+
+    _loadSavedPosts();
+    _loadSavedReels();
   }
 
   bool get _otherUserIsFollowing {
@@ -342,21 +414,6 @@ class _ProfilePageState extends State<ProfilePage> {
         accentColor: const Color(0xFFFF6B6B),
       );
     }
-  }
-
-  Future<void> _shareProfile() async {
-    final profileId = widget.viewUserId ?? _currentUserId ?? '';
-    if (profileId.isEmpty) return;
-
-    final profileLink = 'https://yaaroxapp.example/user/$profileId';
-    await Clipboard.setData(ClipboardData(text: profileLink));
-
-    if (!mounted) return;
-    _showLuxurySnackBar(
-      message: 'Profile link copied to clipboard',
-      icon: Icons.content_copy_rounded,
-      accentColor: _luxuryBlue,
-    );
   }
 
   void _onTabTapped(int index) {
@@ -465,10 +522,10 @@ class _ProfilePageState extends State<ProfilePage> {
             decoration: BoxDecoration(
               color: const Color(0xFF151D2D),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: accentColor.withOpacity(0.32)),
+              border: Border.all(color: accentColor.withValues(alpha: 0.32)),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.35),
+                  color: Colors.black.withValues(alpha: 0.35),
                   blurRadius: 22,
                   offset: const Offset(0, 10),
                 ),
@@ -480,7 +537,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: accentColor.withOpacity(0.14),
+                    color: accentColor.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(icon, color: accentColor, size: 19),
@@ -545,7 +602,7 @@ class _ProfilePageState extends State<ProfilePage> {
       child: IgnorePointer(
         ignoring: false,
         child: Container(
-          color: _luxuryBackground.withOpacity(0.82),
+          color: _luxuryBackground.withValues(alpha: 0.82),
           child: Center(
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 30),
@@ -553,10 +610,10 @@ class _ProfilePageState extends State<ProfilePage> {
               decoration: BoxDecoration(
                 color: _luxurySurface,
                 borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: Colors.white.withOpacity(0.08)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.40),
+                    color: Colors.black.withValues(alpha: 0.40),
                     blurRadius: 30,
                     offset: const Offset(0, 15),
                   ),
@@ -629,10 +686,10 @@ class _ProfilePageState extends State<ProfilePage> {
               height: 280,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: _luxuryPurple.withOpacity(0.12),
+                color: _luxuryPurple.withValues(alpha: 0.12),
                 boxShadow: [
                   BoxShadow(
-                    color: _luxuryPurple.withOpacity(0.10),
+                    color: _luxuryPurple.withValues(alpha: 0.10),
                     blurRadius: 100,
                     spreadRadius: 30,
                   ),
@@ -649,10 +706,10 @@ class _ProfilePageState extends State<ProfilePage> {
               height: 260,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: _luxuryPrimary.withOpacity(0.08),
+                color: _luxuryPrimary.withValues(alpha: 0.08),
                 boxShadow: [
                   BoxShadow(
-                    color: _luxuryPrimary.withOpacity(0.08),
+                    color: _luxuryPrimary.withValues(alpha: 0.08),
                     blurRadius: 100,
                     spreadRadius: 20,
                   ),
@@ -680,9 +737,9 @@ class _ProfilePageState extends State<ProfilePage> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.06),
+              color: Colors.white.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white.withOpacity(0.08)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
             ),
             child: Icon(icon, size: 21, color: _luxuryTextPrimary),
           ),
@@ -710,7 +767,7 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
               boxShadow: [
                 BoxShadow(
-                  color: _luxuryPrimary.withOpacity(0.25),
+                  color: _luxuryPrimary.withValues(alpha: 0.25),
                   blurRadius: 24,
                   spreadRadius: 2,
                 ),
@@ -769,7 +826,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   border: Border.all(color: _luxuryBackground, width: 3),
                   boxShadow: [
                     BoxShadow(
-                      color: _luxuryPrimary.withOpacity(0.35),
+                      color: _luxuryPrimary.withValues(alpha: 0.35),
                       blurRadius: 10,
                     ),
                   ],
@@ -797,9 +854,9 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.035),
+            color: Colors.white.withValues(alpha: 0.035),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withOpacity(0.06)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -833,17 +890,33 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
+  bool _isUserVerified(Map<String, dynamic> user) {
+    final status =
+        (user['verificationStatus'] ?? user['verification_status'] ?? '')
+            .toString()
+            .toLowerCase();
+    return status == 'verified' || user['isVerified'] == true;
+  }
+
+  Widget _buildVerifiedBadge() {
+    return const Icon(
+      Icons.verified_rounded,
+      color: Color(0xFF43D5ED),
+      size: 18,
+    );
+  }
+
   Widget _buildLuxuryProfileHeader(bool hasProfilePicture) {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _luxurySurface.withOpacity(0.88),
+        color: _luxurySurface.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.35),
+            color: Colors.black.withValues(alpha: 0.35),
             blurRadius: 30,
             offset: const Offset(0, 16),
           ),
@@ -852,8 +925,8 @@ class _ProfilePageState extends State<ProfilePage> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withOpacity(0.07),
-            Colors.white.withOpacity(0.025),
+            Colors.white.withValues(alpha: 0.07),
+            Colors.white.withValues(alpha: 0.025),
           ],
         ),
       ),
@@ -869,7 +942,12 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Row(
                   children: [
                     _buildLuxuryStat(
-                      value: (userProfile['posts'] ?? 0).toString(),
+                      value:
+                          ((userProfile['posts'] != null &&
+                                      userProfile['posts'] != 0)
+                                  ? userProfile['posts']
+                                  : myPosts.length)
+                              .toString(),
                       label: 'Posts',
                       onTap: () {
                         debugPrint('Posts clicked');
@@ -877,7 +955,12 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     const SizedBox(width: 8),
                     _buildLuxuryStat(
-                      value: (userProfile['reels'] ?? 0).toString(),
+                      value:
+                          ((userProfile['reels'] != null &&
+                                      userProfile['reels'] != 0)
+                                  ? userProfile['reels']
+                                  : myReels.length)
+                              .toString(),
                       label: 'Reels',
                       onTap: () {
                         debugPrint('Reels clicked');
@@ -888,7 +971,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       value: (userProfile['followers'] ?? 0).toString(),
                       label: 'Followers',
                       onTap: () {
-                        debugPrint('Followers clicked');
+                        _showFollowList('followers');
                       },
                     ),
                     const SizedBox(width: 8),
@@ -896,7 +979,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       value: (userProfile['following'] ?? 0).toString(),
                       label: 'Following',
                       onTap: () {
-                        debugPrint('Following clicked');
+                        _showFollowList('following');
                       },
                     ),
                   ],
@@ -907,54 +990,42 @@ class _ProfilePageState extends State<ProfilePage> {
 
           const SizedBox(height: 20),
 
-          // Align(
-          //   alignment: Alignment.centerLeft,
-          //   child: Text(
-          //     userProfile['username']?.toString().trim().isNotEmpty == true
-          //         ? userProfile['username'].toString()
-          //         : 'Your Name',
-          //     maxLines: 1,
-          //     overflow: TextOverflow.ellipsis,
-          //     style: const TextStyle(
-          //       color: _luxuryTextPrimary,
-          //       fontSize: 21,
-          //       fontWeight: FontWeight.w800,
-          //       letterSpacing: -0.3,
-          //     ),
-          //   ),
-          // ),
-          if (userProfile['fullName'] != null &&
-              userProfile['fullName'].toString().trim().isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                userProfile['fullName'].toString().trim(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _luxuryGold,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+          Builder(
+            builder: (context) {
+              final rawFullName =
+                  userProfile['fullName']?.toString().trim() ?? '';
+              final rawUsername =
+                  userProfile['username']?.toString().trim() ?? '';
+              final displayName =
+                  (rawFullName.isNotEmpty && rawFullName != 'Yaarox Member')
+                  ? rawFullName
+                  : (rawUsername.isNotEmpty ? rawUsername : 'Yaarox Member');
+
+              return Align(
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _luxuryGold,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (_isUserVerified(userProfile)) ...[
+                      const SizedBox(width: 6),
+                      _buildVerifiedBadge(),
+                    ],
+                  ],
                 ),
-              ),
-            ),
-          ] else ...[
-            const SizedBox(height: 4),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Yaarox Member',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _luxuryGold,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
+              );
+            },
+          ),
 
           const SizedBox(height: 10),
 
@@ -1136,6 +1207,8 @@ class _ProfilePageState extends State<ProfilePage> {
       },
     );
 
+    if (!mounted) return;
+
     if (action == null) return;
 
     if (action == 'owner') {
@@ -1169,6 +1242,218 @@ class _ProfilePageState extends State<ProfilePage> {
     if (action == 'select') {
       _showSelectContentAnalyticsDialog();
     }
+  }
+
+  Future<void> _showFollowList(String type) async {
+    final userIdToLoad = widget.viewUserId?.toString().isNotEmpty == true
+        ? widget.viewUserId!
+        : _currentUserId ?? '';
+    if (userIdToLoad.isEmpty) return;
+
+    final isFollowers = type == 'followers';
+    final title = isFollowers ? 'Followers' : 'Following';
+    final UserService userService = UserService();
+    final List<Map<String, dynamic>> followUsers = [];
+    bool hasLoaded = false;
+    bool isLoading = false;
+    String errorMessage = '';
+
+    Future<void> loadFollowUsers(StateSetter setter) async {
+      setter(() {
+        isLoading = true;
+        errorMessage = '';
+      });
+
+      final response = isFollowers
+          ? await userService.getFollowers(userIdToLoad)
+          : await userService.getFollowing(userIdToLoad);
+
+      if (!mounted) return;
+      if (response.success && response.data != null) {
+        setter(() {
+          followUsers
+            ..clear()
+            ..addAll(response.data!);
+          isLoading = false;
+          errorMessage = '';
+        });
+      } else {
+        setter(() {
+          followUsers.clear();
+          isLoading = false;
+          errorMessage = response.error ?? 'Failed to load $title';
+        });
+      }
+    }
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setter) {
+            if (!hasLoaded) {
+              hasLoaded = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                loadFollowUsers(setter);
+              });
+            }
+
+            return Container(
+              height: MediaQuery.of(sheetContext).size.height * 0.78,
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
+              ),
+              decoration: const BoxDecoration(
+                color: Color(0xFF11141D),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (isLoading) ...[
+                    const Expanded(
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  ] else if (errorMessage.isNotEmpty) ...[
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          errorMessage,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else if (followUsers.isEmpty) ...[
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          'No $title found',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: followUsers.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final user = followUsers[index];
+                          final userId =
+                              user['_id']?.toString() ??
+                              user['id']?.toString() ??
+                              user['userId']?.toString() ??
+                              '';
+                          final username =
+                              user['username']?.toString() ??
+                              user['fullName']?.toString() ??
+                              'Unknown';
+                          final fullName = user['fullName']?.toString() ?? '';
+                          final profilePicture =
+                              user['profilePicture']?.toString() ?? '';
+
+                          return Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF131A28),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: Colors.white12),
+                            ),
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              leading: CircleAvatar(
+                                radius: 24,
+                                backgroundColor: const Color(0xFF161D29),
+                                backgroundImage: profilePicture.isNotEmpty
+                                    ? NetworkImage(
+                                        getAbsoluteImageUrl(profilePicture),
+                                      )
+                                    : null,
+                                child: profilePicture.isEmpty
+                                    ? const Icon(
+                                        Icons.person_rounded,
+                                        color: Colors.white54,
+                                      )
+                                    : null,
+                              ),
+                              title: Text(
+                                username,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              subtitle: fullName.isNotEmpty
+                                  ? Text(
+                                      fullName,
+                                      style: const TextStyle(
+                                        color: Color(0xFF94A3B8),
+                                        fontSize: 13,
+                                      ),
+                                    )
+                                  : null,
+                              onTap: userId.isNotEmpty
+                                  ? () {
+                                      if (userId != _currentUserId) {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                ProfilePage(viewUserId: userId),
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  : null,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Widget _analyticsOptionTile(
@@ -1255,6 +1540,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (selectedType == null) return;
 
     final contentList = selectedType == 'post' ? myPosts : myReels;
+    if (!mounted) return;
     final itemId = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF0B1220),
@@ -1317,13 +1603,13 @@ class _ProfilePageState extends State<ProfilePage> {
                       style: const TextStyle(color: Color(0xFF94A3B8)),
                     ),
                   );
-                }).toList(),
+                }),
             ],
           ),
         );
       },
     );
-
+    if (!mounted) return;
     if (itemId == null) return;
 
     Navigator.push(
@@ -1444,7 +1730,7 @@ class _ProfilePageState extends State<ProfilePage> {
               width: 28,
               height: 28,
               decoration: BoxDecoration(
-                color: _luxuryBlue.withOpacity(0.12),
+                color: _luxuryBlue.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -1482,9 +1768,11 @@ class _ProfilePageState extends State<ProfilePage> {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: _luxuryPrimary.withOpacity(0.12),
+                color: _luxuryPrimary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: _luxuryPrimary.withOpacity(0.18)),
+                border: Border.all(
+                  color: _luxuryPrimary.withValues(alpha: 0.18),
+                ),
               ),
               child: Icon(icon, size: 19, color: _luxuryPrimary),
             ),
@@ -1529,9 +1817,9 @@ class _ProfilePageState extends State<ProfilePage> {
       margin: const EdgeInsets.fromLTRB(16, 18, 16, 10),
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 42),
       decoration: BoxDecoration(
-        color: _luxurySurface.withOpacity(0.82),
+        color: _luxurySurface.withValues(alpha: 0.82),
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: Colors.white.withOpacity(0.07)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1543,11 +1831,11 @@ class _ProfilePageState extends State<ProfilePage> {
               shape: BoxShape.circle,
               gradient: LinearGradient(
                 colors: [
-                  _luxuryPrimary.withOpacity(0.18),
-                  _luxuryPurple.withOpacity(0.12),
+                  _luxuryPrimary.withValues(alpha: 0.18),
+                  _luxuryPurple.withValues(alpha: 0.12),
                 ],
               ),
-              border: Border.all(color: _luxuryPrimary.withOpacity(0.18)),
+              border: Border.all(color: _luxuryPrimary.withValues(alpha: 0.18)),
             ),
             child: Icon(icon, size: 30, color: _luxuryPrimary),
           ),
@@ -1589,9 +1877,9 @@ class _ProfilePageState extends State<ProfilePage> {
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: _luxurySurface.withOpacity(0.90),
+        color: _luxurySurface.withValues(alpha: 0.90),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.07)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
       child: Row(
         children: tabs.map((tab) {
@@ -1604,6 +1892,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 setState(() {
                   _selectedTabIndex = index;
                 });
+                if (index == 3) {
+                  _refreshSavedContent();
+                }
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
@@ -1620,7 +1911,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   boxShadow: isSelected
                       ? [
                           BoxShadow(
-                            color: _luxuryPrimary.withOpacity(0.22),
+                            color: _luxuryPrimary.withValues(alpha: 0.22),
                             blurRadius: 14,
                             offset: const Offset(0, 6),
                           ),
@@ -1704,22 +1995,22 @@ class _ProfilePageState extends State<ProfilePage> {
                         constraints: const BoxConstraints(maxWidth: 430),
                         padding: const EdgeInsets.fromLTRB(24, 34, 24, 28),
                         decoration: BoxDecoration(
-                          color: _luxurySurface.withOpacity(0.90),
+                          color: _luxurySurface.withValues(alpha: 0.90),
                           borderRadius: BorderRadius.circular(30),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.08),
+                            color: Colors.white.withValues(alpha: 0.08),
                           ),
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
-                              Colors.white.withOpacity(0.07),
-                              Colors.white.withOpacity(0.025),
+                              Colors.white.withValues(alpha: 0.07),
+                              Colors.white.withValues(alpha: 0.025),
                             ],
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.38),
+                              color: Colors.black.withValues(alpha: 0.38),
                               blurRadius: 32,
                               offset: const Offset(0, 18),
                             ),
@@ -1735,16 +2026,18 @@ class _ProfilePageState extends State<ProfilePage> {
                                 shape: BoxShape.circle,
                                 gradient: LinearGradient(
                                   colors: [
-                                    _luxuryPrimary.withOpacity(0.18),
-                                    _luxuryPurple.withOpacity(0.18),
+                                    _luxuryPrimary.withValues(alpha: 0.18),
+                                    _luxuryPurple.withValues(alpha: 0.18),
                                   ],
                                 ),
                                 border: Border.all(
-                                  color: _luxuryPrimary.withOpacity(0.25),
+                                  color: _luxuryPrimary.withValues(alpha: 0.25),
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: _luxuryPrimary.withOpacity(0.14),
+                                    color: _luxuryPrimary.withValues(
+                                      alpha: 0.14,
+                                    ),
                                     blurRadius: 28,
                                   ),
                                 ],
@@ -1786,10 +2079,12 @@ class _ProfilePageState extends State<ProfilePage> {
                             Container(
                               padding: const EdgeInsets.all(15),
                               decoration: BoxDecoration(
-                                color: _luxurySurfaceLight.withOpacity(0.72),
+                                color: _luxurySurfaceLight.withValues(
+                                  alpha: 0.72,
+                                ),
                                 borderRadius: BorderRadius.circular(18),
                                 border: Border.all(
-                                  color: Colors.white.withOpacity(0.06),
+                                  color: Colors.white.withValues(alpha: 0.06),
                                 ),
                               ),
                               child: const Row(
@@ -1955,7 +2250,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     thickness: 1,
                     indent: 16,
                     endIndent: 16,
-                    color: Colors.white.withOpacity(0.08),
+                    color: Colors.white.withValues(alpha: 0.08),
                   ),
 
                   const SizedBox(height: 12),
@@ -1994,11 +2289,11 @@ class _ProfilePageState extends State<ProfilePage> {
         decoration: BoxDecoration(
           color: const Color(0xFF0C111D),
           border: Border(
-            top: BorderSide(color: Colors.white.withOpacity(0.07)),
+            top: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.35),
+              color: Colors.black.withValues(alpha: 0.35),
               blurRadius: 22,
               offset: const Offset(0, -8),
             ),
@@ -2117,10 +2412,10 @@ class _ProfilePageState extends State<ProfilePage> {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withOpacity(0.08)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.22),
+                    color: Colors.black.withValues(alpha: 0.22),
                     blurRadius: 12,
                     offset: const Offset(0, 7),
                   ),
@@ -2162,7 +2457,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         width: 25,
                         height: 25,
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.42),
+                          color: Colors.black.withValues(alpha: 0.42),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
@@ -2181,7 +2476,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.50),
+                          color: Colors.black.withValues(alpha: 0.50),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Row(
@@ -2267,10 +2562,10 @@ class _ProfilePageState extends State<ProfilePage> {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(17),
-                border: Border.all(color: Colors.white.withOpacity(0.08)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.25),
+                    color: Colors.black.withValues(alpha: 0.25),
                     blurRadius: 14,
                     offset: const Offset(0, 7),
                   ),
@@ -2327,7 +2622,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         width: 27,
                         height: 27,
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.45),
+                          color: Colors.black.withValues(alpha: 0.45),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
@@ -2350,7 +2645,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               vertical: 5,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.50),
+                              color: Colors.black.withValues(alpha: 0.50),
                               borderRadius: BorderRadius.circular(16),
                             ),
                             child: Row(
@@ -2490,7 +2785,7 @@ class _ProfilePageState extends State<ProfilePage> {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withOpacity(0.08)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(15),
@@ -2542,7 +2837,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.55),
+                          color: Colors.black.withValues(alpha: 0.55),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Row(
@@ -2577,7 +2872,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.5),
+                          color: Colors.black.withValues(alpha: 0.5),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: const Text(
@@ -2669,16 +2964,17 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         );
 
-                    if (updatedPost != null && mounted) {
-                      setState(() {
-                        mySaved[index] = updatedPost;
-                      });
+                    if (!mounted) return;
+                    if (updatedPost != null) {
+                      await _loadSavedPosts();
                     }
                   },
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(15),
@@ -2705,7 +3001,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               width: 25,
                               height: 25,
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.45),
+                                color: Colors.black.withValues(alpha: 0.45),
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
@@ -2763,16 +3059,17 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         );
 
-                    if (updatedReel != null && mounted) {
-                      setState(() {
-                        mySavedReels[index] = updatedReel;
-                      });
+                    if (!mounted) return;
+                    if (updatedReel != null) {
+                      await _loadSavedReels();
                     }
                   },
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(15),
@@ -2799,7 +3096,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               width: 25,
                               height: 25,
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.45),
+                                color: Colors.black.withValues(alpha: 0.45),
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
@@ -2865,7 +3162,7 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
 
   Future<void> _shareProfileExternally() async {
     final text = 'Check out ${widget.profileName} on YaaroX:\n$_profileLink';
-    await Share.share(text);
+    await SharePlus.instance.share(ShareParams(text: text));
   }
 
   Future<void> _shareProfileInChat() async {
@@ -2979,7 +3276,11 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
 
       for (final userId in selectedUserIds) {
         sendFutures.add(
-          messageService.sendMessage(receiverId: userId, content: message),
+          messageService.sendMessage(
+            receiverId: userId,
+            content: message,
+            messageType: 'profile',
+          ),
         );
       }
 

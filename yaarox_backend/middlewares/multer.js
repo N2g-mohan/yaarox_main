@@ -92,7 +92,7 @@ const pickFirstFile = (files, fieldNames = []) => {
     }
   }
 
-  const firstArray = Object.values(files).find((value) => Array.isArray(value) && value.length > 0);
+  const firstArray = Object.initialValues(files).find((initialValue) => Array.isArray(initialValue) && initialValue.length > 0);
   return firstArray?.[0] || null;
 };
 

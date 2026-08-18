@@ -949,7 +949,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
           Switch.adaptive(
             value: value,
             onChanged: _isLoading ? null : onChanged,
-            activeColor: const Color(0xFF18130A),
+            activeThumbColor: const Color(0xFF18130A),
             activeTrackColor: _luxuryGold,
             inactiveThumbColor: _textSecondary,
             inactiveTrackColor: _borderColor,
@@ -1169,7 +1169,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.72),
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, sheetSetState) {
@@ -1187,11 +1187,11 @@ class _PostInfoPageState extends State<PostInfoPage> {
                   top: Radius.circular(30),
                 ),
                 border: Border(
-                  top: BorderSide(color: _luxuryGold.withOpacity(0.20)),
+                  top: BorderSide(color: _luxuryGold.withValues(alpha: 0.20)),
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.42),
+                    color: Colors.black.withValues(alpha: 0.42),
                     blurRadius: 40,
                     offset: const Offset(0, -15),
                   ),
@@ -1204,7 +1204,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     width: 46,
                     height: 5,
                     decoration: BoxDecoration(
-                      color: _textSecondary.withOpacity(0.28),
+                      color: _textSecondary.withValues(alpha: 0.28),
                       borderRadius: BorderRadius.circular(100),
                     ),
                   ),
@@ -1215,10 +1215,10 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         width: 46,
                         height: 46,
                         decoration: BoxDecoration(
-                          color: _luxuryGold.withOpacity(0.11),
+                          color: _luxuryGold.withValues(alpha: 0.11),
                           borderRadius: BorderRadius.circular(15),
                           border: Border.all(
-                            color: _luxuryGold.withOpacity(0.17),
+                            color: _luxuryGold.withValues(alpha: 0.17),
                           ),
                         ),
                         child: Icon(
@@ -1249,7 +1249,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     decoration: InputDecoration(
                       hintText: 'Type username or user ID',
                       hintStyle: TextStyle(
-                        color: _textSecondary.withOpacity(0.62),
+                        color: _textSecondary.withValues(alpha: 0.62),
                       ),
                       prefixIcon: Icon(
                         Icons.search_rounded,
@@ -1257,7 +1257,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         size: 20,
                       ),
                       filled: true,
-                      fillColor: _background.withOpacity(0.52),
+                      fillColor: _background.withValues(alpha: 0.52),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 16,
@@ -1293,10 +1293,10 @@ class _PostInfoPageState extends State<PostInfoPage> {
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            color: _luxuryGold.withOpacity(0.16),
+                            color: _luxuryGold.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
-                              color: _luxuryGold.withOpacity(0.3),
+                              color: _luxuryGold.withValues(alpha: 0.3),
                             ),
                           ),
                           child: Row(
@@ -1440,7 +1440,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
               ? 'Type a username or user ID to find people.'
               : 'No users found for that query.',
           style: TextStyle(
-            color: _textSecondary.withOpacity(0.78),
+            color: _textSecondary.withValues(alpha: 0.78),
             fontSize: 13,
           ),
           textAlign: TextAlign.center,
@@ -1480,20 +1480,20 @@ class _PostInfoPageState extends State<PostInfoPage> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: alreadySelected
-                    ? _luxuryGold.withOpacity(0.14)
-                    : _background.withOpacity(0.34),
+                    ? _luxuryGold.withValues(alpha: 0.14)
+                    : _background.withValues(alpha: 0.34),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: alreadySelected
-                      ? _luxuryGold.withOpacity(0.38)
-                      : _borderColor.withOpacity(0.72),
+                      ? _luxuryGold.withValues(alpha: 0.38)
+                      : _borderColor.withValues(alpha: 0.72),
                 ),
               ),
               child: Row(
                 children: [
                   CircleAvatar(
                     radius: 22,
-                    backgroundColor: _luxuryGold.withOpacity(0.18),
+                    backgroundColor: _luxuryGold.withValues(alpha: 0.18),
                     child: Text(
                       username.isNotEmpty ? username[0].toUpperCase() : '?',
                       style: TextStyle(
@@ -1519,7 +1519,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         Text(
                           userId.isNotEmpty ? userId : 'User ID unavailable',
                           style: TextStyle(
-                            color: _textSecondary.withOpacity(0.72),
+                            color: _textSecondary.withValues(alpha: 0.72),
                             fontSize: 11.5,
                           ),
                           maxLines: 1,
@@ -1536,8 +1536,8 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     ),
                     decoration: BoxDecoration(
                       color: alreadySelected
-                          ? _luxuryGold.withOpacity(0.2)
-                          : _surface.withOpacity(0.7),
+                          ? _luxuryGold.withValues(alpha: 0.2)
+                          : _surface.withValues(alpha: 0.7),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Row(
@@ -2146,62 +2146,6 @@ class _VisibilityHeaderIcon extends StatelessWidget {
         color: Color(0xFFD9B66F),
         size: 22,
       ),
-    );
-  }
-}
-
-class _PostInfoLuxuryBackground extends StatelessWidget {
-  const _PostInfoLuxuryBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF07090F), Color(0xFF0C1018), Color(0xFF07090F)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: SizedBox.expand(),
-        ),
-        Positioned(
-          top: -125,
-          right: -100,
-          child: Container(
-            width: 285,
-            height: 285,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  const Color(0xFFD9B66F).withValues(alpha: 0.11),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          bottom: 50,
-          left: -150,
-          child: Container(
-            width: 330,
-            height: 330,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  const Color(0xFF6C63FF).withValues(alpha: 0.065),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

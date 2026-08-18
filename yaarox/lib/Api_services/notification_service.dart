@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
+import 'auth_service.dart';
 
 /// 🔔 Notification Service
 class NotificationService {
@@ -18,14 +19,9 @@ class NotificationService {
   /// ✅ GET NOTIFICATIONS
   Future<ApiResponse<List<Map<String, dynamic>>>> getNotifications() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
-
-      if (token == null || token.isEmpty) {
-        return ApiResponse(
-          success: false,
-          error: 'No authentication token found',
-        );
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
       }
 
       final response = await http.get(
@@ -35,6 +31,17 @@ class NotificationService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'NotificationService.getNotifications',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -74,6 +81,17 @@ class NotificationService {
         },
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'NotificationService.getUnreadCount',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data['unreadCount'] ?? 0);
@@ -111,6 +129,17 @@ class NotificationService {
         },
       );
 
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'NotificationService.markAsRead',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         return ApiResponse(success: true, data: data['notification']);
@@ -147,6 +176,17 @@ class NotificationService {
           'Content-Type': 'application/json',
         },
       );
+
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'NotificationService.deleteNotification',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
 
       if (response.statusCode == 200) {
         return ApiResponse(

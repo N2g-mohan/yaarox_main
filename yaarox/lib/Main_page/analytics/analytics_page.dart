@@ -38,7 +38,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
 
   Widget _metricCard(
     String label,
-    String value, {
+    String initialValue, {
     IconData? icon,
     Color? color,
   }) {
@@ -47,14 +47,14 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
       decoration: BoxDecoration(
         color: const Color(0xFF111827),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.08)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: (color ?? const Color(0xFFFFB547)).withOpacity(0.16),
+              color: (color ?? const Color(0xFFFFB547)).withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
@@ -77,7 +77,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  value,
+                  initialValue,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 16,
@@ -127,7 +127,7 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                         ? 'Combined overview across your posts and reels.'
                         : 'Creator-friendly overview of views, watch time, growth, and engagement.',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.7),
+                      color: Colors.white.withValues(alpha: 0.7),
                       fontSize: 13,
                     ),
                   ),
@@ -220,7 +220,9 @@ class _AnalyticsPageState extends State<AnalyticsPage> {
                     decoration: BoxDecoration(
                       color: const Color(0xFF111827),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white.withOpacity(0.08)),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

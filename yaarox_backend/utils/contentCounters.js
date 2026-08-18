@@ -1,5 +1,5 @@
-const normalizeCount = (value) => {
-  const number = Number(value || 0);
+const normalizeCount = (initialValue) => {
+  const number = Number(initialValue || 0);
   return Number.isFinite(number) ? number : 0;
 };
 

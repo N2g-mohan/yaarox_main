@@ -81,7 +81,7 @@ class _ReelsPageState extends State<ReelsPage> {
       await _loadFollowing();
       await _loadSavedReelIds();
     } catch (e) {
-      print('❌ Error loading current user: $e');
+      debugPrint('❌ Error loading current user: $e');
     }
   }
 
@@ -99,10 +99,10 @@ class _ReelsPageState extends State<ReelsPage> {
               .where((id) => id.isNotEmpty)
               .toSet();
         });
-        print('✅ Loaded following (reels): ${followedUsers.length} users');
+        debugPrint('✅ Loaded following (reels): ${followedUsers.length} users');
       }
     } catch (e) {
-      print('❌ Error loading following list (reels): $e');
+      debugPrint('❌ Error loading following list (reels): $e');
     }
   }
 
@@ -119,7 +119,15 @@ class _ReelsPageState extends State<ReelsPage> {
     }
   }
 
-  // Compute a friendly display name from user/map/reel fields
+  bool _isUserVerified(Map<dynamic, dynamic>? user) {
+    if (user == null) return false;
+    final status =
+        (user['verificationStatus'] ?? user['verification_status'] ?? '')
+            .toString()
+            .toLowerCase();
+    return status == 'verified' || user['isVerified'] == true;
+  }
+
   String _displayNameForUser(Map<String, dynamic> reel, dynamic userField) {
     try {
       final user = _userFromField(userField);
@@ -171,7 +179,7 @@ class _ReelsPageState extends State<ReelsPage> {
           isLoadingReels = false;
         });
 
-        print('✅ Loaded ${reels.length} reels');
+        debugPrint('✅ Loaded ${reels.length} reels');
         if (reels.isNotEmpty) {
           Future.delayed(const Duration(milliseconds: 500), () {
             if (mounted) {
@@ -188,7 +196,7 @@ class _ReelsPageState extends State<ReelsPage> {
         }
       }
     } catch (e) {
-      print('❌ Error loading reels: $e');
+      debugPrint('❌ Error loading reels: $e');
       setState(() => isLoadingReels = false);
       if (mounted) {
         ScaffoldMessenger.of(
@@ -216,7 +224,7 @@ class _ReelsPageState extends State<ReelsPage> {
         });
       }
     } catch (e) {
-      print('❌ Error loading saved reels: $e');
+      debugPrint('❌ Error loading saved reels: $e');
     }
   }
 
@@ -287,7 +295,7 @@ class _ReelsPageState extends State<ReelsPage> {
       final videoUrl = reel['videoUrl'];
 
       if (videoUrl == null || videoUrl.toString().trim().isEmpty) {
-        print('❌ No video URL available for reel $reelId');
+        debugPrint('❌ No video URL available for reel $reelId');
         if (mounted) {
           setState(() {
             _isVideoInitialized = false;
@@ -300,7 +308,7 @@ class _ReelsPageState extends State<ReelsPage> {
 
       final urlStr = videoUrl.toString().trim();
       final absoluteUrl = _getAbsoluteVideoUrl(urlStr);
-      print('🎥 Initializing video for reel $reelId: $absoluteUrl');
+      debugPrint('🎥 Initializing video for reel $reelId: $absoluteUrl');
 
       if (mounted) {
         setState(() {
@@ -319,7 +327,7 @@ class _ReelsPageState extends State<ReelsPage> {
       await _videoController!.initialize().timeout(
         const Duration(seconds: 10),
         onTimeout: () {
-          print('❌ Video initialization timeout for reel $reelId');
+          debugPrint('❌ Video initialization timeout for reel $reelId');
           throw Exception('Video initialization timeout');
         },
       );
@@ -337,9 +345,9 @@ class _ReelsPageState extends State<ReelsPage> {
           _videoErrorMessage = null;
         });
       }
-      print('✅ Video initialized and playing: $reelId');
+      debugPrint('✅ Video initialized and playing: $reelId');
     } catch (e) {
-      print('❌ Error initializing video for reel $reelId: $e');
+      debugPrint('❌ Error initializing video for reel $reelId: $e');
       if (mounted) {
         setState(() {
           _isVideoInitialized = false;
@@ -631,12 +639,24 @@ class _ReelsPageState extends State<ReelsPage> {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Text(
-                                            username,
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.bold,
-                                            ),
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  username,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                              if (_isUserVerified(userMap)) ...[
+                                                const SizedBox(width: 4),
+                                                const VerifiedBadge(size: 13),
+                                              ],
+                                            ],
                                           ),
                                           SizedBox(height: 2),
                                           Text(
@@ -701,7 +721,7 @@ class _ReelsPageState extends State<ReelsPage> {
                             );
 
                             if (response.success) {
-                              if (mounted) {
+                              if (sheetContext.mounted) {
                                 setState(() {
                                   reels[currentIndex] =
                                       response.data ?? reels[currentIndex];
@@ -712,7 +732,7 @@ class _ReelsPageState extends State<ReelsPage> {
                                   SnackBar(content: Text('Comment added!')),
                                 );
                               }
-                            } else if (mounted) {
+                            } else if (sheetContext.mounted) {
                               ScaffoldMessenger.of(sheetContext).showSnackBar(
                                 SnackBar(
                                   content: Text(
@@ -745,10 +765,17 @@ class _ReelsPageState extends State<ReelsPage> {
 
   /// ✅ Navigate to user profile
   void _navigateToProfile(String userId, String username) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => ProfilePage(viewUserId: userId)),
-    );
+    final targetId = userId.trim().isNotEmpty
+        ? userId.trim()
+        : (currentUserId ?? '');
+    if (targetId.isNotEmpty) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ProfilePage(viewUserId: targetId),
+        ),
+      );
+    }
   }
 
   void _onTabTapped(int index) {
@@ -816,12 +843,12 @@ class _ReelsPageState extends State<ReelsPage> {
               height: 40,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: _surface.withOpacity(0.92),
+                color: _surface.withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: _border),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.30),
+                    color: Colors.black.withValues(alpha: 0.30),
                     blurRadius: 20,
                     offset: const Offset(0, 8),
                   ),
@@ -903,12 +930,12 @@ class _ReelsPageState extends State<ReelsPage> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: _surface.withOpacity(0.82),
+              color: _surface.withValues(alpha: 0.82),
               shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.30),
+                  color: Colors.black.withValues(alpha: 0.30),
                   blurRadius: 16,
                   offset: const Offset(0, 8),
                 ),
@@ -964,7 +991,7 @@ class _ReelsPageState extends State<ReelsPage> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.72),
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
@@ -988,7 +1015,7 @@ class _ReelsPageState extends State<ReelsPage> {
                           width: 44,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.16),
+                            color: Colors.white.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(20),
                           ),
                         ),
@@ -1035,7 +1062,7 @@ class _ReelsPageState extends State<ReelsPage> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: visibility,
+                        initialValue: visibility,
                         dropdownColor: const Color(0xFF171A25),
                         decoration: InputDecoration(
                           labelText: 'Visibility',
@@ -1081,7 +1108,7 @@ class _ReelsPageState extends State<ReelsPage> {
                           style: TextStyle(color: Color(0xFF9AA3B2)),
                         ),
                         value: allowComments,
-                        activeColor: const Color(0xFF7557F6),
+                        activeThumbColor: const Color(0xFF7557F6),
                         onChanged: (value) {
                           setSheetState(() {
                             allowComments = value;
@@ -1099,7 +1126,7 @@ class _ReelsPageState extends State<ReelsPage> {
                           style: TextStyle(color: Color(0xFF9AA3B2)),
                         ),
                         value: showLikeCount,
-                        activeColor: const Color(0xFF7557F6),
+                        activeThumbColor: const Color(0xFF7557F6),
                         onChanged: (value) {
                           setSheetState(() {
                             showLikeCount = value;
@@ -1117,7 +1144,7 @@ class _ReelsPageState extends State<ReelsPage> {
                           style: TextStyle(color: Color(0xFF9AA3B2)),
                         ),
                         value: allowShare,
-                        activeColor: const Color(0xFF7557F6),
+                        activeThumbColor: const Color(0xFF7557F6),
                         onChanged: (value) {
                           setSheetState(() {
                             allowShare = value;
@@ -1157,7 +1184,7 @@ class _ReelsPageState extends State<ReelsPage> {
                                           allowShare: allowShare,
                                         );
 
-                                    if (!mounted) return;
+                                    if (!sheetContext.mounted) return;
                                     Navigator.pop(sheetContext);
 
                                     if (response.success) {
@@ -1373,7 +1400,7 @@ class _ReelsPageState extends State<ReelsPage> {
                 isScrollControlled: true,
                 useSafeArea: true,
                 backgroundColor: Colors.transparent,
-                barrierColor: Colors.black.withOpacity(0.72),
+                barrierColor: Colors.black.withValues(alpha: 0.72),
                 builder: (sheetContext) {
                   final reportController = TextEditingController();
                   final reasons = [
@@ -1409,7 +1436,7 @@ class _ReelsPageState extends State<ReelsPage> {
                                   width: 44,
                                   height: 4,
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.14),
+                                    color: Colors.white.withValues(alpha: 0.14),
                                     borderRadius: BorderRadius.circular(20),
                                   ),
                                 ),
@@ -1457,7 +1484,7 @@ class _ReelsPageState extends State<ReelsPage> {
                                           color: isSelected
                                               ? const Color(
                                                   0xFFFF8D4D,
-                                                ).withOpacity(0.14)
+                                                ).withValues(alpha: 0.14)
                                               : const Color(0xFF171A25),
                                           borderRadius: BorderRadius.circular(
                                             15,
@@ -1465,8 +1492,8 @@ class _ReelsPageState extends State<ReelsPage> {
                                           border: Border.all(
                                             color: isSelected
                                                 ? const Color(0xFFFF8D4D)
-                                                : Colors.white.withOpacity(
-                                                    0.07,
+                                                : Colors.white.withValues(
+                                                    alpha: 0.07,
                                                   ),
                                           ),
                                         ),
@@ -1545,7 +1572,9 @@ class _ReelsPageState extends State<ReelsPage> {
                                                 );
 
                                             if (!mounted) return;
-                                            Navigator.pop(sheetContext);
+                                            if (sheetContext.mounted) {
+                                              Navigator.pop(sheetContext);
+                                            }
                                             if (response.success) {
                                               ScaffoldMessenger.of(
                                                 context,
@@ -1781,7 +1810,7 @@ class _ReelsPageState extends State<ReelsPage> {
         '${reel['caption'] ?? reel['title'] ?? ''}\n\n'
         'See this reel on YaaroX: https://yaarox.app/reel/$reelId';
 
-    await Share.share(text);
+    await SharePlus.instance.share(ShareParams(text: text));
     await _shareReel(reelId, index);
   }
 
@@ -1850,7 +1879,7 @@ class _ReelsPageState extends State<ReelsPage> {
           });
         }
       } catch (e) {
-        print('❌ Error loading following users (reels): $e');
+        debugPrint('❌ Error loading following users (reels): $e');
       }
     }
 
@@ -1953,6 +1982,8 @@ class _ReelsPageState extends State<ReelsPage> {
         final sendResponse = await messageService.sendMessage(
           receiverId: userId,
           content: message,
+          messageType: 'reel',
+          reelId: reelId,
         );
         sendResults[userId] = sendResponse.success;
       }
@@ -2099,7 +2130,7 @@ class _ReelsPageState extends State<ReelsPage> {
                               ? 'Start by selecting someone you follow'
                               : 'No users found',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.72),
+                            color: Colors.white.withValues(alpha: 0.72),
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -2327,7 +2358,10 @@ class _ReelsPageState extends State<ReelsPage> {
 
   Widget _buildReel(Map<String, dynamic> reel, int index) {
     final user = _userFromField(reel['userId']);
-    final userId = user['_id']?.toString() ?? '';
+    final userId =
+        user['_id']?.toString() ??
+        user['id']?.toString() ??
+        (reel['userId'] is String ? reel['userId'].toString() : '');
     final userName = _displayNameForUser(reel, reel['userId']);
     final userProfilePic = user['profilePicture']?.toString();
     final likes = _safeInt(
@@ -2389,9 +2423,9 @@ class _ReelsPageState extends State<ReelsPage> {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              Colors.black.withOpacity(0.20),
+                              Colors.black.withValues(alpha: 0.20),
                               Colors.transparent,
-                              Colors.black.withOpacity(0.72),
+                              Colors.black.withValues(alpha: 0.72),
                             ],
                             stops: const [0.0, 0.46, 1.0],
                           ),
@@ -2404,7 +2438,7 @@ class _ReelsPageState extends State<ReelsPage> {
                             width: 70,
                             height: 70,
                             decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.4),
+                              color: Colors.black.withValues(alpha: 0.4),
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(
@@ -2425,7 +2459,7 @@ class _ReelsPageState extends State<ReelsPage> {
                       vertical: 28,
                     ),
                     decoration: BoxDecoration(
-                      color: _surface.withOpacity(0.90),
+                      color: _surface.withValues(alpha: 0.90),
                       borderRadius: BorderRadius.circular(24),
                       border: Border.all(color: _border),
                     ),
@@ -2562,9 +2596,11 @@ class _ReelsPageState extends State<ReelsPage> {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: _surface.withOpacity(0.82),
+                  color: _surface.withValues(alpha: 0.82),
                   shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withOpacity(0.12)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
                 ),
                 alignment: Alignment.center,
                 child: _buildMoreMenu(reel, index),
@@ -2580,9 +2616,9 @@ class _ReelsPageState extends State<ReelsPage> {
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
             decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.34),
+              color: Colors.black.withValues(alpha: 0.34),
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white.withOpacity(0.10)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2622,14 +2658,24 @@ class _ReelsPageState extends State<ReelsPage> {
                     Expanded(
                       child: GestureDetector(
                         onTap: () => _navigateToProfile(userId, userName),
-                        child: Text(
-                          '@$userName',
-                          style: const TextStyle(
-                            color: _text,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15.5,
-                          ),
-                          overflow: TextOverflow.ellipsis,
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                '@$userName',
+                                style: const TextStyle(
+                                  color: _text,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15.5,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (_isUserVerified(user)) ...[
+                              const SizedBox(width: 5),
+                              const VerifiedBadge(size: 15),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -2865,7 +2911,7 @@ class _LuxuryBottomNav extends StatelessWidget {
           border: Border.all(color: _ReelsPageState._border),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.40),
+              color: Colors.black.withValues(alpha: 0.40),
               blurRadius: 24,
               offset: const Offset(0, 10),
             ),
@@ -2889,7 +2935,7 @@ class _LuxuryBottomNav extends StatelessWidget {
                       height: 31,
                       decoration: BoxDecoration(
                         color: selected
-                            ? _ReelsPageState._purple.withOpacity(0.16)
+                            ? _ReelsPageState._purple.withValues(alpha: 0.16)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
                       ),

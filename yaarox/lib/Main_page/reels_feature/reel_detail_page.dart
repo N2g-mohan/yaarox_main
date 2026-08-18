@@ -95,11 +95,6 @@ class _ReelDetailPageState extends State<ReelDetailPage> {
     super.dispose();
   }
 
-  Future<bool> _handleWillPop() async {
-    Navigator.pop(context, _reelData);
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final username = _reelData['userId']?['username'] ?? 'Unknown';
@@ -117,8 +112,13 @@ class _ReelDetailPageState extends State<ReelDetailPage> {
     final views = _reelData['views'] ?? 0;
     final duration = _reelData['duration'] ?? 0;
 
-    return WillPopScope(
-      onWillPop: _handleWillPop,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+
+        Navigator.pop(context, _reelData);
+      },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: Stack(

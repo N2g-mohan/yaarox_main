@@ -127,7 +127,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
         border: Border.all(color: _border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.24),
+            color: Colors.black.withValues(alpha: 0.24),
             blurRadius: 20,
             offset: const Offset(0, 9),
           ),
@@ -219,12 +219,12 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: _surface.withOpacity(0.90),
+                    color: _surface.withValues(alpha: 0.90),
                     borderRadius: BorderRadius.circular(26),
                     border: Border.all(color: _border),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.30),
+                        color: Colors.black.withValues(alpha: 0.30),
                         blurRadius: 28,
                         offset: const Offset(0, 13),
                       ),

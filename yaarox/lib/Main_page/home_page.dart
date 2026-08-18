@@ -55,6 +55,21 @@ class HomeLuxuryColors {
   static const Color textMuted = Color(0xFF636675);
 }
 
+class VerifiedBadge extends StatelessWidget {
+  const VerifiedBadge({super.key, this.size = 15});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Icon(
+      Icons.verified_rounded,
+      color: HomeLuxuryColors.cyan,
+      size: size,
+    );
+  }
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -106,10 +121,12 @@ class _HomePageState extends State<HomePage> {
           _unreadNotificationCount = response.data ?? 0;
         });
       } else {
-        print('❌ Failed to load unread notification count: ${response.error}');
+        debugPrint(
+          '❌ Failed to load unread notification count: ${response.error}',
+        );
       }
     } catch (e) {
-      print('❌ Error loading unread notification count: $e');
+      debugPrint('❌ Error loading unread notification count: $e');
     }
   }
 
@@ -120,7 +137,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       currentUserId = userId;
     });
-    print('👤 Current user ID: $currentUserId');
+    debugPrint('👤 Current user ID: $currentUserId');
     // Load following list once we have current user id
     await _loadFollowing();
   }
@@ -139,10 +156,10 @@ class _HomePageState extends State<HomePage> {
               .where((id) => id.isNotEmpty)
               .toSet();
         });
-        print('✅ Loaded following: ${followedUsers.length} users');
+        debugPrint('✅ Loaded following: ${followedUsers.length} users');
       }
     } catch (e) {
-      print('❌ Error loading following list: $e');
+      debugPrint('❌ Error loading following list: $e');
     }
   }
 
@@ -160,17 +177,30 @@ class _HomePageState extends State<HomePage> {
   ImageProvider<Object>? _safeNetworkImageProvider(dynamic imageValue) =>
       safeNetworkImageProvider(imageValue);
 
+  bool _isUserVerified(Map<String, dynamic> user) {
+    final status =
+        (user['verificationStatus'] ?? user['verification_status'] ?? '')
+            .toString()
+            .toLowerCase();
+    return status == 'verified' || user['isVerified'] == true;
+  }
+
   // ❤️ Follow user
   Future<void> _followUser(String userId) async {
     final response = await userService.followUser(userId);
+
+    if (!mounted) return;
+
     if (response.success) {
       setState(() {
         followedUsers.add(userId);
       });
+
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('User followed! ✅')));
-      print('✅ User followed: $userId');
+
+      debugPrint('✅ User followed: $userId');
     } else {
       ScaffoldMessenger.of(
         context,
@@ -181,6 +211,7 @@ class _HomePageState extends State<HomePage> {
   // ❌ Unfollow user
   Future<void> _unfollowUser(String userId) async {
     final response = await userService.unfollowUser(userId);
+    if (!mounted) return;
     if (response.success) {
       setState(() {
         followedUsers.remove(userId);
@@ -188,7 +219,7 @@ class _HomePageState extends State<HomePage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('User unfollowed')));
-      print('✅ User unfollowed: $userId');
+      debugPrint('✅ User unfollowed: $userId');
     } else {
       ScaffoldMessenger.of(
         context,
@@ -206,7 +237,7 @@ class _HomePageState extends State<HomePage> {
     });
 
     final connectivityResult = await Connectivity().checkConnectivity();
-    if (connectivityResult == ConnectivityResult.none) {
+    if (connectivityResult.contains(ConnectivityResult.none)) {
       if (!mounted) return;
       setState(() {
         isLoadingPosts = false;
@@ -239,12 +270,12 @@ class _HomePageState extends State<HomePage> {
             ..addAll(savedIds);
           isLoadingPosts = false;
         });
-        print('✅ Loaded ${posts.length} posts');
+        debugPrint('✅ Loaded ${posts.length} posts');
         for (var post in posts) {
-          print('📸 Post image URL: ${post['image']}');
+          debugPrint('📸 Post image URL: ${post['image']}');
         }
       } else {
-        print('❌ Error loading posts: ${response.error}');
+        debugPrint('❌ Error loading posts: ${response.error}');
         if (!mounted) return;
         setState(() {
           isLoadingPosts = false;
@@ -403,7 +434,7 @@ class _HomePageState extends State<HomePage> {
             posts[currentIndex] = {...existing, ...safeIncoming};
           });
         }
-        print('❤️ Post liked');
+        debugPrint('❤️ Post liked');
       } else {
         if (mounted) {
           ScaffoldMessenger.of(
@@ -431,7 +462,7 @@ class _HomePageState extends State<HomePage> {
         '${post['caption'] ?? post['title'] ?? ''}\n\n'
         'See this on YaaroX: https://yaarox.app/post/$postId';
 
-    await Share.share(text);
+    await SharePlus.instance.share(ShareParams(text: text));
 
     final response = await postService.sharePost(postId);
     if (!mounted) return;
@@ -458,7 +489,7 @@ class _HomePageState extends State<HomePage> {
         'Check out YaaroX — discover new reels, posts, and creators!\n\n'
         'Download now: https://yaarox.app';
 
-    await Share.share(shareText);
+    await SharePlus.instance.share(ShareParams(text: shareText));
   }
 
   Future<void> _sharePostInChat(Map<String, dynamic> post, int index) async {
@@ -526,7 +557,7 @@ class _HomePageState extends State<HomePage> {
           });
         }
       } catch (e) {
-        print('❌ Error loading following users: $e');
+        debugPrint('❌ Error loading following users: $e');
       }
     }
 
@@ -626,6 +657,8 @@ class _HomePageState extends State<HomePage> {
         final sendResponse = await messageService.sendMessage(
           receiverId: userId,
           content: message,
+          messageType: 'post',
+          postId: postId,
         );
         sendResults[userId] = sendResponse.success;
       }
@@ -790,7 +823,7 @@ class _HomePageState extends State<HomePage> {
                               ? 'Start by selecting someone you follow'
                               : 'No users found',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.72),
+                            color: Colors.white.withValues(alpha: 0.72),
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -1022,7 +1055,7 @@ class _HomePageState extends State<HomePage> {
           ..addAll(hiddenIds.where((id) => id.isNotEmpty));
       });
     } catch (e) {
-      print('❌ Error loading hidden posts: $e');
+      debugPrint('❌ Error loading hidden posts: $e');
     }
   }
 
@@ -1031,7 +1064,7 @@ class _HomePageState extends State<HomePage> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList('hiddenPostIds', _hiddenPostIds.toList());
     } catch (e) {
-      print('❌ Error saving hidden posts: $e');
+      debugPrint('❌ Error saving hidden posts: $e');
     }
   }
 
@@ -1099,7 +1132,7 @@ class _HomePageState extends State<HomePage> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.72),
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
@@ -1123,7 +1156,7 @@ class _HomePageState extends State<HomePage> {
                           width: 44,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.16),
+                            color: Colors.white.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(20),
                           ),
                         ),
@@ -1178,7 +1211,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: visibility,
+                        initialValue: visibility,
                         dropdownColor: HomeLuxuryColors.cardLight,
                         decoration: InputDecoration(
                           labelText: 'Visibility',
@@ -1228,7 +1261,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ),
                         value: allowComments,
-                        activeColor: HomeLuxuryColors.purpleLight,
+                        activeThumbColor: HomeLuxuryColors.purpleLight,
                         onChanged: (value) {
                           setSheetState(() {
                             allowComments = value;
@@ -1248,7 +1281,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ),
                         value: showLikeCount,
-                        activeColor: HomeLuxuryColors.purpleLight,
+                        activeThumbColor: HomeLuxuryColors.purpleLight,
                         onChanged: (value) {
                           setSheetState(() {
                             showLikeCount = value;
@@ -1268,7 +1301,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ),
                         value: allowShare,
-                        activeColor: HomeLuxuryColors.purpleLight,
+                        activeThumbColor: HomeLuxuryColors.purpleLight,
                         onChanged: (value) {
                           setSheetState(() {
                             allowShare = value;
@@ -1308,7 +1341,7 @@ class _HomePageState extends State<HomePage> {
                                           allowShare: allowShare,
                                         );
 
-                                    if (!mounted) return;
+                                    if (!sheetContext.mounted) return;
                                     Navigator.pop(sheetContext);
 
                                     if (response.success) {
@@ -1364,7 +1397,7 @@ class _HomePageState extends State<HomePage> {
                                       );
                                     }
                                   } catch (e) {
-                                    if (!mounted) return;
+                                    if (!sheetContext.mounted) return;
                                     Navigator.pop(sheetContext);
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
@@ -1411,7 +1444,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _deletePost(String postId, int currentIndex) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      barrierColor: Colors.black.withOpacity(0.72),
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (dialogContext) {
         return Dialog(
           backgroundColor: Colors.transparent,
@@ -1421,10 +1454,12 @@ class _HomePageState extends State<HomePage> {
             decoration: BoxDecoration(
               color: HomeLuxuryColors.card,
               borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: Colors.redAccent.withOpacity(0.20)),
+              border: Border.all(
+                color: Colors.redAccent.withValues(alpha: 0.20),
+              ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.45),
+                  color: Colors.black.withValues(alpha: 0.45),
                   blurRadius: 35,
                   offset: const Offset(0, 18),
                 ),
@@ -1438,9 +1473,9 @@ class _HomePageState extends State<HomePage> {
                   height: 72,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.redAccent.withOpacity(0.10),
+                    color: Colors.redAccent.withValues(alpha: 0.10),
                     border: Border.all(
-                      color: Colors.redAccent.withOpacity(0.20),
+                      color: Colors.redAccent.withValues(alpha: 0.20),
                     ),
                   ),
                   child: const Icon(
@@ -1484,7 +1519,7 @@ class _HomePageState extends State<HomePage> {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: HomeLuxuryColors.textPrimary,
                             side: BorderSide(
-                              color: Colors.white.withOpacity(0.10),
+                              color: Colors.white.withValues(alpha: 0.10),
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
@@ -1696,7 +1731,7 @@ class _HomePageState extends State<HomePage> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.72),
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
@@ -1717,7 +1752,7 @@ class _HomePageState extends State<HomePage> {
                       width: 44,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.14),
+                        color: Colors.white.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(20),
                       ),
                     ),
@@ -1729,7 +1764,9 @@ class _HomePageState extends State<HomePage> {
                             width: 42,
                             height: 42,
                             decoration: BoxDecoration(
-                              color: HomeLuxuryColors.purple.withOpacity(0.12),
+                              color: HomeLuxuryColors.purple.withValues(
+                                alpha: 0.12,
+                              ),
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: const Icon(
@@ -1773,7 +1810,10 @@ class _HomePageState extends State<HomePage> {
                         ],
                       ),
                     ),
-                    Divider(height: 1, color: Colors.white.withOpacity(0.06)),
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.06),
+                    ),
                     Expanded(
                       child: commentsList.isEmpty
                           ? _buildEmptyCommentsState()
@@ -1801,6 +1841,7 @@ class _HomePageState extends State<HomePage> {
                                       '',
                                   comment:
                                       commentItem['comment']?.toString() ?? '',
+                                  isVerified: _isUserVerified(commentItem),
                                 );
                               },
                             ),
@@ -1811,7 +1852,7 @@ class _HomePageState extends State<HomePage> {
                         color: HomeLuxuryColors.card,
                         border: Border(
                           top: BorderSide(
-                            color: Colors.white.withOpacity(0.06),
+                            color: Colors.white.withValues(alpha: 0.06),
                           ),
                         ),
                       ),
@@ -1836,7 +1877,9 @@ class _HomePageState extends State<HomePage> {
                                     fontSize: 12,
                                   ),
                                   filled: true,
-                                  fillColor: Colors.white.withOpacity(0.045),
+                                  fillColor: Colors.white.withValues(
+                                    alpha: 0.045,
+                                  ),
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 15,
                                     vertical: 13,
@@ -1844,7 +1887,9 @@ class _HomePageState extends State<HomePage> {
                                   enabledBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(18),
                                     borderSide: BorderSide(
-                                      color: Colors.white.withOpacity(0.07),
+                                      color: Colors.white.withValues(
+                                        alpha: 0.07,
+                                      ),
                                     ),
                                   ),
                                   focusedBorder: OutlineInputBorder(
@@ -1877,7 +1922,7 @@ class _HomePageState extends State<HomePage> {
 
                                   await _addComment(postId, comment, postIndex);
 
-                                  if (!mounted) return;
+                                  if (!sheetContext.mounted) return;
 
                                   commentController.clear();
                                   Navigator.pop(sheetContext);
@@ -1896,7 +1941,7 @@ class _HomePageState extends State<HomePage> {
                                     boxShadow: [
                                       BoxShadow(
                                         color: HomeLuxuryColors.purple
-                                            .withOpacity(0.25),
+                                            .withValues(alpha: 0.25),
                                         blurRadius: 15,
                                         offset: const Offset(0, 7),
                                       ),
@@ -1932,6 +1977,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _addComment(String postId, String comment, int postIndex) async {
     try {
       final response = await postService.addComment(postId, comment);
+      if (!mounted) return;
       if (response.success) {
         if (postIndex >= 0 && postIndex < posts.length) {
           final incoming = response.data is Map<String, dynamic>
@@ -1956,7 +2002,7 @@ class _HomePageState extends State<HomePage> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Comment added successfully')),
         );
-        print('✅ Comment added');
+        debugPrint('✅ Comment added');
       } else {
         ScaffoldMessenger.of(
           context,
@@ -1990,7 +2036,7 @@ class _HomePageState extends State<HomePage> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withOpacity(0.72),
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
@@ -2012,7 +2058,7 @@ class _HomePageState extends State<HomePage> {
                         width: 44,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.14),
+                          color: Colors.white.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(20),
                         ),
                       ),
@@ -2021,7 +2067,9 @@ class _HomePageState extends State<HomePage> {
                         width: 66,
                         height: 66,
                         decoration: BoxDecoration(
-                          color: HomeLuxuryColors.orange.withOpacity(0.10),
+                          color: HomeLuxuryColors.orange.withValues(
+                            alpha: 0.10,
+                          ),
                           borderRadius: BorderRadius.circular(21),
                         ),
                         child: const Icon(
@@ -2068,13 +2116,15 @@ class _HomePageState extends State<HomePage> {
                               ),
                               decoration: BoxDecoration(
                                 color: isSelected
-                                    ? HomeLuxuryColors.orange.withOpacity(0.10)
+                                    ? HomeLuxuryColors.orange.withValues(
+                                        alpha: 0.10,
+                                      )
                                     : HomeLuxuryColors.card,
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: isSelected
                                       ? HomeLuxuryColors.orange
-                                      : Colors.white.withOpacity(0.06),
+                                      : Colors.white.withValues(alpha: 0.06),
                                 ),
                               ),
                               child: Row(
@@ -2128,7 +2178,7 @@ class _HomePageState extends State<HomePage> {
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(17),
                             borderSide: BorderSide(
-                              color: Colors.white.withOpacity(0.06),
+                              color: Colors.white.withValues(alpha: 0.06),
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
@@ -2157,7 +2207,7 @@ class _HomePageState extends State<HomePage> {
                                     details: reportReasonController.text,
                                   );
 
-                                  if (!mounted) return;
+                                  if (!sheetContext.mounted) return;
                                   if (response.success) {
                                     Navigator.pop(sheetContext);
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -2306,7 +2356,13 @@ class _HomePageState extends State<HomePage> {
             final post = posts[index];
             final user = _safeMap(post['userId']);
             final postId = post['_id']?.toString() ?? '';
-            final userId = user['_id']?.toString() ?? '';
+            final userId =
+                user['_id']?.toString() ??
+                user['id']?.toString() ??
+                (post['userId'] is String ? post['userId'].toString() : '');
+            final targetProfileUserId = userId.isNotEmpty
+                ? userId
+                : (currentUserId ?? '');
             final likesCount = _safeInt(post['likes'] ?? post['likeCount']);
             final commentsCount = _safeInt(
               post['commentsCount'] ??
@@ -2375,13 +2431,13 @@ class _HomePageState extends State<HomePage> {
                       contentPadding: const EdgeInsets.fromLTRB(14, 8, 8, 4),
                       leading: GestureDetector(
                         onTap: () {
-                          if (currentUserId != null &&
-                              currentUserId != userId) {
+                          if (targetProfileUserId.isNotEmpty) {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) =>
-                                    ProfilePage(viewUserId: userId),
+                                builder: (context) => ProfilePage(
+                                  viewUserId: targetProfileUserId,
+                                ),
                               ),
                             );
                           }
@@ -2403,8 +2459,8 @@ class _HomePageState extends State<HomePage> {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: HomeLuxuryColors.purple.withOpacity(
-                                  0.18,
+                                color: HomeLuxuryColors.purple.withValues(
+                                  alpha: 0.18,
                                 ),
                                 blurRadius: 12,
                                 offset: const Offset(0, 5),
@@ -2436,13 +2492,13 @@ class _HomePageState extends State<HomePage> {
                       ),
                       title: GestureDetector(
                         onTap: () {
-                          if (currentUserId != null &&
-                              currentUserId != userId) {
+                          if (targetProfileUserId.isNotEmpty) {
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) =>
-                                    ProfilePage(viewUserId: userId),
+                                builder: (context) => ProfilePage(
+                                  viewUserId: targetProfileUserId,
+                                ),
                               ),
                             );
                           }
@@ -2462,12 +2518,10 @@ class _HomePageState extends State<HomePage> {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 5),
-                            const Icon(
-                              Icons.verified_rounded,
-                              color: HomeLuxuryColors.cyan,
-                              size: 15,
-                            ),
+                            if (_isUserVerified(user)) ...[
+                              const SizedBox(width: 5),
+                              const VerifiedBadge(),
+                            ],
                           ],
                         ),
                       ),
@@ -2501,12 +2555,12 @@ class _HomePageState extends State<HomePage> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: followedUsers.contains(userId)
-                                      ? Colors.white.withOpacity(0.05)
+                                      ? Colors.white.withValues(alpha: 0.05)
                                       : HomeLuxuryColors.purple,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
                                     color: followedUsers.contains(userId)
-                                        ? Colors.white.withOpacity(0.09)
+                                        ? Colors.white.withValues(alpha: 0.09)
                                         : HomeLuxuryColors.purple,
                                   ),
                                 ),
@@ -2549,7 +2603,7 @@ class _HomePageState extends State<HomePage> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(18),
                               side: BorderSide(
-                                color: Colors.white.withOpacity(0.08),
+                                color: Colors.white.withValues(alpha: 0.08),
                               ),
                             ),
                             itemBuilder: (BuildContext context) {
@@ -2943,10 +2997,12 @@ class _HomePageState extends State<HomePage> {
                           width: double.infinity,
                           padding: const EdgeInsets.all(18),
                           decoration: BoxDecoration(
-                            color: HomeLuxuryColors.cardLight.withOpacity(0.55),
+                            color: HomeLuxuryColors.cardLight.withValues(
+                              alpha: 0.55,
+                            ),
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
-                              color: Colors.white.withOpacity(0.08),
+                              color: Colors.white.withValues(alpha: 0.08),
                             ),
                           ),
                           child: Row(
@@ -3085,11 +3141,13 @@ class _HomePageState extends State<HomePage> {
   Widget _buildLuxuryBottomNavigation() {
     return Container(
       decoration: BoxDecoration(
-        color: HomeLuxuryColors.card.withOpacity(0.97),
-        border: Border(top: BorderSide(color: Colors.white.withOpacity(0.07))),
+        color: HomeLuxuryColors.card.withValues(alpha: 0.97),
+        border: Border(
+          top: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.40),
+            color: Colors.black.withValues(alpha: 0.40),
             blurRadius: 30,
             offset: const Offset(0, -10),
           ),
@@ -3161,12 +3219,12 @@ class _HomePageState extends State<HomePage> {
           margin: const EdgeInsets.symmetric(horizontal: 2),
           decoration: BoxDecoration(
             color: isSelected
-                ? HomeLuxuryColors.purple.withOpacity(0.12)
+                ? HomeLuxuryColors.purple.withValues(alpha: 0.12)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: isSelected
-                  ? HomeLuxuryColors.purpleLight.withOpacity(0.20)
+                  ? HomeLuxuryColors.purpleLight.withValues(alpha: 0.20)
                   : Colors.transparent,
             ),
           ),
@@ -3225,10 +3283,12 @@ class _HomePageState extends State<HomePage> {
                     end: Alignment.bottomRight,
                     colors: [HomeLuxuryColors.purple, HomeLuxuryColors.pink],
                   ),
-                  border: Border.all(color: Colors.white.withOpacity(0.15)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.15),
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: HomeLuxuryColors.purple.withOpacity(0.35),
+                      color: HomeLuxuryColors.purple.withValues(alpha: 0.35),
                       blurRadius: 18,
                       offset: const Offset(0, 8),
                     ),
@@ -3259,7 +3319,7 @@ class _HomePageState extends State<HomePage> {
               height: 76,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: HomeLuxuryColors.purple.withOpacity(0.10),
+                color: HomeLuxuryColors.purple.withValues(alpha: 0.10),
               ),
               child: const Icon(
                 Icons.chat_bubble_outline_rounded,
@@ -3296,6 +3356,7 @@ class _HomePageState extends State<HomePage> {
     required String username,
     required String profilePicture,
     required String comment,
+    bool isVerified = false,
   }) {
     final hasImage = profilePicture.trim().isNotEmpty;
 
@@ -3338,18 +3399,31 @@ class _HomePageState extends State<HomePage> {
                 bottomLeft: Radius.circular(17),
                 bottomRight: Radius.circular(17),
               ),
-              border: Border.all(color: Colors.white.withOpacity(0.055)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.055)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  username,
-                  style: const TextStyle(
-                    color: HomeLuxuryColors.textPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        username,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: HomeLuxuryColors.textPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    if (isVerified) ...[
+                      const SizedBox(width: 4),
+                      const VerifiedBadge(size: 13),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 5),
                 Text(
@@ -3406,10 +3480,10 @@ class _HomePageState extends State<HomePage> {
               height: 310,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: HomeLuxuryColors.purple.withOpacity(0.12),
+                color: HomeLuxuryColors.purple.withValues(alpha: 0.12),
                 boxShadow: [
                   BoxShadow(
-                    color: HomeLuxuryColors.purple.withOpacity(0.10),
+                    color: HomeLuxuryColors.purple.withValues(alpha: 0.10),
                     blurRadius: 100,
                     spreadRadius: 25,
                   ),
@@ -3426,10 +3500,10 @@ class _HomePageState extends State<HomePage> {
               height: 300,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: HomeLuxuryColors.cyan.withOpacity(0.06),
+                color: HomeLuxuryColors.cyan.withValues(alpha: 0.06),
                 boxShadow: [
                   BoxShadow(
-                    color: HomeLuxuryColors.cyan.withOpacity(0.06),
+                    color: HomeLuxuryColors.cyan.withValues(alpha: 0.06),
                     blurRadius: 100,
                     spreadRadius: 20,
                   ),
@@ -3446,10 +3520,10 @@ class _HomePageState extends State<HomePage> {
               height: 290,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: HomeLuxuryColors.pink.withOpacity(0.05),
+                color: HomeLuxuryColors.pink.withValues(alpha: 0.05),
                 boxShadow: [
                   BoxShadow(
-                    color: HomeLuxuryColors.pink.withOpacity(0.05),
+                    color: HomeLuxuryColors.pink.withValues(alpha: 0.05),
                     blurRadius: 90,
                     spreadRadius: 20,
                   ),
@@ -3467,13 +3541,13 @@ class _HomePageState extends State<HomePage> {
       height: 72,
       padding: const EdgeInsets.symmetric(horizontal: 18),
       decoration: BoxDecoration(
-        color: HomeLuxuryColors.background.withOpacity(0.94),
+        color: HomeLuxuryColors.background.withValues(alpha: 0.94),
         border: Border(
-          bottom: BorderSide(color: Colors.white.withOpacity(0.06)),
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.20),
+            color: Colors.black.withValues(alpha: 0.20),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -3498,7 +3572,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: HomeLuxuryColors.purple.withOpacity(0.30),
+                      color: HomeLuxuryColors.purple.withValues(alpha: 0.30),
                       blurRadius: 18,
                       offset: const Offset(0, 8),
                     ),
@@ -3639,14 +3713,14 @@ class _HomePageState extends State<HomePage> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: gradient == null
-                    ? Colors.white.withOpacity(0.07)
-                    : Colors.white.withOpacity(0.12),
+                    ? Colors.white.withValues(alpha: 0.07)
+                    : Colors.white.withValues(alpha: 0.12),
               ),
               boxShadow: gradient == null
                   ? null
                   : [
                       BoxShadow(
-                        color: HomeLuxuryColors.purple.withOpacity(0.22),
+                        color: HomeLuxuryColors.purple.withValues(alpha: 0.22),
                         blurRadius: 14,
                         offset: const Offset(0, 6),
                       ),
@@ -3694,10 +3768,10 @@ class _HomePageState extends State<HomePage> {
           decoration: BoxDecoration(
             color: HomeLuxuryColors.card,
             borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: Colors.white.withOpacity(0.06)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.20),
+                color: Colors.black.withValues(alpha: 0.20),
                 blurRadius: 22,
                 offset: const Offset(0, 10),
               ),
@@ -3764,7 +3838,7 @@ class _HomePageState extends State<HomePage> {
           width: width,
           height: height,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(value * 0.10),
+            color: Colors.white.withValues(alpha: value * 0.10),
             borderRadius: BorderRadius.circular(borderRadius),
           ),
         );
@@ -3783,11 +3857,11 @@ class _HomePageState extends State<HomePage> {
             color: HomeLuxuryColors.card,
             borderRadius: BorderRadius.circular(30),
             border: Border.all(
-              color: HomeLuxuryColors.orange.withOpacity(0.18),
+              color: HomeLuxuryColors.orange.withValues(alpha: 0.18),
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.25),
+                color: Colors.black.withValues(alpha: 0.25),
                 blurRadius: 30,
                 offset: const Offset(0, 16),
               ),
@@ -3800,9 +3874,9 @@ class _HomePageState extends State<HomePage> {
                 height: 82,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: HomeLuxuryColors.orange.withOpacity(0.10),
+                  color: HomeLuxuryColors.orange.withValues(alpha: 0.10),
                   border: Border.all(
-                    color: HomeLuxuryColors.orange.withOpacity(0.18),
+                    color: HomeLuxuryColors.orange.withValues(alpha: 0.18),
                   ),
                 ),
                 child: Icon(
@@ -3874,7 +3948,9 @@ class _HomePageState extends State<HomePage> {
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: HomeLuxuryColors.textPrimary,
-                      side: BorderSide(color: Colors.white.withOpacity(0.10)),
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.10),
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(17),
                       ),
@@ -3900,11 +3976,11 @@ class _HomePageState extends State<HomePage> {
             color: HomeLuxuryColors.card,
             borderRadius: BorderRadius.circular(30),
             border: Border.all(
-              color: HomeLuxuryColors.purple.withOpacity(0.18),
+              color: HomeLuxuryColors.purple.withValues(alpha: 0.18),
             ),
             boxShadow: [
               BoxShadow(
-                color: HomeLuxuryColors.purple.withOpacity(0.08),
+                color: HomeLuxuryColors.purple.withValues(alpha: 0.08),
                 blurRadius: 35,
                 offset: const Offset(0, 18),
               ),
@@ -3921,11 +3997,13 @@ class _HomePageState extends State<HomePage> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      HomeLuxuryColors.purple.withOpacity(0.22),
-                      HomeLuxuryColors.pink.withOpacity(0.10),
+                      HomeLuxuryColors.purple.withValues(alpha: 0.22),
+                      HomeLuxuryColors.pink.withValues(alpha: 0.10),
                     ],
                   ),
-                  border: Border.all(color: Colors.white.withOpacity(0.08)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
                 ),
                 child: const Icon(
                   Icons.dynamic_feed_rounded,
@@ -3998,23 +4076,23 @@ class _HomePageState extends State<HomePage> {
       cardTheme: CardThemeData(
         color: HomeLuxuryColors.card,
         elevation: 0,
-        shadowColor: Colors.black.withOpacity(0.30),
+        shadowColor: Colors.black.withValues(alpha: 0.30),
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(26),
-          side: BorderSide(color: Colors.white.withOpacity(0.065)),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.065)),
         ),
       ),
 
-      dividerColor: Colors.white.withOpacity(0.07),
+      dividerColor: Colors.white.withValues(alpha: 0.07),
 
       popupMenuTheme: PopupMenuThemeData(
         color: HomeLuxuryColors.cardLight,
         elevation: 14,
-        shadowColor: Colors.black.withOpacity(0.45),
+        shadowColor: Colors.black.withValues(alpha: 0.45),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: Colors.white.withOpacity(0.07)),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
         ),
         textStyle: const TextStyle(
           color: HomeLuxuryColors.textPrimary,
@@ -4177,7 +4255,7 @@ class _HomePageState extends State<HomePage> {
                                         strokeWidth: 2.5,
                                         color: HomeLuxuryColors.purpleLight,
                                         backgroundColor: Colors.white
-                                            .withOpacity(0.08),
+                                            .withValues(alpha: 0.08),
                                       ),
                                     ),
                                     const SizedBox(height: 11),
@@ -4235,9 +4313,9 @@ class _HomePageState extends State<HomePage> {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.black.withOpacity(0.03),
+                          Colors.black.withValues(alpha: 0.03),
                           Colors.transparent,
-                          Colors.black.withOpacity(0.28),
+                          Colors.black.withValues(alpha: 0.28),
                         ],
                         stops: const [0, 0.62, 1],
                       ),
@@ -4261,10 +4339,10 @@ class _HomePageState extends State<HomePage> {
                           vertical: 7,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.42),
+                          color: Colors.black.withValues(alpha: 0.42),
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.14),
+                            color: Colors.white.withValues(alpha: 0.14),
                           ),
                         ),
                         child: Text(
@@ -4294,10 +4372,10 @@ class _HomePageState extends State<HomePage> {
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.32),
+                        color: Colors.black.withValues(alpha: 0.32),
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: Colors.white.withOpacity(0.10),
+                          color: Colors.white.withValues(alpha: 0.10),
                         ),
                       ),
                       child: const Row(
@@ -4344,12 +4422,12 @@ class _HomePageState extends State<HomePage> {
                         decoration: BoxDecoration(
                           color: selected
                               ? Colors.white
-                              : Colors.white.withOpacity(0.42),
+                              : Colors.white.withValues(alpha: 0.42),
                           borderRadius: BorderRadius.circular(20),
                           boxShadow: selected
                               ? [
                                   BoxShadow(
-                                    color: Colors.white.withOpacity(0.25),
+                                    color: Colors.white.withValues(alpha: 0.25),
                                     blurRadius: 7,
                                   ),
                                 ]
@@ -4374,13 +4452,15 @@ class _HomePageState extends State<HomePage> {
                       height: 92,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.black.withOpacity(0.26),
+                        color: Colors.black.withValues(alpha: 0.26),
                         border: Border.all(
-                          color: Colors.white.withOpacity(0.12),
+                          color: Colors.white.withValues(alpha: 0.12),
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: HomeLuxuryColors.pink.withOpacity(0.38),
+                            color: HomeLuxuryColors.pink.withValues(
+                              alpha: 0.38,
+                            ),
                             blurRadius: 30,
                             spreadRadius: 4,
                           ),
@@ -4456,7 +4536,7 @@ class _HomePageState extends State<HomePage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.04),
+        color: Colors.white.withValues(alpha: 0.04),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
@@ -4496,9 +4576,9 @@ class _HomePageState extends State<HomePage> {
       child: Container(
         padding: const EdgeInsets.all(5),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.025),
+          color: Colors.white.withValues(alpha: 0.025),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withOpacity(0.05)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
         ),
         child: Row(
           children: [
@@ -4571,7 +4651,7 @@ class _HomePageState extends State<HomePage> {
     return Container(
       width: 1,
       height: 24,
-      color: Colors.white.withOpacity(0.055),
+      color: Colors.white.withValues(alpha: 0.055),
     );
   }
 
@@ -4587,14 +4667,16 @@ class _HomePageState extends State<HomePage> {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(13),
-        splashColor: color.withOpacity(0.10),
-        highlightColor: color.withOpacity(0.05),
+        splashColor: color.withValues(alpha: 0.10),
+        highlightColor: color.withValues(alpha: 0.05),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           height: 42,
           padding: const EdgeInsets.symmetric(horizontal: 7),
           decoration: BoxDecoration(
-            color: isActive ? color.withOpacity(0.08) : Colors.transparent,
+            color: isActive
+                ? color.withValues(alpha: 0.08)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(13),
           ),
           child: Row(
@@ -4740,6 +4822,7 @@ class _PostTileState extends State<PostTile> {
                               sheetSetState(() {
                                 isNotInterested = action == 'not-interested';
                               });
+
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(content: Text(successMessage)),
                               );
@@ -5019,7 +5102,9 @@ class _PostTileState extends State<PostTile> {
                   IconButton(
                     icon: const Icon(Icons.share_outlined),
                     onPressed: () {
-                      Share.share('Check out this post!');
+                      SharePlus.instance.share(
+                        ShareParams(text: 'Check out this post!'),
+                      );
                     },
                   ),
                   IconButton(
@@ -5075,10 +5160,6 @@ class _LuxuryImagePreviewPageState extends State<_LuxuryImagePreviewPage> {
   void dispose() {
     _pageController.dispose();
     super.dispose();
-  }
-
-  String? _normalizeImageUrl(dynamic imageValue) {
-    return normalizeImageUrl(imageValue);
   }
 
   @override
@@ -5208,10 +5289,10 @@ class _LuxuryImagePreviewPageState extends State<_LuxuryImagePreviewPage> {
                                 vertical: 9,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.black.withOpacity(0.45),
+                                color: Colors.black.withValues(alpha: 0.45),
                                 borderRadius: BorderRadius.circular(18),
                                 border: Border.all(
-                                  color: Colors.white.withOpacity(0.12),
+                                  color: Colors.white.withValues(alpha: 0.12),
                                 ),
                               ),
                               child: Text(
@@ -5252,7 +5333,7 @@ class _LuxuryImagePreviewPageState extends State<_LuxuryImagePreviewPage> {
                         decoration: BoxDecoration(
                           color: isActive
                               ? Colors.white
-                              : Colors.white.withOpacity(0.35),
+                              : Colors.white.withValues(alpha: 0.35),
                           borderRadius: BorderRadius.circular(20),
                         ),
                       );
@@ -5280,7 +5361,7 @@ class _PreviewTopButton extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Material(
-          color: Colors.black.withOpacity(0.42),
+          color: Colors.black.withValues(alpha: 0.42),
           child: InkWell(
             onTap: onTap,
             child: Container(
@@ -5288,7 +5369,7 @@ class _PreviewTopButton extends StatelessWidget {
               height: 44,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withOpacity(0.12)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
               ),
               child: Icon(icon, color: Colors.white, size: 23),
             ),

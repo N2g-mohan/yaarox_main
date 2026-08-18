@@ -1,6 +1,15 @@
 import jwt from 'jsonwebtoken';
+import User from '../models/User.js';
 
-export const protect = (req, res, next) => {
+const getJwtSecret = () => {
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret) {
+    throw new Error('JWT_SECRET environment variable is missing. Set it before starting the server.');
+  }
+  return jwtSecret;
+};
+
+export const protect = async (req, res, next) => {
   let token;
 
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
@@ -12,16 +21,25 @@ export const protect = (req, res, next) => {
   }
 
   try {
-    const jwtSecret = process.env.JWT_SECRET || 'your_super_secret_jwt_key_change_this_in_production_12345';
-    const decoded = jwt.verify(token, jwtSecret);
-    req.user = decoded;
+    const decoded = jwt.verify(token, getJwtSecret());
+    const user = await User.findById(decoded.id).select('-password');
+
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'User no longer exists' });
+    }
+
+    if (user.status === 'banned' || user.status === 'suspended') {
+      return res.status(403).json({ success: false, message: `Account is ${user.status}. Please contact support.` });
+    }
+
+    req.user = user;
     next();
   } catch (error) {
     return res.status(401).json({ success: false, message: 'Token is not valid' });
   }
 };
 
-export const attachUser = (req, res, next) => {
+export const attachUser = async (req, res, next) => {
   let token;
 
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
@@ -33,12 +51,41 @@ export const attachUser = (req, res, next) => {
   }
 
   try {
-    const jwtSecret = process.env.JWT_SECRET || 'your_super_secret_jwt_key_change_this_in_production_12345';
-    const decoded = jwt.verify(token, jwtSecret);
-    req.user = decoded;
+    const decoded = jwt.verify(token, getJwtSecret());
+    const user = await User.findById(decoded.id).select('-password');
+    if (user && user.status === 'active') {
+      req.user = user;
+    }
   } catch (error) {
     req.user = undefined;
   }
 
   return next();
+};
+
+export const requireAdmin = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ success: false, message: 'Authentication required' });
+  }
+
+  const allowedRoles = ['moderator', 'admin', 'super_admin'];
+  if (!allowedRoles.includes(req.user.role)) {
+    return res.status(403).json({ success: false, message: 'Access denied: Admin role required' });
+  }
+
+  next();
+};
+
+export const requireRole = (...roles) => {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+
+    if (!roles.includes(req.user.role)) {
+      return res.status(403).json({ success: false, message: `Access denied: Requires one of [${roles.join(', ')}] roles` });
+    }
+
+    next();
+  };
 };

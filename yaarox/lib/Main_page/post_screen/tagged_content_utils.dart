@@ -4,8 +4,8 @@ String? resolveMentionIdentifier(dynamic mention) {
   }
 
   if (mention is String) {
-    final value = mention.trim();
-    return value.isEmpty ? null : value;
+    final initialValue = mention.trim();
+    return initialValue.isEmpty ? null : initialValue;
   }
 
   if (mention is Map) {

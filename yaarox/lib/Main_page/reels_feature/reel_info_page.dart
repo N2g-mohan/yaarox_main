@@ -350,6 +350,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
 
   Future<void> _openEditorPage() async {
     await _videoController?.pause();
+    if (!mounted) return;
 
     final updatedSession = await Navigator.push(
       context,
@@ -389,7 +390,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
 
         final canLeave = await _confirmLeavePage();
 
-        if (canLeave && mounted) {
+        if (canLeave && context.mounted) {
           Navigator.pop(context);
         }
       },
@@ -405,7 +406,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
             onPressed: () async {
               final canLeave = await _confirmLeavePage();
 
-              if (canLeave && mounted) {
+              if (canLeave && context.mounted) {
                 Navigator.pop(context);
               }
             },
@@ -1436,34 +1437,41 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                ...options.map(
-                  (option) => Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    decoration: BoxDecoration(
-                      color: _surfaceSoft,
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.05),
-                      ),
-                    ),
-                    child: RadioListTile<String>(
-                      value: option,
-                      activeColor: _goldSoft,
-                      title: Text(
-                        option,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      onChanged: (value) {
-                        setState(() {
-                          _hasUnsavedChanges = true;
-                        });
 
-                        Navigator.pop(context);
-                      },
-                    ),
+                RadioGroup<String>(
+                  onChanged: (value) {
+                    setState(() {
+                      _hasUnsavedChanges = true;
+                    });
+
+                    Navigator.pop(context);
+                  },
+                  child: Column(
+                    children: options
+                        .map(
+                          (option) => Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            decoration: BoxDecoration(
+                              color: _surfaceSoft,
+                              borderRadius: BorderRadius.circular(15),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.05),
+                              ),
+                            ),
+                            child: RadioListTile<String>(
+                              value: option,
+                              activeColor: _goldSoft,
+                              title: Text(
+                                option,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
                   ),
                 ),
               ],
@@ -1562,7 +1570,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
           Switch.adaptive(
             value: value,
             onChanged: onChanged,
-            activeColor: Colors.black,
+            activeThumbColor: Colors.black,
             activeTrackColor: _goldSoft,
             inactiveThumbColor: const Color(0xFF777B84),
             inactiveTrackColor: const Color(0xFF292C33),

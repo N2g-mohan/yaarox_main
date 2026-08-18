@@ -24,7 +24,7 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
   bool _isRegistering = false;
-  bool _isSelectingGoogleAccount = false;
+  final bool _isSelectingGoogleAccount = false;
 
   final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
@@ -71,7 +71,7 @@ class _RegisterPageState extends State<RegisterPage> {
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.24),
+                color: Colors.black.withValues(alpha: 0.24),
                 blurRadius: 20,
                 offset: const Offset(0, 9),
               ),
@@ -306,7 +306,7 @@ class _RegisterPageState extends State<RegisterPage> {
               border: Border.all(color: _border),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.20),
+                  color: Colors.black.withValues(alpha: 0.20),
                   blurRadius: 16,
                   offset: const Offset(0, 8),
                 ),
@@ -461,7 +461,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                   borderRadius: BorderRadius.circular(19),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: _purple.withOpacity(0.35),
+                                      color: _purple.withValues(alpha: 0.35),
                                       blurRadius: 24,
                                       offset: const Offset(0, 10),
                                     ),
@@ -496,12 +496,14 @@ class _RegisterPageState extends State<RegisterPage> {
                               Container(
                                 padding: const EdgeInsets.all(18),
                                 decoration: BoxDecoration(
-                                  color: _surface.withOpacity(0.90),
+                                  color: _surface.withValues(alpha: 0.90),
                                   borderRadius: BorderRadius.circular(26),
                                   border: Border.all(color: _border),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withOpacity(0.30),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.30,
+                                      ),
                                       blurRadius: 28,
                                       offset: const Offset(0, 13),
                                     ),
@@ -583,7 +585,9 @@ class _RegisterPageState extends State<RegisterPage> {
                                           ),
                                           boxShadow: [
                                             BoxShadow(
-                                              color: _purple.withOpacity(0.30),
+                                              color: _purple.withValues(
+                                                alpha: 0.30,
+                                              ),
                                               blurRadius: 20,
                                               offset: const Offset(0, 9),
                                             ),

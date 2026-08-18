@@ -173,10 +173,10 @@ class ReelSettingsModel {
     );
   }
 
-  static bool _toBool(dynamic value, bool fallback) {
-    if (value is bool) return value;
+  static bool _toBool(dynamic initialValue, bool fallback) {
+    if (initialValue is bool) return initialValue;
 
-    final normalized = value?.toString().toLowerCase();
+    final normalized = initialValue?.toString().toLowerCase();
 
     if (normalized == 'true') return true;
     if (normalized == 'false') return false;
@@ -184,9 +184,9 @@ class ReelSettingsModel {
     return fallback;
   }
 
-  static double _toDouble(dynamic value, double fallback) {
-    if (value is num) return value.toDouble();
+  static double _toDouble(dynamic initialValue, double fallback) {
+    if (initialValue is num) return initialValue.toDouble();
 
-    return double.tryParse(value?.toString() ?? '') ?? fallback;
+    return double.tryParse(initialValue?.toString() ?? '') ?? fallback;
   }
 }

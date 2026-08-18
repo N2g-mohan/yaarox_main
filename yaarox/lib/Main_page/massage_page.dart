@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'friends_page.dart';
 import 'reels_page.dart';
 import 'home_page.dart';
@@ -7,7 +8,11 @@ import '../Screens/ai_chat_page.dart';
 import 'post_screen/post_reel_upload.dart';
 import 'package:intl/intl.dart';
 import '../Api_services/api_config.dart';
+import '../Api_services/auth_service.dart';
 import '../Api_services/message_service.dart';
+import '../Api_services/user_service.dart';
+
+enum FilterType { none, date, following, nonFollower, unseen }
 
 class MessagePage extends StatefulWidget {
   const MessagePage({super.key});
@@ -21,11 +26,21 @@ class _MessagePageState extends State<MessagePage> {
   final int _currentIndex = 4;
   final bool _showRequestMessage = false;
   late MessageService messageService;
+  final AuthService _authService = AuthService();
+  final UserService _userService = UserService();
   List<Map<String, dynamic>> conversations = [];
+  List<Map<String, dynamic>> hiddenConversations = [];
+  List<Map<String, dynamic>> _allVisibleConversations = [];
+  List<Map<String, dynamic>> _allHiddenConversations = [];
+  DateTime? _filterDate;
+  FilterType _activeFilter = FilterType.none;
   bool isLoadingConversations = false;
   final Set<String> _hiddenConversationIds = {};
   final Set<String> _pinnedConversationIds = {};
   final Set<String> _importantConversationIds = {};
+  final Set<String> _followedUserIds = {};
+  final Set<String> _selectedConversationIds = {};
+  String? _currentUserId;
 
   static const Color _background = Color(0xFF080B16);
   static const Color _surface = Color(0xFF111626);
@@ -37,11 +52,28 @@ class _MessagePageState extends State<MessagePage> {
   static const Color _textSecondary = Color(0xFF9CA5BA);
   static const Color _border = Color(0xFF252C42);
 
+  bool _isUserVerified(Map<String, dynamic> user) {
+    final status =
+        (user['verificationStatus'] ?? user['verification_status'] ?? '')
+            .toString()
+            .toLowerCase();
+    return status == 'verified' || user['isVerified'] == true;
+  }
+
   @override
   void initState() {
     super.initState();
     messageService = MessageService();
-    _loadConversations();
+    Future.wait([
+      _loadHiddenConversationIds(),
+      _loadPinnedConversationIds(),
+      _loadImportantConversationIds(),
+      _initializeFilterData(),
+    ]).then((_) {
+      if (mounted) {
+        _loadConversations();
+      }
+    });
   }
 
   @override
@@ -50,21 +82,176 @@ class _MessagePageState extends State<MessagePage> {
     super.dispose();
   }
 
+  Future<void> _saveHiddenConversationIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        'hiddenConversationIds',
+        _hiddenConversationIds.toList(),
+      );
+    } catch (e) {
+      debugPrint('Failed to save hidden conversations: $e');
+    }
+  }
+
+  Future<void> _loadHiddenConversationIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hiddenIds = prefs.getStringList('hiddenConversationIds') ?? [];
+      setState(() {
+        _hiddenConversationIds
+          ..clear()
+          ..addAll(hiddenIds.where((id) => id.isNotEmpty));
+      });
+    } catch (e) {
+      debugPrint('Failed to load hidden conversations: $e');
+    }
+  }
+
+  Future<void> _loadPinnedConversationIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final pinnedIds = prefs.getStringList('pinnedConversationIds') ?? [];
+      setState(() {
+        _pinnedConversationIds
+          ..clear()
+          ..addAll(pinnedIds.where((id) => id.isNotEmpty));
+      });
+    } catch (e) {
+      debugPrint('Failed to load pinned conversations: $e');
+    }
+  }
+
+  Future<void> _loadImportantConversationIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final importantIds =
+          prefs.getStringList('importantConversationIds') ?? [];
+      setState(() {
+        _importantConversationIds
+          ..clear()
+          ..addAll(importantIds.where((id) => id.isNotEmpty));
+      });
+    } catch (e) {
+      debugPrint('Failed to load important conversations: $e');
+    }
+  }
+
+  Future<void> _initializeFilterData() async {
+    try {
+      final userId = await _authService.getUserId();
+      if (userId == null || userId.isEmpty) return;
+
+      _currentUserId = userId;
+      final response = await _userService.getFollowing(userId);
+      if (response.success && response.data != null) {
+        setState(() {
+          _followedUserIds
+            ..clear()
+            ..addAll(
+              response.data!
+                  .map((item) => item['_id']?.toString() ?? '')
+                  .where((id) => id.isNotEmpty),
+            );
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to load following list for filters: $e');
+    }
+  }
+
+  List<Map<String, dynamic>> _applyFilter(List<Map<String, dynamic>> items) {
+    if (_activeFilter == FilterType.none) return items;
+
+    return items.where((conversation) {
+      final otherUserId = conversation['userId']?.toString() ?? '';
+      final lastMessageTime = conversation['lastMessageTime'];
+      final unreadCount = conversation['unreadCount'] ?? 0;
+
+      switch (_activeFilter) {
+        case FilterType.date:
+          if (_filterDate == null) return true;
+          if (lastMessageTime == null) return false;
+          final convTime = DateTime.tryParse(lastMessageTime.toString());
+          if (convTime == null) return false;
+          return convTime.year == _filterDate!.year &&
+              convTime.month == _filterDate!.month &&
+              convTime.day == _filterDate!.day;
+        case FilterType.following:
+          return _followedUserIds.contains(otherUserId);
+        case FilterType.nonFollower:
+          return otherUserId.isNotEmpty &&
+              !_followedUserIds.contains(otherUserId);
+        case FilterType.unseen:
+          return unreadCount is int && unreadCount > 0;
+        case FilterType.none:
+          return true;
+      }
+    }).toList();
+  }
+
+  void _setFilter(FilterType filter, [DateTime? date]) {
+    setState(() {
+      _activeFilter = filter;
+      if (filter == FilterType.date) {
+        _filterDate = date;
+      } else {
+        _filterDate = null;
+      }
+    });
+
+    setState(() {
+      conversations = _applyFilter(_allVisibleConversations);
+    });
+  }
+
+  Future<void> _savePinnedConversationIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        'pinnedConversationIds',
+        _pinnedConversationIds.toList(),
+      );
+    } catch (e) {
+      debugPrint('Failed to save pinned conversations: $e');
+    }
+  }
+
+  Future<void> _saveImportantConversationIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        'importantConversationIds',
+        _importantConversationIds.toList(),
+      );
+    } catch (e) {
+      debugPrint('Failed to save important conversations: $e');
+    }
+  }
+
   Future<void> _loadConversations() async {
     setState(() => isLoadingConversations = true);
     final response = await messageService.getAllConversations();
+    if (!mounted) return;
     if (response.success) {
       final rawConversations = response.data ?? [];
-      final uniqueMap = <String, Map<String, dynamic>>{};
+      final uniqueVisible = <String, Map<String, dynamic>>{};
+      final uniqueHidden = <String, Map<String, dynamic>>{};
 
       for (final conversation in rawConversations) {
         final convId = conversation['conversationId']?.toString() ?? '';
-        if (convId.isEmpty || _hiddenConversationIds.contains(convId)) continue;
-        uniqueMap[convId] = conversation;
+        if (convId.isEmpty) continue;
+        if (_hiddenConversationIds.contains(convId)) {
+          uniqueHidden[convId] = conversation;
+        } else {
+          uniqueVisible[convId] = conversation;
+        }
       }
 
-      final uniqueConversations = uniqueMap.values.toList();
-      uniqueConversations.sort((a, b) {
+      final visibleConversations = uniqueVisible.values.toList();
+      final hiddenConversationsList = uniqueHidden.values.toList();
+
+      visibleConversations.sort((a, b) {
         final aConvId = a['conversationId']?.toString() ?? '';
         final bConvId = b['conversationId']?.toString() ?? '';
         final aPinned = _pinnedConversationIds.contains(aConvId);
@@ -84,8 +271,21 @@ class _MessagePageState extends State<MessagePage> {
         return bTime.compareTo(aTime);
       });
 
+      hiddenConversationsList.sort((a, b) {
+        final aTime =
+            DateTime.tryParse(a['lastMessageTime']?.toString() ?? '') ??
+            DateTime(1970);
+        final bTime =
+            DateTime.tryParse(b['lastMessageTime']?.toString() ?? '') ??
+            DateTime(1970);
+        return bTime.compareTo(aTime);
+      });
+
       setState(() {
-        conversations = uniqueConversations;
+        _allVisibleConversations = visibleConversations;
+        _allHiddenConversations = hiddenConversationsList;
+        conversations = _applyFilter(visibleConversations);
+        hiddenConversations = hiddenConversationsList;
         isLoadingConversations = false;
       });
     } else {
@@ -104,6 +304,7 @@ class _MessagePageState extends State<MessagePage> {
         _pinnedConversationIds.add(conversationId);
       }
     });
+    _savePinnedConversationIds();
     _loadConversations();
   }
 
@@ -115,17 +316,158 @@ class _MessagePageState extends State<MessagePage> {
         _importantConversationIds.add(conversationId);
       }
     });
+    _saveImportantConversationIds();
+    _loadConversations();
+  }
+
+  bool get _isSelectionModeActive => _selectedConversationIds.isNotEmpty;
+
+  void _toggleConversationSelection(String conversationId) {
+    setState(() {
+      if (_selectedConversationIds.contains(conversationId)) {
+        _selectedConversationIds.remove(conversationId);
+      } else {
+        _selectedConversationIds.add(conversationId);
+      }
+    });
+  }
+
+  void _clearSelection() {
+    setState(() {
+      _selectedConversationIds.clear();
+    });
+  }
+
+  void _batchTogglePinSelected() {
+    final allPinned = _selectedConversationIds.every(
+      _pinnedConversationIds.contains,
+    );
+    setState(() {
+      for (final id in _selectedConversationIds) {
+        if (allPinned) {
+          _pinnedConversationIds.remove(id);
+        } else {
+          _pinnedConversationIds.add(id);
+        }
+      }
+    });
+    _savePinnedConversationIds();
+    _loadConversations();
+    _clearSelection();
+  }
+
+  void _batchToggleImportantSelected() {
+    final allImportant = _selectedConversationIds.every(
+      _importantConversationIds.contains,
+    );
+    setState(() {
+      for (final id in _selectedConversationIds) {
+        if (allImportant) {
+          _importantConversationIds.remove(id);
+        } else {
+          _importantConversationIds.add(id);
+        }
+      }
+    });
+    _saveImportantConversationIds();
+    _loadConversations();
+    _clearSelection();
+  }
+
+  Future<void> _batchHideSelected() async {
+    setState(() {
+      for (final id in _selectedConversationIds) {
+        _hiddenConversationIds.add(id);
+      }
+      conversations.removeWhere((conversation) {
+        return _selectedConversationIds.contains(
+          conversation['conversationId']?.toString() ?? '',
+        );
+      });
+      hiddenConversations.removeWhere((conversation) {
+        return _selectedConversationIds.contains(
+          conversation['conversationId']?.toString() ?? '',
+        );
+      });
+      hiddenConversations.addAll(
+        _allVisibleConversations.where((conversation) {
+          return _selectedConversationIds.contains(
+            conversation['conversationId']?.toString() ?? '',
+          );
+        }),
+      );
+    });
+    await _saveHiddenConversationIds();
+    _clearSelection();
+  }
+
+  Future<void> _batchDeleteSelected() async {
+    final selectedIds = _selectedConversationIds.toList();
+    for (final id in selectedIds) {
+      final conversation = conversations.firstWhere(
+        (conversation) => conversation['conversationId']?.toString() == id,
+        orElse: () => {},
+      );
+      final otherUserId = conversation['userId']?.toString() ?? '';
+      if (otherUserId.isEmpty) continue;
+      final response = await messageService.deleteConversation(otherUserId);
+      if (response.success) {
+        setState(() {
+          _hiddenConversationIds.remove(id);
+          _pinnedConversationIds.remove(id);
+          _importantConversationIds.remove(id);
+          conversations.removeWhere(
+            (conversation) => conversation['conversationId']?.toString() == id,
+          );
+          hiddenConversations.removeWhere(
+            (conversation) => conversation['conversationId']?.toString() == id,
+          );
+        });
+      }
+    }
+    await _saveHiddenConversationIds();
+    await _savePinnedConversationIds();
+    await _saveImportantConversationIds();
+    _clearSelection();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selected chats deleted successfully')),
+      );
+    }
     _loadConversations();
   }
 
   void _hideConversation(String conversationId) {
+    final conversation = conversations.firstWhere(
+      (conversation) =>
+          conversation['conversationId']?.toString() == conversationId,
+      orElse: () => {},
+    );
+
     setState(() {
       _hiddenConversationIds.add(conversationId);
       conversations.removeWhere(
         (conversation) =>
             conversation['conversationId']?.toString() == conversationId,
       );
+      if (conversation.isNotEmpty) {
+        hiddenConversations.add(conversation);
+      }
     });
+
+    _saveHiddenConversationIds();
+  }
+
+  void _unhideConversation(String conversationId) {
+    setState(() {
+      _hiddenConversationIds.remove(conversationId);
+      hiddenConversations.removeWhere(
+        (conversation) =>
+            conversation['conversationId']?.toString() == conversationId,
+      );
+    });
+    _saveHiddenConversationIds();
+    _loadConversations();
   }
 
   Future<void> _deleteConversation(
@@ -135,14 +477,19 @@ class _MessagePageState extends State<MessagePage> {
     final response = await messageService.deleteConversation(otherUserId);
     if (response.success) {
       setState(() {
-        _hiddenConversationIds.add(conversationId);
+        _hiddenConversationIds.remove(conversationId);
         _pinnedConversationIds.remove(conversationId);
         _importantConversationIds.remove(conversationId);
         conversations.removeWhere(
           (conversation) =>
               conversation['conversationId']?.toString() == conversationId,
         );
+        hiddenConversations.removeWhere(
+          (conversation) =>
+              conversation['conversationId']?.toString() == conversationId,
+        );
       });
+      _saveHiddenConversationIds();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Chat deleted successfully')),
@@ -228,12 +575,24 @@ class _MessagePageState extends State<MessagePage> {
             ],
           ),
         ),
+        PopupMenuItem(
+          value: 'hiddenChats',
+          child: Row(
+            children: [
+              Icon(Icons.visibility_off_rounded, color: _gold),
+              SizedBox(width: 12),
+              Text('Hidden Chats', style: TextStyle(color: _textPrimary)),
+            ],
+          ),
+        ),
       ],
     ).then((value) {
       if (value == 'group') {
         debugPrint('Create Group tapped');
       } else if (value == 'channel') {
         debugPrint('Create Channel tapped');
+      } else if (value == 'hiddenChats') {
+        _navigateToHiddenChats();
       }
     });
   }
@@ -323,6 +682,72 @@ class _MessagePageState extends State<MessagePage> {
           GestureDetector(
             onTapDown: (details) => _showMenuOptions(context, details),
             child: const _LuxuryIconButton(icon: Icons.more_horiz_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelectionToolbar() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF111626),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${_selectedConversationIds.length} selected',
+              style: const TextStyle(
+                color: _textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            onPressed: _batchTogglePinSelected,
+            icon: const Icon(Icons.push_pin_rounded, color: _purpleSoft),
+            tooltip: 'Pin/Unpin selected',
+          ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            onPressed: _batchToggleImportantSelected,
+            icon: const Icon(Icons.star_rounded, color: _gold),
+            tooltip: 'Mark/Unmark important',
+          ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            onPressed: () async {
+              await _batchHideSelected();
+            },
+            icon: const Icon(
+              Icons.visibility_off_rounded,
+              color: _textSecondary,
+            ),
+            tooltip: 'Hide selected',
+          ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            onPressed: () async {
+              await _batchDeleteSelected();
+            },
+            icon: const Icon(
+              Icons.delete_outline_rounded,
+              color: Colors.redAccent,
+            ),
+            tooltip: 'Delete selected',
+          ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            onPressed: _clearSelection,
+            icon: const Icon(Icons.clear_rounded, color: _textSecondary),
+            tooltip: 'Clear selection',
           ),
         ],
       ),
@@ -471,6 +896,39 @@ class _MessagePageState extends State<MessagePage> {
     );
   }
 
+  void _navigateToHiddenChats() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => HiddenChatsPage(
+          hiddenConversations: hiddenConversations,
+          onUnhide: _unhideConversation,
+          onOpenChat: (conversation) async {
+            final userName = conversation['username'] ?? 'Unknown User';
+            final userId = conversation['userId'] ?? '';
+            final userImage = getAbsoluteImageUrl(
+              conversation['profilePicture'] as String?,
+            );
+            final conversationUpdated = await Navigator.push<bool>(
+              context,
+              MaterialPageRoute(
+                builder: (context) => ChatPage(
+                  userName: userName,
+                  otherUserId: userId,
+                  userImage: userImage.isNotEmpty ? userImage : null,
+                  isVerified: _isUserVerified(conversation),
+                ),
+              ),
+            );
+            if (conversationUpdated == true) {
+              _loadConversations();
+            }
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildConversationList() {
     return ScrollConfiguration(
       behavior: const _NoStretchScrollBehavior(),
@@ -505,6 +963,7 @@ class _MessagePageState extends State<MessagePage> {
               lastMessage: lastMessage,
               timestamp: timestamp,
               userImage: userImage.isNotEmpty ? userImage : null,
+              isVerified: _isUserVerified(conversation),
               isPinned: _pinnedConversationIds.contains(
                 conversation['conversationId']?.toString() ?? '',
               ),
@@ -512,6 +971,12 @@ class _MessagePageState extends State<MessagePage> {
                 conversation['conversationId']?.toString() ?? '',
               ),
               onTap: () async {
+                final conversationId =
+                    conversation['conversationId']?.toString() ?? '';
+                if (_isSelectionModeActive) {
+                  _toggleConversationSelection(conversationId);
+                  return;
+                }
                 final conversationUpdated = await Navigator.push<bool>(
                   context,
                   MaterialPageRoute(
@@ -519,6 +984,7 @@ class _MessagePageState extends State<MessagePage> {
                       userName: userName,
                       otherUserId: userId,
                       userImage: userImage,
+                      isVerified: _isUserVerified(conversation),
                     ),
                   ),
                 );
@@ -526,6 +992,14 @@ class _MessagePageState extends State<MessagePage> {
                   _loadConversations();
                 }
               },
+              onLongPress: () {
+                _toggleConversationSelection(
+                  conversation['conversationId']?.toString() ?? '',
+                );
+              },
+              isSelected: _selectedConversationIds.contains(
+                conversation['conversationId']?.toString() ?? '',
+              ),
               onPin: () => _togglePinConversation(
                 conversation['conversationId']?.toString() ?? '',
               ),
@@ -634,8 +1108,13 @@ class _MessagePageState extends State<MessagePage> {
           child: Column(
             children: [
               _buildHeader(),
+              if (_isSelectionModeActive) _buildSelectionToolbar(),
               _buildSearchBar(),
-              const FilterSection(),
+              FilterSection(
+                selectedDate: _filterDate,
+                activeFilter: _activeFilter,
+                onFilterSelected: _setFilter,
+              ),
               if (_showRequestMessage)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
@@ -689,7 +1168,10 @@ class ChatUserTile extends StatelessWidget {
   final String timestamp;
   final bool isPinned;
   final bool isImportant;
+  final bool isSelected;
+  final bool isVerified;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback onPin;
   final VoidCallback onImportant;
   final VoidCallback onHide;
@@ -701,11 +1183,14 @@ class ChatUserTile extends StatelessWidget {
     required this.userId,
     required this.conversationId,
     this.userImage,
+    this.isVerified = false,
     required this.onTap,
+    this.onLongPress,
     required this.lastMessage,
     required this.timestamp,
     this.isPinned = false,
     this.isImportant = false,
+    this.isSelected = false,
     required this.onPin,
     required this.onImportant,
     required this.onHide,
@@ -740,13 +1225,18 @@ class ChatUserTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Ink(
           padding: const EdgeInsets.fromLTRB(13, 13, 7, 13),
           decoration: BoxDecoration(
-            color: const Color(0xFF111626),
+            color: isSelected
+                ? const Color(0xFF1F1640)
+                : const Color(0xFF111626),
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: isPinned || isImportant
+              color: isSelected
+                  ? const Color(0xFFA78BFA)
+                  : isPinned || isImportant
                   ? const Color(0xFF49367A)
                   : const Color(0xFF252C42),
             ),
@@ -800,15 +1290,25 @@ class ChatUserTile extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            userName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFFF7F7FB),
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  userName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Color(0xFFF7F7FB),
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (isVerified) ...[
+                                const SizedBox(width: 5),
+                                const VerifiedBadge(size: 15),
+                              ],
+                            ],
                           ),
                         ),
                         Text(
@@ -970,7 +1470,16 @@ class ChatUserTile extends StatelessWidget {
 }
 
 class FilterSection extends StatefulWidget {
-  const FilterSection({super.key});
+  final DateTime? selectedDate;
+  final FilterType activeFilter;
+  final void Function(FilterType filter, [DateTime? date]) onFilterSelected;
+
+  const FilterSection({
+    super.key,
+    required this.selectedDate,
+    required this.activeFilter,
+    required this.onFilterSelected,
+  });
 
   @override
   State<FilterSection> createState() => _FilterSectionState();
@@ -982,7 +1491,6 @@ class _FilterSectionState extends State<FilterSection> {
   void _showFilterMenu(BuildContext context, Offset tapPosition) async {
     final RenderBox overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox;
-    final messenger = ScaffoldMessenger.of(context);
 
     final selected = await showMenu<String>(
       context: context,
@@ -1053,16 +1561,30 @@ class _FilterSectionState extends State<FilterSection> {
             ],
           ),
         ),
+        PopupMenuItem(
+          value: 'Clear',
+          child: Row(
+            children: [
+              Icon(Icons.clear_all_rounded, size: 19, color: Color(0xFF9CA5BA)),
+              SizedBox(width: 10),
+              Text('Clear Filter', style: TextStyle(color: Color(0xFFF7F7FB))),
+            ],
+          ),
+        ),
       ],
     );
 
     if (selected != null) {
       if (selected == 'Date') {
         _openDateBottomSheet();
-      } else {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Selected Filter: $selected')),
-        );
+      } else if (selected == 'Non follower') {
+        widget.onFilterSelected(FilterType.nonFollower);
+      } else if (selected == 'Following') {
+        widget.onFilterSelected(FilterType.following);
+      } else if (selected == 'Unseen') {
+        widget.onFilterSelected(FilterType.unseen);
+      } else if (selected == 'Clear') {
+        widget.onFilterSelected(FilterType.none);
       }
     }
   }
@@ -1072,7 +1594,7 @@ class _FilterSectionState extends State<FilterSection> {
       context: context,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF111626),
-      barrierColor: Colors.black.withOpacity(0.72),
+      barrierColor: Colors.black.withValues(alpha: 0.72),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -1133,6 +1655,7 @@ class _FilterSectionState extends State<FilterSection> {
                         setState(() {
                           _selectedDate = date;
                         });
+                        widget.onFilterSelected(FilterType.date, date);
                         Navigator.pop(context);
                       },
                     ),
@@ -1150,80 +1673,106 @@ class _FilterSectionState extends State<FilterSection> {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          GestureDetector(
-            onTapDown: (details) {
-              _showFilterMenu(context, details.globalPosition);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: const Color(0xFF111626),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFF252C42)),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.tune_rounded, size: 17, color: Color(0xFFA78BFA)),
-                  SizedBox(width: 7),
-                  Text(
-                    'Filter By',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFFF7F7FB),
-                    ),
+          Row(
+            children: [
+              GestureDetector(
+                onTapDown: (details) {
+                  _showFilterMenu(context, details.globalPosition);
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
                   ),
-                  SizedBox(width: 3),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 18,
-                    color: Color(0xFF858EA4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF111626),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFF252C42)),
                   ),
-                ],
-              ),
-            ),
-          ),
-          if (_selectedDate != null) ...[
-            const SizedBox(width: 9),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF211A38),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF49367A)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.event_available_rounded,
-                      size: 16,
-                      color: Color(0xFFD0C1FF),
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        DateFormat('dd MMM yyyy').format(_selectedDate!),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFFD8CBFF),
-                          fontWeight: FontWeight.w600,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.tune_rounded,
+                        size: 17,
+                        color: Color(0xFFA78BFA),
+                      ),
+                      SizedBox(width: 7),
+                      Text(
+                        'Filter By',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFF7F7FB),
                         ),
                       ),
-                    ),
-                  ],
+                      SizedBox(width: 3),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: Color(0xFF858EA4),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+              if (widget.activeFilter != FilterType.none) ...[
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF211A38),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFF49367A)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          widget.activeFilter == FilterType.date
+                              ? Icons.event_available_rounded
+                              : widget.activeFilter == FilterType.following
+                              ? Icons.people_alt_rounded
+                              : widget.activeFilter == FilterType.nonFollower
+                              ? Icons.person_off_rounded
+                              : Icons.visibility_off_rounded,
+                          size: 16,
+                          color: const Color(0xFFD0C1FF),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            widget.activeFilter == FilterType.date
+                                ? DateFormat(
+                                    'dd MMM yyyy',
+                                  ).format(widget.selectedDate!)
+                                : widget.activeFilter == FilterType.following
+                                ? 'Following'
+                                : widget.activeFilter == FilterType.nonFollower
+                                ? 'Non-follower'
+                                : 'Unseen',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFFD8CBFF),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ],
       ),
     );
@@ -1274,9 +1823,9 @@ class _StatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.11),
+        color: color.withValues(alpha: 0.11),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withOpacity(0.25)),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1312,5 +1861,200 @@ class _NoStretchScrollBehavior extends MaterialScrollBehavior {
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) {
     return const ClampingScrollPhysics();
+  }
+}
+
+class HiddenChatsPage extends StatelessWidget {
+  final List<Map<String, dynamic>> hiddenConversations;
+  final ValueChanged<String> onUnhide;
+  final Future<void> Function(Map<String, dynamic>) onOpenChat;
+
+  const HiddenChatsPage({
+    super.key,
+    required this.hiddenConversations,
+    required this.onUnhide,
+    required this.onOpenChat,
+  });
+
+  bool _isUserVerified(Map<dynamic, dynamic>? user) {
+    if (user == null) return false;
+    final status =
+        (user['verificationStatus'] ?? user['verification_status'] ?? '')
+            .toString()
+            .toLowerCase();
+    return status == 'verified' || user['isVerified'] == true;
+  }
+
+  String _formatTimestamp(String dateString) {
+    if (dateString.isEmpty) return '';
+    try {
+      final date = DateTime.parse(dateString);
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final yesterday = today.subtract(const Duration(days: 1));
+      final date2 = DateTime(date.year, date.month, date.day);
+
+      if (date2 == today) {
+        return DateFormat('HH:mm').format(date);
+      } else if (date2 == yesterday) {
+        return 'Yesterday';
+      } else {
+        return DateFormat('dd MMM').format(date);
+      }
+    } catch (e) {
+      return '';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF080B16),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF111626),
+        elevation: 0,
+        title: const Text(
+          'Hidden Chats',
+          style: TextStyle(color: Colors.white),
+        ),
+      ),
+      body: hiddenConversations.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 28),
+                child: Text(
+                  'No hidden chats yet. Hidden conversations will appear here until you unhide them.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFF9CA5BA), fontSize: 14),
+                ),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+              itemCount: hiddenConversations.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final conversation = hiddenConversations[index];
+                final userName = conversation['username'] ?? 'Unknown User';
+                final lastMessage =
+                    conversation['lastMessage'] ?? 'No messages yet';
+                final timestamp = conversation['lastMessageTime'] ?? '';
+                final userImage = getAbsoluteImageUrl(
+                  conversation['profilePicture'] as String?,
+                );
+
+                return Material(
+                  color: const Color(0xFF111626),
+                  borderRadius: BorderRadius.circular(22),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(22),
+                    onTap: () => onOpenChat(conversation),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 50,
+                            height: 50,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: const Color(0xFF211A38),
+                            ),
+                            child: userImage.isNotEmpty
+                                ? CircleAvatar(
+                                    backgroundImage: NetworkImage(userImage),
+                                  )
+                                : Center(
+                                    child: Text(
+                                      userName.isEmpty
+                                          ? '?'
+                                          : userName[0].toUpperCase(),
+                                      style: const TextStyle(
+                                        color: Color(0xFFD8CBFF),
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              userName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Color(0xFFF7F7FB),
+                                                fontSize: 15.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                          if (_isUserVerified(conversation)) ...[
+                                            const SizedBox(width: 5),
+                                            const VerifiedBadge(size: 15),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      _formatTimestamp(timestamp),
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: Color(0xFF858EA4),
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 7),
+                                Text(
+                                  lastMessage,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Color(0xFF9CA5BA),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () {
+                              final conversationId =
+                                  conversation['conversationId']?.toString() ??
+                                  '';
+                              if (conversationId.isNotEmpty) {
+                                onUnhide(conversationId);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Chat unhidden'),
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(
+                              Icons.visibility,
+                              color: Color(0xFF7EE2B8),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
   }
 }

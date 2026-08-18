@@ -39,7 +39,7 @@ class _LuxuryLoadingIndicatorState extends State<LuxuryLoadingIndicator>
             /// Background Line
             Container(
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(.08),
+                color: Colors.white.withValues(alpha: .08),
                 borderRadius: BorderRadius.circular(100),
               ),
             ),
@@ -64,7 +64,7 @@ class _LuxuryLoadingIndicatorState extends State<LuxuryLoadingIndicator>
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.deepPurpleAccent.withOpacity(.6),
+                          color: Colors.deepPurpleAccent.withValues(alpha: .6),
                           blurRadius: 20,
                           spreadRadius: 2,
                         ),

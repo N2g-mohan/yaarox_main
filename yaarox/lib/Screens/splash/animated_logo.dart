@@ -90,7 +90,7 @@ class _AnimatedLogoState extends State<AnimatedLogo>
 
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.deepPurpleAccent.withOpacity(.45),
+                        color: Colors.deepPurpleAccent.withValues(alpha: .45),
 
                         blurRadius: 220,
 
@@ -98,7 +98,7 @@ class _AnimatedLogoState extends State<AnimatedLogo>
                       ),
 
                       BoxShadow(
-                        color: Colors.blueAccent.withOpacity(.18),
+                        color: Colors.blueAccent.withValues(alpha: .18),
 
                         blurRadius: 220,
 
@@ -123,7 +123,7 @@ class _AnimatedLogoState extends State<AnimatedLogo>
 
                       border: Border.all(
                         width: 1.3,
-                        color: Colors.white.withOpacity(.15),
+                        color: Colors.white.withValues(alpha: .15),
                       ),
                     ),
                   ),
@@ -145,7 +145,7 @@ class _AnimatedLogoState extends State<AnimatedLogo>
                       border: Border.all(
                         width: 1,
 
-                        color: Colors.deepPurpleAccent.withOpacity(.45),
+                        color: Colors.deepPurpleAccent.withValues(alpha: .45),
                       ),
                     ),
                   ),
@@ -163,16 +163,16 @@ class _AnimatedLogoState extends State<AnimatedLogo>
 
                     gradient: RadialGradient(
                       colors: [
-                        Colors.white.withOpacity(.10),
+                        Colors.white.withValues(alpha: .10),
 
-                        Colors.white.withOpacity(.02),
+                        Colors.white.withValues(alpha: .02),
 
                         Colors.transparent,
                       ],
                     ),
 
                     border: Border.all(
-                      color: Colors.white.withOpacity(.18),
+                      color: Colors.white.withValues(alpha: .18),
                       width: 1,
                     ),
                   ),
@@ -190,17 +190,17 @@ class _AnimatedLogoState extends State<AnimatedLogo>
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        Colors.white.withOpacity(.08),
-                        Colors.white.withOpacity(.02),
+                        Colors.white.withValues(alpha: .08),
+                        Colors.white.withValues(alpha: .02),
                       ],
                     ),
                     border: Border.all(
-                      color: Colors.white.withOpacity(.12),
+                      color: Colors.white.withValues(alpha: .12),
                       width: 1.2,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.deepPurpleAccent.withOpacity(.35),
+                        color: Colors.deepPurpleAccent.withValues(alpha: .35),
                         blurRadius: 40,
                         spreadRadius: 8,
                       ),
