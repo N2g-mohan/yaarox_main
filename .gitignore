@@ -113,3 +113,11 @@ Thumbs.db
 *.tmp
 *.temp
 *.swp
+
+
+# =========================
+# Backend uploaded media
+# =========================
+yaarox_backend/uploads/
+yaarox_backend/uploads/images/
+yaarox_backend/uploads/videos/
