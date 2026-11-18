@@ -1,19 +1,19 @@
+
 # =========================
-# Flutter
+# Flutter / Dart
 # =========================
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
 .pub/
-build/
-.flutter-plugins
 .metadata
-
-# Generated
+build/
 **/generated_plugin_registrant.dart
 
+# =========================
 # Android
+# =========================
 android/.gradle/
 android/app/debug/
 android/app/profile/
@@ -22,159 +22,94 @@ android/local.properties
 android/key.properties
 android/**/captures/
 
+# =========================
 # iOS
+# =========================
 ios/Pods/
 ios/.symlinks/
 ios/Flutter/Flutter.framework
 ios/Flutter/Flutter.podspec
 
-# macOS
+# =========================
+# macOS / Linux / Windows
+# =========================
 macos/Pods/
-
-# Linux
 linux/flutter/ephemeral/
-
-# Windows
 windows/flutter/ephemeral/
-
-# Web
-build/web/
 
 # =========================
 # Node.js
 # =========================
 node_modules/
+.pnp/
+.pnp.js
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Environment
-.env
-.env.*
-!.env.example
-
-# Logs
-logs/
-*.log
-
-# Cache
-.cache/
-dist/
-coverage/
-
 # =========================
-# VS Code
-# =========================
-.vscode/
-
-# =========================
-# IntelliJ / Android Studio
-# =========================
-.idea/
-*.iml
-
-# =========================
-# OS Files
-# =========================
-.DS_Store
-Thumbs.db
-
-# =========================
-# Firebase
-# =========================
-firebase-debug.log
-.firestore/
-
-# =========================
-# Misc
-# =========================
-*.tmp
-*.swp
-
-# Dependencies
-node_modules/
-
-# Build output
-dist/
-build/
-
-# Environment variables / secrets
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-
-# Editor / IDE
-.vscode/
-.idea/
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Temporary files
-*.tmp
-*.temp
-
-# Coverage
-coverage/
-
-# Vite cache
-.vite/
-
-# Misc
-*.log
-
-
 # Environment variables
+# =========================
 .env
 .env.*
 !.env.example
 
-# Google OAuth credentials
+# =========================
+# Secrets / Credentials
+# =========================
 google/client_secret_*.json
 google/*client_secret*.json
-
-# Firebase credentials
+**/client_secret_*.json
 serviceAccountKey.json
 firebase-adminsdk*.json
-google-services.json
-GoogleService-Info.plist
-
-# Private keys and certificates
 *.pem
 *.key
 *.p12
 *.pfx
 
-# Dependencies
-node_modules/
-.pnp/
-.pnp.js
+# Firebase
+firebase-debug.log
+.firestore/
+google-services.json
+GoogleService-Info.plist
 
-# Build files
-build/
+# =========================
+# Tests - Do not push
+# =========================
+/yaarox_backend/tests/
+**/tests/
+
+# =========================
+# Build / Cache / Coverage
+# =========================
 dist/
-.dart_tool/
-.flutter-plugins
-.flutter-plugins-dependencies
+coverage/
+.cache/
+.vite/
 
-# IDE files
-.idea/
+# =========================
+# Logs
+# =========================
+logs/
+*.log
+
+# =========================
+# IDE / Editors
+# =========================
 .vscode/
+.idea/
 *.iml
 
+# =========================
 # OS files
+# =========================
 .DS_Store
 Thumbs.db
 
-# Logs
-*.log
+# =========================
+# Temporary files
+# =========================
+*.tmp
+*.temp
+*.swp
