@@ -5,6 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
 import 'auth_service.dart';
+import 'feed_config.dart';
+import '../Repositories/user_cache.dart';
+import '../Repositories/feed_cache.dart';
+import '../Providers/upload_status_controller.dart';
+import 'progress_multipart_request.dart';
 
 /// 📝 Posts Service
 class PostService {
@@ -19,15 +24,48 @@ class PostService {
   final String _baseUrl = '$baseUrl/posts';
 
   /// ✅ GET ALL POSTS
-  Future<ApiResponse<List<Map<String, dynamic>>>> getAllPosts() async {
+  Future<ApiResponse<List<Map<String, dynamic>>>> getAllPosts({
+    int limit = POST_PAGE_SIZE,
+    String? cursor,
+    bool useCache = true,
+  }) async {
     try {
+      final prefs = await SharedPreferences.getInstance();
       final token = await AuthService.getValidToken();
+      final interests =
+          prefs.getStringList('content_interests') ?? const <String>[];
       final headers = {'Content-Type': 'application/json'};
       if (token != null && token.isNotEmpty) {
         headers['Authorization'] = 'Bearer $token';
       }
 
-      final response = await http.get(Uri.parse(_baseUrl), headers: headers);
+      if (cursor == null && useCache && interests.isEmpty) {
+        final cached = await FeedCache().readPosts();
+        if (cached != null) {
+          return ApiResponse(
+            success: true,
+            data: cached.items,
+            nextCursor: cached.nextCursor,
+            hasMore: cached.hasMore,
+            statusCode: 200,
+          );
+        }
+      }
+
+      final safeLimit = limit.clamp(1, FEED_MAX_PAGE_SIZE);
+      final queryParameters = <String, String>{'limit': '$safeLimit'};
+      if (interests.isNotEmpty) {
+        queryParameters['interests'] = interests.join(',');
+      }
+      if (cursor != null && cursor.isNotEmpty) {
+        queryParameters['cursor'] = cursor;
+      }
+      final response = await http
+          .get(
+            Uri.parse(_baseUrl).replace(queryParameters: queryParameters),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 401) {
         await AuthService.handleUnauthorizedResponse(
@@ -37,19 +75,66 @@ class PostService {
         return ApiResponse(
           success: false,
           error: 'Session expired. Please login again.',
+          statusCode: response.statusCode,
+          errorType: ApiErrorType.unauthorized,
         );
       }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final posts = List<Map<String, dynamic>>.from(data['posts'] ?? []);
-        return ApiResponse(success: true, data: posts);
+        if (interests.isNotEmpty) {
+          posts.shuffle();
+        }
+        if (cursor == null) {
+          await FeedCache().writePosts(
+            items: posts,
+            nextCursor: data['nextCursor']?.toString(),
+            hasMore: data['hasMore'] == true,
+          );
+        }
+        return ApiResponse(
+          success: true,
+          data: posts,
+          statusCode: response.statusCode,
+          nextCursor: data['nextCursor']?.toString(),
+          hasMore: data['hasMore'] == true,
+        );
       } else {
-        return ApiResponse(success: false, error: 'Failed to fetch posts');
+        return ApiResponse(
+          success: false,
+          error: _feedErrorMessage(response.statusCode),
+          statusCode: response.statusCode,
+          errorType: _feedErrorType(response.statusCode),
+        );
       }
+    } on TimeoutException {
+      return ApiResponse(
+        success: false,
+        error: 'Request timed out.',
+        errorType: ApiErrorType.timeout,
+      );
     } catch (e) {
-      return ApiResponse(success: false, error: 'Connection error: $e');
+      return ApiResponse(
+        success: false,
+        error: 'Connection error: $e',
+        errorType: ApiErrorType.network,
+      );
     }
+  }
+
+  String _feedErrorMessage(int statusCode) {
+    if (statusCode == 403) return 'Access denied.';
+    if (statusCode == 429) return 'Too many requests.';
+    if (statusCode >= 500) return 'Server error.';
+    return 'Failed to fetch posts';
+  }
+
+  ApiErrorType _feedErrorType(int statusCode) {
+    if (statusCode == 403) return ApiErrorType.forbidden;
+    if (statusCode == 429) return ApiErrorType.rateLimited;
+    if (statusCode >= 500) return ApiErrorType.server;
+    return ApiErrorType.other;
   }
 
   /// ✅ CREATE POST
@@ -100,6 +185,8 @@ class PostService {
 
       if (response.statusCode == 201) {
         final data = jsonDecode(response.body);
+        await FeedCache.clearAllCaches();
+        await UserCache().invalidate();
         return ApiResponse(success: true, data: data['post']);
       } else {
         final error = jsonDecode(response.body);
@@ -115,8 +202,9 @@ class PostService {
 
   /// ✅ GET USER'S POSTS
   Future<ApiResponse<List<Map<String, dynamic>>>> getUserPosts(
-    String userId,
-  ) async {
+    String userId, {
+    bool forceRefresh = false,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
@@ -126,6 +214,11 @@ class PostService {
           success: false,
           error: 'No authentication token found',
         );
+      }
+
+      if (!forceRefresh) {
+        final cached = await UserCache().readPosts(userId);
+        if (cached != null) return ApiResponse(success: true, data: cached);
       }
 
       final url = userId.isNotEmpty
@@ -154,6 +247,7 @@ class PostService {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final posts = List<Map<String, dynamic>>.from(data['posts'] ?? []);
+        await UserCache().writePosts(userId, posts);
         return ApiResponse(success: true, data: posts);
       } else {
         return ApiResponse(success: false, error: 'Failed to fetch posts');
@@ -274,8 +368,9 @@ class PostService {
 
   /// ✅ RECORD POST VIEW
   Future<ApiResponse<Map<String, dynamic>>> recordPostView(
-    String postId,
-  ) async {
+    String postId, {
+    int duration = 2,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
@@ -293,6 +388,7 @@ class PostService {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
         },
+        body: jsonEncode({'duration': duration, 'source': 'detail'}),
       );
 
       if (response.statusCode == 401) {
@@ -450,8 +546,18 @@ class PostService {
         );
       }
 
-      // Create multipart request
-      var request = http.MultipartRequest('POST', Uri.parse(_baseUrl));
+      final uploadStatus = UploadStatusController.instance;
+      uploadStatus.start(
+        kind: 'Post',
+        title: caption.trim().isEmpty ? 'Post upload' : caption.trim(),
+      );
+      final request = ProgressMultipartRequest(
+        'POST',
+        Uri.parse(_baseUrl),
+        onProgress: (sentBytes, totalBytes) {
+          if (totalBytes > 0) uploadStatus.update(sentBytes / totalBytes);
+        },
+      );
 
       // Add headers
       request.headers['Authorization'] = 'Bearer $token';
@@ -499,6 +605,7 @@ class PostService {
 
       if (response.statusCode == 201) {
         final data = jsonDecode(responseBody);
+        uploadStatus.complete();
         return ApiResponse(success: true, data: data['post']);
       } else {
         String errorMessage = 'Failed to create post';
@@ -514,6 +621,7 @@ class PostService {
             errorMessage = responseBody.trim();
           }
         }
+        uploadStatus.fail(errorMessage);
         return ApiResponse(
           success: false,
           error: errorMessage.isNotEmpty
@@ -522,6 +630,7 @@ class PostService {
         );
       }
     } catch (e) {
+      UploadStatusController.instance.fail('Post upload failed');
       return ApiResponse(success: false, error: 'Upload error: $e');
     }
   }

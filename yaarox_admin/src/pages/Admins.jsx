@@ -303,7 +303,7 @@ export const Admins = () => {
             <select className="select-field" value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })}>
               <option value="moderator">Moderator — Content review only</option>
               <option value="admin">Admin — Full user & content management</option>
-              <option value="super_admin">Super Admin — System control & staff creation</option>
+              <option value="admin">Admin — System control & staff creation</option>
             </select>
           </div>
 
@@ -348,7 +348,7 @@ export const Admins = () => {
           <div className="form-group">
             <label className="form-label">New Role</label>
             <select className="select-field" value={newRole} onChange={(e) => setNewRole(e.target.value)}>
-              <option value="super_admin">Super Admin</option>
+              <option value="admin">Admin</option>
               <option value="admin">Admin</option>
               <option value="moderator">Moderator</option>
               <option value="user">User (Revoke staff access)</option>

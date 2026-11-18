@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
 import 'auth_service.dart';
+import '../Repositories/user_cache.dart';
 
 /// 👥 User Service
 class UserService {
@@ -17,11 +18,19 @@ class UserService {
   final String _baseUrl = '$baseUrl/auth';
 
   /// ✅ GET USER BY ID
-  Future<ApiResponse<Map<String, dynamic>>> getUserById(String userId) async {
+  Future<ApiResponse<Map<String, dynamic>>> getUserById(
+    String userId, {
+    bool forceRefresh = false,
+  }) async {
     try {
       final token = await AuthService.getValidToken();
       if (token == null) {
         return ApiResponse(success: false, error: 'Authentication required');
+      }
+
+      if (!forceRefresh) {
+        final cached = await UserCache().readProfile(userId);
+        if (cached != null) return ApiResponse(success: true, data: cached);
       }
 
       final response = await http.get(
@@ -45,7 +54,9 @@ class UserService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return ApiResponse(success: true, data: data['user']);
+        final user = Map<String, dynamic>.from(data['user'] ?? {});
+        await UserCache().writeProfile(userId, user);
+        return ApiResponse(success: true, data: user);
       } else {
         String errorMsg = 'Failed to fetch user (${response.statusCode})';
         try {
@@ -244,6 +255,89 @@ class UserService {
       } else {
         return ApiResponse(success: false, error: 'Failed to fetch following');
       }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<List<Map<String, dynamic>>>> getNearbyUsers({
+    double radiusKm = 10,
+  }) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+
+      final response = await http.get(
+        Uri.parse('$_baseUrl/nearby-users?radiusKm=$radiusKm'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(
+          success: true,
+          data: List<Map<String, dynamic>>.from(data['users'] ?? []),
+        );
+      }
+      final data = jsonDecode(response.body);
+      return ApiResponse(
+        success: false,
+        error: data['error']?.toString() ?? 'Unable to load nearby users',
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<void>> updateLocation({
+    required double latitude,
+    required double longitude,
+  }) async {
+    return _sendLocationRequest(
+      http.put(
+        Uri.parse('$_baseUrl/location'),
+        headers: await _authHeaders(),
+        body: jsonEncode({'latitude': latitude, 'longitude': longitude}),
+      ),
+    );
+  }
+
+  Future<ApiResponse<void>> resetLocation() async {
+    return _sendLocationRequest(
+      http.delete(
+        Uri.parse('$_baseUrl/location'),
+        headers: await _authHeaders(),
+      ),
+    );
+  }
+
+  Future<Map<String, String>> _authHeaders() async {
+    final token = await AuthService.getValidToken();
+    return {
+      'Authorization': 'Bearer ${token ?? ''}',
+      'Content-Type': 'application/json',
+    };
+  }
+
+  Future<ApiResponse<void>> _sendLocationRequest(
+    Future<http.Response> request,
+  ) async {
+    try {
+      final response = await request;
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(success: true);
+      }
+      final data = jsonDecode(response.body);
+      return ApiResponse(
+        success: false,
+        error: data['error']?.toString() ?? 'Unable to update location',
+        statusCode: response.statusCode,
+      );
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
     }

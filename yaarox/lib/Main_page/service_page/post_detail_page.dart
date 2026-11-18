@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../Api_services/api_config.dart';
 import '../../Api_services/post_service.dart';
@@ -53,6 +55,8 @@ class PostDetailPage extends StatefulWidget {
 class _PostDetailPageState extends State<PostDetailPage> {
   late Map<String, dynamic> _postData;
   late List<dynamic> imagesList;
+  late final PageController _imageController;
+  Timer? _imageTimer;
   int _currentImageIndex = 0;
 
   static const Color _background = Color(0xFF07090F);
@@ -69,8 +73,39 @@ class _PostDetailPageState extends State<PostDetailPage> {
     super.initState();
     _postData = Map<String, dynamic>.from(widget.post);
     imagesList = _normalizeImages(_postData);
+    _imageController = PageController();
+    _startImageTimer();
     _hydrateMissingPostDetails();
     _recordPostView();
+  }
+
+  void _startImageTimer() {
+    _imageTimer?.cancel();
+    if (imagesList.length < 2) return;
+    _imageTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _advanceImage(),
+    );
+  }
+
+  void _advanceImage() {
+    if (!mounted || !_imageController.hasClients || imagesList.length < 2) {
+      return;
+    }
+
+    final nextIndex = (_currentImageIndex + 1) % imagesList.length;
+    _imageController.animateToPage(
+      nextIndex,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  @override
+  void dispose() {
+    _imageTimer?.cancel();
+    _imageController.dispose();
+    super.dispose();
   }
 
   Future<void> _hydrateMissingPostDetails() async {
@@ -104,6 +139,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
         setState(() {
           _postData = {..._postData, ...incoming};
           imagesList = _normalizeImages(_postData);
+          _startImageTimer();
         });
       }
     }
@@ -132,6 +168,7 @@ class _PostDetailPageState extends State<PostDetailPage> {
         setState(() {
           _postData = {..._postData, ...incoming};
           imagesList = _normalizeImages(_postData);
+          _startImageTimer();
         });
       }
     }
@@ -524,11 +561,13 @@ class _PostDetailPageState extends State<PostDetailPage> {
                 children: [
                   if (imagesList.isNotEmpty)
                     PageView.builder(
+                      controller: _imageController,
                       itemCount: imagesList.length,
                       onPageChanged: (index) {
                         setState(() {
                           _currentImageIndex = index;
                         });
+                        _startImageTimer();
                       },
                       itemBuilder: (context, index) {
                         final rawImage = imagesList[index];

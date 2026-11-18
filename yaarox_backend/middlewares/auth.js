@@ -1,6 +1,17 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 
+const systemAdminUsername = (process.env.ADMIN_USERNAME || 'superadmin').toLowerCase();
+const systemAdminEmail = (process.env.ADMIN_EMAIL || 'admin@yaarox.com').toLowerCase();
+
+export const isSystemSuperAdmin = (user) => {
+  if (!user) return false;
+  const normalizedUsername = String(user.username || '').toLowerCase();
+  const normalizedEmail = String(user.email || '').toLowerCase();
+
+  return normalizedUsername === systemAdminUsername || normalizedEmail === systemAdminEmail;
+};
+
 const getJwtSecret = () => {
   const jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret) {
@@ -68,9 +79,21 @@ export const requireAdmin = (req, res, next) => {
     return res.status(401).json({ success: false, message: 'Authentication required' });
   }
 
-  const allowedRoles = ['moderator', 'admin', 'super_admin'];
+  const allowedRoles = ['moderator', 'admin'];
   if (!allowedRoles.includes(req.user.role)) {
     return res.status(403).json({ success: false, message: 'Access denied: Admin role required' });
+  }
+
+  next();
+};
+
+export const requireSystemSuperAdmin = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ success: false, message: 'Authentication required' });
+  }
+
+  if (!isSystemSuperAdmin(req.user)) {
+    return res.status(403).json({ success: false, message: 'Access denied: backend-configured system super admin required' });
   }
 
   next();

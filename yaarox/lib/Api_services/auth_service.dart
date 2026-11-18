@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
+import '../Repositories/user_cache.dart';
 
 /// 📌 Authentication Service (Singleton)
 class AuthService {
@@ -26,6 +26,16 @@ class AuthService {
     final message = (error ?? '').trim();
     final normalized = message.toLowerCase();
 
+    if (normalized.contains('google sign-in') ||
+        normalized.contains('allowed') ||
+        normalized.contains('at least') ||
+        normalized.contains('must contain') ||
+        normalized.contains('sequential') ||
+        normalized.contains('repeated') ||
+        normalized.contains('common')) {
+      return message;
+    }
+
     if (normalized.contains('user does not exist') ||
         normalized.contains('user not found') ||
         normalized.contains('no user')) {
@@ -34,8 +44,7 @@ class AuthService {
 
     if (normalized.contains('wrong username') ||
         normalized.contains('invalid credentials') ||
-        normalized.contains('incorrect') ||
-        normalized.contains('password')) {
+        normalized.contains('incorrect')) {
       return 'Wrong username or password.';
     }
 
@@ -181,10 +190,13 @@ class AuthService {
   }
 
   /// ✅ GET PROFILE (Protected)
-  Future<ApiResponse<Map<String, dynamic>>> getProfile() async {
+  Future<ApiResponse<Map<String, dynamic>>> getProfile({
+    bool forceRefresh = false,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
+      final userId = prefs.getString('userId');
 
       debugPrint(
         '🔑 getProfile token: ${token != null ? '${token.substring(0, token.length > 20 ? 20 : token.length)}...' : 'NULL'}',
@@ -195,6 +207,11 @@ class AuthService {
           success: false,
           error: 'No authentication token found',
         );
+      }
+
+      if (!forceRefresh && userId != null && userId.isNotEmpty) {
+        final cached = await UserCache().readProfile(userId);
+        if (cached != null) return ApiResponse(success: true, data: cached);
       }
 
       final response = await http.get(
@@ -220,7 +237,11 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return ApiResponse(success: true, data: data['user']);
+        final user = Map<String, dynamic>.from(data['user'] ?? {});
+        if (userId != null && userId.isNotEmpty) {
+          await UserCache().writeProfile(userId, user);
+        }
+        return ApiResponse(success: true, data: user);
       } else {
         String errorMsg = 'Failed to fetch profile (${response.statusCode})';
         try {
@@ -282,6 +303,77 @@ class AuthService {
   Future<String?> getUserId() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('userId');
+  }
+
+  /// ✅ UPDATE CHAT SECURITY SETTINGS (Protected)
+  Future<ApiResponse<Map<String, dynamic>>> updateChatSecurity({
+    bool? chatScreenshotProtection,
+    bool? chatSeenStatus,
+    bool? chatAutoDelete,
+    int? chatAutoDeleteMinutes,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final payload = <String, dynamic>{};
+      if (chatScreenshotProtection != null) {
+        payload['chatScreenshotProtection'] = chatScreenshotProtection;
+      }
+      if (chatSeenStatus != null) {
+        payload['chatSeenStatus'] = chatSeenStatus;
+      }
+      if (chatAutoDelete != null) {
+        payload['chatAutoDelete'] = chatAutoDelete;
+      }
+      if (chatAutoDeleteMinutes != null) {
+        payload['chatAutoDeleteMinutes'] = chatAutoDeleteMinutes;
+      }
+
+      if (payload.isEmpty) {
+        return ApiResponse(success: false, error: 'No chat setting provided');
+      }
+
+      final response = await http.put(
+        Uri.parse('$_baseUrl/chat-security'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode(payload),
+      );
+
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.updateChatSecurity',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(success: true, data: data['chatSecurity'] ?? data);
+      }
+
+      final error = jsonDecode(response.body);
+      return ApiResponse(
+        success: false,
+        error: error['error'] ?? 'Failed to update chat security settings',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
   }
 
   /// ✅ UPDATE PROFILE (Protected)
@@ -382,7 +474,68 @@ class AuthService {
       final error = jsonDecode(response.body);
       return ApiResponse(
         success: false,
-        error: error['error'] ?? 'Failed to request verification',
+        error:
+            error['message'] ??
+            error['error'] ??
+            'Failed to request verification',
+      );
+    } catch (e) {
+      if (_isNoInternetException(e)) {
+        return ApiResponse(
+          success: false,
+          error: 'Internet connection not available.',
+        );
+      }
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> cancelVerificationRequest({
+    required String reason,
+  }) async {
+    try {
+      final token = await getToken();
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/cancel-verification-request'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'reason': reason}),
+      );
+
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.cancelVerificationRequest',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+
+      final body = jsonDecode(response.body);
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(body['data'] ?? {}),
+        );
+      }
+
+      return ApiResponse(
+        success: false,
+        error:
+            body['message'] ??
+            body['error'] ??
+            'Failed to cancel verification request',
       );
     } catch (e) {
       if (_isNoInternetException(e)) {
@@ -566,6 +719,141 @@ class AuthService {
       }
     } catch (e) {
       return ApiResponse(success: false, error: 'Upload error: $e');
+    }
+  }
+
+  /// ✅ GOOGLE AUTH (Login / Signup)
+  Future<ApiResponse<Map<String, dynamic>>> googleAuth({
+    required String idToken,
+    String? username,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/google'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'idToken': idToken,
+          if (username != null && username.isNotEmpty) 'username': username,
+        }),
+      );
+
+      final bodyData = jsonDecode(response.body);
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        if (bodyData['success'] == true) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('token', bodyData['token']);
+          await prefs.setString('userId', bodyData['user']['id']);
+
+          return ApiResponse(
+            success: true,
+            data: Map<String, dynamic>.from(bodyData),
+          );
+        } else if (bodyData['requiresLinking'] == true) {
+          return ApiResponse(
+            success: false,
+            data: Map<String, dynamic>.from(bodyData),
+            error: bodyData['message'] ?? 'Account linking required.',
+          );
+        }
+      }
+
+      String errorMessage =
+          bodyData['error'] ?? bodyData['message'] ?? 'Server error.';
+      return ApiResponse(success: false, error: _mapAuthError(errorMessage));
+    } catch (e) {
+      if (_isNoInternetException(e)) {
+        return ApiResponse(
+          success: false,
+          error: 'Internet connection not available.',
+        );
+      }
+      return ApiResponse(success: false, error: 'Server error.');
+    }
+  }
+
+  /// ✅ LINK GOOGLE ACCOUNT
+  Future<ApiResponse<Map<String, dynamic>>> linkGoogleAccount({
+    required String idToken,
+  }) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/google/link'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'idToken': idToken}),
+      );
+
+      final bodyData = jsonDecode(response.body);
+
+      if (response.statusCode == 200 && bodyData['success'] == true) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('token', bodyData['token']);
+        await prefs.setString('userId', bodyData['user']['id']);
+
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(bodyData['user']),
+        );
+      }
+
+      String errorMessage =
+          bodyData['error'] ??
+          bodyData['message'] ??
+          'Failed to link Google account.';
+      return ApiResponse(success: false, error: _mapAuthError(errorMessage));
+    } catch (e) {
+      if (_isNoInternetException(e)) {
+        return ApiResponse(
+          success: false,
+          error: 'Internet connection not available.',
+        );
+      }
+      return ApiResponse(success: false, error: 'Server error.');
+    }
+  }
+
+  /// ✅ SETUP PASSWORD (Optional password creation for Google users)
+  Future<ApiResponse<Map<String, dynamic>>> setupPassword({
+    required String password,
+  }) async {
+    try {
+      final token = await getToken();
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.post(
+        Uri.parse('$_baseUrl/setup-password'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'password': password}),
+      );
+
+      final bodyData = jsonDecode(response.body);
+
+      if (response.statusCode == 200 && bodyData['success'] == true) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(bodyData['user']),
+        );
+      }
+
+      String errorMessage =
+          bodyData['error'] ?? bodyData['message'] ?? 'Failed to set password.';
+      return ApiResponse(success: false, error: _mapAuthError(errorMessage));
+    } catch (e) {
+      if (_isNoInternetException(e)) {
+        return ApiResponse(
+          success: false,
+          error: 'Internet connection not available.',
+        );
+      }
+      return ApiResponse(success: false, error: 'Server error.');
     }
   }
 }

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:screen_security/screen_security.dart';
 import 'package:video_player/video_player.dart';
 import '../Api_services/auth_service.dart';
 import '../Api_services/api_config.dart';
@@ -14,12 +15,14 @@ import '../Main_page/profile_page.dart';
 import '../Main_page/home_page.dart';
 import '../Main_page/service_page/post_detail_page.dart';
 import '../Main_page/reels_feature/reel_detail_page.dart';
+import 'setting_page.dart';
 
 class ChatPage extends StatefulWidget {
   final String userName;
   final String otherUserId;
   final String? userImage;
   final bool isVerified;
+  final bool isDeveloperChat;
 
   const ChatPage({
     super.key,
@@ -27,6 +30,7 @@ class ChatPage extends StatefulWidget {
     required this.otherUserId,
     this.userImage,
     this.isVerified = false,
+    this.isDeveloperChat = false,
   });
 
   @override
@@ -36,12 +40,14 @@ class ChatPage extends StatefulWidget {
 class _ChatPageState extends State<ChatPage> {
   final MessageService _messageService = MessageService();
   final AuthService _authService = AuthService();
+  final ScreenSecurity _screenSecurity = ScreenSecurity();
 
   bool isCoupleChatEnabled = false;
   bool isPrivateChatEnabled = false;
   bool isLoading = true;
   bool isSending = false;
   bool _conversationChanged = false;
+  bool _remoteSeenStatusEnabled = true;
 
   String? _currentUserId;
 
@@ -56,8 +62,6 @@ class _ChatPageState extends State<ChatPage> {
   final Map<String, Timer> _disappearingTimers = {};
 
   String? _highlightedMessageId;
-  Duration? _disappearingDuration;
-  String _disappearingLabel = 'Off';
 
   static const Color _background = Color(0xFF07090F);
   static const Color _surface = Color(0xFF11141D);
@@ -75,8 +79,22 @@ class _ChatPageState extends State<ChatPage> {
     _initializeChat();
   }
 
+  Future<void> _applyChatScreenshotSecurity(bool enabled) async {
+    try {
+      if (enabled) {
+        await _screenSecurity.enable();
+      } else {
+        await _screenSecurity.disable();
+      }
+    } catch (_) {
+      debugPrint('[chat security] unable to set screenshot protection state');
+    }
+  }
+
   @override
   void dispose() {
+    unawaited(_applyChatScreenshotSecurity(false));
+
     _chatSearchController.dispose();
     _messageScrollController.dispose();
     for (final timer in _disappearingTimers.values) {
@@ -108,11 +126,21 @@ class _ChatPageState extends State<ChatPage> {
     if (!mounted) return;
 
     if (response.success && response.data != null) {
+      final bool chatScreenshotProtection =
+          (response.metadata?['chatScreenshotProtection'] ?? false) == true;
+      final bool chatSeenStatusEnabled =
+          (response.metadata?['chatSeenStatus'] ?? true) == true;
+
+      _remoteSeenStatusEnabled = chatSeenStatusEnabled;
+      await _applyChatScreenshotSecurity(chatScreenshotProtection);
+      if (!mounted) return;
+
       setState(() {
         messages = List<Map<String, dynamic>>.from(response.data!);
         _sortMessagesChronologically();
         isLoading = false;
       });
+      await _markUnreadIncomingMessagesAsRead();
       _scrollToBottom();
     } else {
       setState(() {
@@ -128,6 +156,30 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
+  Future<void> _markUnreadIncomingMessagesAsRead() async {
+    if (_currentUserId == null || messages.isEmpty) return;
+
+    for (final message in messages) {
+      final sender = message['senderId'];
+      final senderId = sender is Map<String, dynamic>
+          ? sender['_id']?.toString()
+          : sender?.toString();
+      final messageId = message['_id']?.toString();
+      final bool isIncoming = senderId != null && senderId != _currentUserId;
+      final bool isUnread = message['isRead'] != true;
+
+      if (!isIncoming || !isUnread || messageId == null || messageId.isEmpty) {
+        continue;
+      }
+
+      final response = await _messageService.markAsRead(messageId);
+      if (response.success && mounted) {
+        message['isRead'] = true;
+        message['readAt'] = DateTime.now().toIso8601String();
+      }
+    }
+  }
+
   Future<void> _sendMessage(
     String content, {
     String messageType = 'text',
@@ -135,7 +187,11 @@ class _ChatPageState extends State<ChatPage> {
     String? postId,
     String? reelId,
   }) async {
-    if (content.isEmpty &&
+    final outgoingContent = widget.isDeveloperChat && messageType == 'text'
+        ? '[YaaroX Developer Request]\n${content.trim()}'
+        : content;
+
+    if (outgoingContent.isEmpty &&
         attachment == null &&
         postId == null &&
         reelId == null) {
@@ -153,8 +209,10 @@ class _ChatPageState extends State<ChatPage> {
 
     final response = await _messageService.sendMessage(
       receiverId: widget.otherUserId,
-      content: content,
-      messageType: messageType,
+      content: outgoingContent,
+      messageType: widget.isDeveloperChat && messageType == 'text'
+          ? 'feature_request'
+          : messageType,
       attachment: attachment,
       postId: postId,
       reelId: reelId,
@@ -180,9 +238,6 @@ class _ChatPageState extends State<ChatPage> {
       debugPrint(
         '[chat send] stage 8: UI rebuild queued; message count=${messages.length}',
       );
-      if (_disappearingDuration != null) {
-        _scheduleDisappearingTimer(newMessage, _disappearingDuration!);
-      }
     } else if (response.error != null) {
       ScaffoldMessenger.of(
         context,
@@ -353,6 +408,33 @@ class _ChatPageState extends State<ChatPage> {
               child: InkWell(
                 borderRadius: BorderRadius.circular(18),
                 onTap: () {
+                  if (widget.isDeveloperChat) {
+                    showDialog<void>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        backgroundColor: _surfaceLight,
+                        title: const Text(
+                          'YaaroX Developer',
+                          style: TextStyle(color: _textPrimary),
+                        ),
+                        content: const Text(
+                          'This is super admin chat profile are not available.',
+                          style: TextStyle(color: _textSecondary),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialogContext),
+                            child: const Text(
+                              'OK',
+                              style: TextStyle(color: _luxuryGold),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                    return;
+                  }
+
                   Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -545,14 +627,6 @@ class _ChatPageState extends State<ChatPage> {
           ),
         ),
         PopupMenuItem<String>(
-          value: 'disappear',
-          child: _buildMenuItem(
-            icon: Icons.timer_off_outlined,
-            iconColor: const Color(0xFFF3A45D),
-            title: 'Disappearing Message',
-          ),
-        ),
-        PopupMenuItem<String>(
           value: 'private',
           child: _buildMenuItem(
             icon: Icons.lock_outline_rounded,
@@ -560,6 +634,14 @@ class _ChatPageState extends State<ChatPage> {
             title: isPrivateChatEnabled
                 ? 'Disable Private Chat'
                 : 'Enable Private Chat',
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'chat_control',
+          child: _buildMenuItem(
+            icon: Icons.settings_rounded,
+            iconColor: _luxuryGold,
+            title: 'Chat Control',
           ),
         ),
       ],
@@ -577,12 +659,38 @@ class _ChatPageState extends State<ChatPage> {
       _showChatSearchDialog();
     } else if (selected == 'calendar') {
       _showCalendarSync();
-    } else if (selected == 'disappear') {
-      _showDisappearingMessageDialog();
     } else if (selected == 'private') {
       setState(() {
         isPrivateChatEnabled = !isPrivateChatEnabled;
       });
+    } else if (selected == 'chat_control') {
+      Navigator.push(
+        context,
+        PageRouteBuilder(
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              SettingsPage(openChatSettings: true),
+          transitionDuration: const Duration(milliseconds: 520),
+          reverseTransitionDuration: const Duration(milliseconds: 380),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            final fadeTween = Tween<double>(
+              begin: 0.0,
+              end: 1.0,
+            ).chain(CurveTween(curve: Curves.easeOutCubic));
+            final slideTween = Tween<Offset>(
+              begin: const Offset(0.92, 0.0),
+              end: Offset.zero,
+            ).chain(CurveTween(curve: Curves.easeOutCubic));
+
+            return FadeTransition(
+              opacity: animation.drive(fadeTween),
+              child: SlideTransition(
+                position: animation.drive(slideTween),
+                child: child,
+              ),
+            );
+          },
+        ),
+      );
     }
   }
 
@@ -912,192 +1020,6 @@ class _ChatPageState extends State<ChatPage> {
     }
 
     _scrollToMessage(candidate['_id']?.toString() ?? '');
-  }
-
-  void _showDisappearingMessageDialog() {
-    final options = [
-      {'label': 'Off', 'duration': null},
-      {'label': '6 hours', 'duration': const Duration(hours: 6)},
-      {'label': '12 hours', 'duration': const Duration(hours: 12)},
-      {'label': '24 hours', 'duration': const Duration(hours: 24)},
-      {'label': 'Custom', 'duration': 'custom'},
-    ];
-
-    showDialog<void>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.72),
-      builder: (context) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 22),
-          child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: _surfaceLight,
-              borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: _luxuryGold.withValues(alpha: 0.16)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Disappearing messages',
-                  style: TextStyle(
-                    color: _textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ...options.map((option) {
-                  return ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    tileColor: _surface.withValues(alpha: 0.9),
-                    title: Text(
-                      option['label'].toString(),
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    trailing: option['label'] == _disappearingLabel
-                        ? const Icon(Icons.check, color: Color(0xFFD9B66F))
-                        : null,
-                    onTap: () async {
-                      Navigator.pop(context);
-                      if (option['duration'] == 'custom') {
-                        final custom = await _showCustomDurationDialog();
-                        if (custom != null) {
-                          setState(() {
-                            _disappearingDuration = custom;
-                            _disappearingLabel = _formatDurationLabel(custom);
-                          });
-                        }
-                        return;
-                      }
-                      setState(() {
-                        _disappearingDuration = option['duration'] as Duration?;
-                        _disappearingLabel = option['label'].toString();
-                      });
-                    },
-                  );
-                }),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Future<Duration?> _showCustomDurationDialog() async {
-    final TextEditingController hoursController = TextEditingController();
-    final TextEditingController minutesController = TextEditingController();
-    Duration? result;
-
-    await showDialog<void>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.72),
-      builder: (context) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 22),
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: _surfaceLight,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: _luxuryGold.withValues(alpha: 0.16)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Custom duration',
-                  style: TextStyle(
-                    color: _textPrimary,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: hoursController,
-                        keyboardType: TextInputType.number,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          labelText: 'Hours',
-                          labelStyle: const TextStyle(color: Colors.white54),
-                          filled: true,
-                          fillColor: _surface.withValues(alpha: 0.92),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: TextField(
-                        controller: minutesController,
-                        keyboardType: TextInputType.number,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          labelText: 'Minutes',
-                          labelStyle: const TextStyle(color: Colors.white54),
-                          filled: true,
-                          fillColor: _surface.withValues(alpha: 0.92),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: () {
-                    final hours =
-                        int.tryParse(hoursController.text.trim()) ?? 0;
-                    final minutes =
-                        int.tryParse(minutesController.text.trim()) ?? 0;
-                    if (hours == 0 && minutes == 0) {
-                      Navigator.pop(context);
-                      return;
-                    }
-                    result = Duration(hours: hours, minutes: minutes);
-                    Navigator.pop(context);
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _luxuryGold,
-                    foregroundColor: Colors.black,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: const Text('Set duration'),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    return result;
-  }
-
-  String _formatDurationLabel(Duration duration) {
-    if (duration.inHours >= 1 && duration.inMinutes % 60 == 0) {
-      return '${duration.inHours} hours';
-    }
-    return '${duration.inHours}h ${duration.inMinutes.remainder(60)}m';
   }
 
   List<Map<String, dynamic>> _searchChatMessages(String query) {
@@ -1543,28 +1465,6 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  void _scheduleDisappearingTimer(
-    Map<String, dynamic> message,
-    Duration duration,
-  ) {
-    final messageId = message['_id']?.toString() ?? '';
-    if (messageId.isEmpty) return;
-    if (_disappearingTimers.containsKey(messageId)) {
-      _disappearingTimers[messageId]?.cancel();
-    }
-
-    final timer = Timer(duration, () {
-      if (!mounted) return;
-      setState(() {
-        deletedMessageIds.add(messageId);
-      });
-      _disappearingTimers.remove(messageId);
-      _messageService.deleteMessage(messageId);
-    });
-
-    _disappearingTimers[messageId] = timer;
-  }
-
   Widget _buildLoadingState() {
     return Center(
       child: Container(
@@ -1997,124 +1897,258 @@ class _ChatPageState extends State<ChatPage> {
                             ),
                           ],
                         ),
-                  child: mediaContent != null
-                      ? _buildMediaBubble(mediaContent, isMine)
-                      : stickerText != null
-                      ? _buildStickerBubble(stickerText)
-                      : shareLink != null
-                      ? FutureBuilder<Map<String, dynamic>?>(
-                          future: _loadSharedContent(
-                            shareLink['type'] ?? '',
-                            shareLink['id'] ?? '',
-                          ),
-                          builder: (context, snapshot) {
-                            final sharedData = snapshot.data;
-                            final isLoading =
-                                snapshot.connectionState ==
-                                ConnectionState.waiting;
-                            final isPost = shareLink['type'] == 'post';
-                            final title = sharedData != null
-                                ? (isPost
-                                      ? sharedData['caption']?.toString() ??
-                                            sharedData['title']?.toString() ??
-                                            'Shared a post'
-                                      : sharedData['caption']?.toString() ??
-                                            sharedData['title']?.toString() ??
-                                            'Shared a reel')
-                                : (isPost ? 'Shared a post' : 'Shared a reel');
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      mediaContent != null
+                          ? _buildMediaBubble(mediaContent, isMine)
+                          : stickerText != null
+                          ? _buildStickerBubble(stickerText)
+                          : shareLink != null
+                          ? FutureBuilder<Map<String, dynamic>?>(
+                              future: _loadSharedContent(
+                                shareLink['type'] ?? '',
+                                shareLink['id'] ?? '',
+                              ),
+                              builder: (context, snapshot) {
+                                final sharedData = snapshot.data;
+                                final isLoading =
+                                    snapshot.connectionState ==
+                                    ConnectionState.waiting;
+                                final isPost = shareLink['type'] == 'post';
+                                final title = sharedData != null
+                                    ? (isPost
+                                          ? sharedData['caption']?.toString() ??
+                                                sharedData['title']
+                                                    ?.toString() ??
+                                                'Shared a post'
+                                          : sharedData['caption']?.toString() ??
+                                                sharedData['title']
+                                                    ?.toString() ??
+                                                'Shared a reel')
+                                    : (isPost
+                                          ? 'Shared a post'
+                                          : 'Shared a reel');
 
-                            final imageValue = sharedData != null
-                                ? (isPost
-                                      ? _extractPostPreviewImage(sharedData)
-                                      : _extractReelPreviewImage(sharedData))
-                                : '';
+                                final imageValue = sharedData != null
+                                    ? (isPost
+                                          ? _extractPostPreviewImage(sharedData)
+                                          : _extractReelPreviewImage(
+                                              sharedData,
+                                            ))
+                                    : '';
 
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(
-                                      isPost
-                                          ? Icons.image_rounded
-                                          : Icons.ondemand_video_rounded,
-                                      size: 16,
-                                      color: isMine
-                                          ? const Color(0xFF19140B)
-                                          : _lightGold,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        isPost
-                                            ? 'Shared a post'
-                                            : 'Shared a reel',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w800,
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          isPost
+                                              ? Icons.image_rounded
+                                              : Icons.ondemand_video_rounded,
+                                          size: 16,
                                           color: isMine
                                               ? const Color(0xFF19140B)
                                               : _lightGold,
                                         ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            isPost
+                                                ? 'Shared a post'
+                                                : 'Shared a reel',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: isMine
+                                                  ? const Color(0xFF19140B)
+                                                  : _lightGold,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: isMine
+                                            ? const Color(
+                                                0xFF22190C,
+                                              ).withValues(alpha: 0.12)
+                                            : const Color(0xFF232A3A),
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            child: Container(
+                                              width: 56,
+                                              height: 56,
+                                              color: const Color(0xFF161D29),
+                                              child: imageValue.isNotEmpty
+                                                  ? Image.network(
+                                                      getAbsoluteImageUrl(
+                                                        imageValue,
+                                                      ),
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder:
+                                                          (
+                                                            context,
+                                                            error,
+                                                            stackTrace,
+                                                          ) {
+                                                            return const Icon(
+                                                              Icons
+                                                                  .broken_image_rounded,
+                                                              color: Colors
+                                                                  .white54,
+                                                            );
+                                                          },
+                                                    )
+                                                  : const Icon(
+                                                      Icons
+                                                          .image_not_supported_rounded,
+                                                      color: Colors.white54,
+                                                    ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  title,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: isMine
+                                                        ? const Color(
+                                                            0xFF19140B,
+                                                          )
+                                                        : _textPrimary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  isLoading
+                                                      ? 'Loading preview...'
+                                                      : 'Tap to view ${isPost ? 'post' : 'reel'}',
+                                                  style: TextStyle(
+                                                    fontSize: 12.2,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isMine
+                                                        ? const Color(
+                                                            0xFF22190C,
+                                                          ).withValues(
+                                                            alpha: 0.8,
+                                                          )
+                                                        : _textSecondary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: isMine
-                                        ? const Color(
-                                            0xFF22190C,
-                                          ).withValues(alpha: 0.12)
-                                        : const Color(0xFF232A3A),
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(12),
-                                        child: Container(
-                                          width: 56,
-                                          height: 56,
-                                          color: const Color(0xFF161D29),
-                                          child: imageValue.isNotEmpty
-                                              ? Image.network(
-                                                  getAbsoluteImageUrl(
-                                                    imageValue,
-                                                  ),
-                                                  fit: BoxFit.cover,
-                                                  errorBuilder:
-                                                      (
-                                                        context,
-                                                        error,
-                                                        stackTrace,
-                                                      ) {
-                                                        return const Icon(
-                                                          Icons
-                                                              .broken_image_rounded,
-                                                          color: Colors.white54,
-                                                        );
-                                                      },
-                                                )
-                                              : const Icon(
-                                                  Icons
-                                                      .image_not_supported_rounded,
-                                                  color: Colors.white54,
-                                                ),
+                                );
+                              },
+                            )
+                          : profileShare != null
+                          ? FutureBuilder<Map<String, dynamic>?>(
+                              future: _loadSharedProfile(
+                                profileShare['id']?.toString() ?? '',
+                              ),
+                              builder: (context, snapshot) {
+                                final profileData = snapshot.data;
+                                final bool isLoading =
+                                    snapshot.connectionState ==
+                                    ConnectionState.waiting;
+                                final String resolvedName = profileData != null
+                                    ? profileData['username']?.toString() ??
+                                          profileShare['name'] ??
+                                          'Profile'
+                                    : profileShare['name'] ?? 'Profile';
+                                final String resolvedImage = profileData != null
+                                    ? profileData['profilePicture']
+                                              ?.toString() ??
+                                          ''
+                                    : profileShare['image'] ?? '';
+
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.person_rounded,
+                                          size: 16,
+                                          color: Color(0xFF19140B),
                                         ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            'Shared a profile',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: isMine
+                                                  ? const Color(0xFF19140B)
+                                                  : _lightGold,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: isMine
+                                            ? const Color(
+                                                0xFF22190C,
+                                              ).withValues(alpha: 0.12)
+                                            : const Color(0xFF232A3A),
+                                        borderRadius: BorderRadius.circular(14),
                                       ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              title,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
+                                      child: Row(
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 16,
+                                            backgroundColor: const Color(
+                                              0xFF161D29,
+                                            ),
+                                            backgroundImage:
+                                                resolvedImage.isNotEmpty
+                                                ? NetworkImage(
+                                                    getAbsoluteImageUrl(
+                                                      resolvedImage,
+                                                    ),
+                                                  )
+                                                : null,
+                                            child: resolvedImage.isEmpty
+                                                ? const Icon(
+                                                    Icons.person_rounded,
+                                                    color: Colors.white54,
+                                                    size: 16,
+                                                  )
+                                                : null,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Text(
+                                              resolvedName,
                                               style: TextStyle(
                                                 fontSize: 13.5,
                                                 fontWeight: FontWeight.w700,
@@ -2123,156 +2157,59 @@ class _ChatPageState extends State<ChatPage> {
                                                     : _textPrimary,
                                               ),
                                             ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              isLoading
-                                                  ? 'Loading preview...'
-                                                  : 'Tap to view ${isPost ? 'post' : 'reel'}',
-                                              style: TextStyle(
-                                                fontSize: 12.2,
-                                                fontWeight: FontWeight.w600,
-                                                color: isMine
-                                                    ? const Color(
-                                                        0xFF22190C,
-                                                      ).withValues(alpha: 0.8)
-                                                    : _textSecondary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        )
-                      : profileShare != null
-                      ? FutureBuilder<Map<String, dynamic>?>(
-                          future: _loadSharedProfile(
-                            profileShare['id']?.toString() ?? '',
-                          ),
-                          builder: (context, snapshot) {
-                            final profileData = snapshot.data;
-                            final bool isLoading =
-                                snapshot.connectionState ==
-                                ConnectionState.waiting;
-                            final String resolvedName = profileData != null
-                                ? profileData['username']?.toString() ??
-                                      profileShare['name'] ??
-                                      'Profile'
-                                : profileShare['name'] ?? 'Profile';
-                            final String resolvedImage = profileData != null
-                                ? profileData['profilePicture']?.toString() ??
-                                      ''
-                                : profileShare['image'] ?? '';
-
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.person_rounded,
-                                      size: 16,
-                                      color: Color(0xFF19140B),
                                     ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        'Shared a profile',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: isMine
-                                              ? const Color(0xFF19140B)
-                                              : _lightGold,
-                                        ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      isLoading
+                                          ? 'Loading profile...'
+                                          : 'Tap to view profile',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: isMine
+                                            ? const Color(
+                                                0xFF22190C,
+                                              ).withValues(alpha: 0.82)
+                                            : _textSecondary,
                                       ),
                                     ),
                                   ],
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: isMine
-                                        ? const Color(
-                                            0xFF22190C,
-                                          ).withValues(alpha: 0.12)
-                                        : const Color(0xFF232A3A),
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 16,
-                                        backgroundColor: const Color(
-                                          0xFF161D29,
-                                        ),
-                                        backgroundImage:
-                                            resolvedImage.isNotEmpty
-                                            ? NetworkImage(
-                                                getAbsoluteImageUrl(
-                                                  resolvedImage,
-                                                ),
-                                              )
-                                            : null,
-                                        child: resolvedImage.isEmpty
-                                            ? const Icon(
-                                                Icons.person_rounded,
-                                                color: Colors.white54,
-                                                size: 16,
-                                              )
-                                            : null,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          resolvedName,
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: isMine
-                                                ? const Color(0xFF19140B)
-                                                : _textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  isLoading
-                                      ? 'Loading profile...'
-                                      : 'Tap to view profile',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: isMine
-                                        ? const Color(
-                                            0xFF22190C,
-                                          ).withValues(alpha: 0.82)
-                                        : _textSecondary,
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        )
-                      : Text(
-                          content.toString(),
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            height: 1.4,
-                            fontWeight: FontWeight.w500,
-                            color: isMine
-                                ? const Color(0xFF19140B)
-                                : _textPrimary,
+                                );
+                              },
+                            )
+                          : Text(
+                              content.toString(),
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                height: 1.4,
+                                fontWeight: FontWeight.w500,
+                                color: isMine
+                                    ? const Color(0xFF19140B)
+                                    : _textPrimary,
+                              ),
+                            ),
+                      if (isMine && _remoteSeenStatusEnabled)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Align(
+                            alignment: Alignment.bottomRight,
+                            child: Text(
+                              message['isRead'] == true ? 'Seen' : 'Sent',
+                              style: TextStyle(
+                                color: message['isRead'] == true
+                                    ? _lightGold
+                                    : _textSecondary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
+                    ],
+                  ),
                 ),
               ),
             ],

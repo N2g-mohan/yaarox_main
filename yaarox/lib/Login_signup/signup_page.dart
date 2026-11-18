@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
-// import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../Api_services/auth_service.dart';
+import '../Main_page/home_page.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -24,7 +25,7 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
   bool _isRegistering = false;
-  final bool _isSelectingGoogleAccount = false;
+  bool _isSelectingGoogleAccount = false;
 
   final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
@@ -32,14 +33,29 @@ class _RegisterPageState extends State<RegisterPage> {
   final TextEditingController _confirmPasswordController =
       TextEditingController();
 
-  // final GoogleSignIn _googleSignIn = GoogleSignIn(
-  //   scopes: const <String>['email'],
-  // );
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: const <String>['email'],
+    serverClientId:
+        '275318000136-v3c0fp178dca3smr8skudeqgc4ctnlld.apps.googleusercontent.com',
+  );
 
   String? _usernameError;
   String? _emailError;
   String? _passwordError;
   String? _confirmPasswordError;
+
+  final FocusNode _passwordFocusNode = FocusNode();
+  bool _isPasswordFocused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _passwordFocusNode.addListener(() {
+      setState(() {
+        _isPasswordFocused = _passwordFocusNode.hasFocus;
+      });
+    });
+  }
 
   @override
   void dispose() {
@@ -47,7 +63,75 @@ class _RegisterPageState extends State<RegisterPage> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
+  }
+
+  String? _validatePasswordPolicy(String password) {
+    if (password.length < 8 || password.length > 15) {
+      return "Password 8 se 15 characters ke beech honi chahiye.";
+    }
+    if (!RegExp(r'[a-z]').hasMatch(password)) {
+      return "Password me kam se kam 1 lowercase letter (a-z) hona chahiye.";
+    }
+    if (!RegExp(r'[0-9]').hasMatch(password)) {
+      return "Password me kam se kam 1 number (0-9) hona chahiye.";
+    }
+    if (!RegExp(r'[^a-zA-Z0-9]').hasMatch(password)) {
+      return "Password me kam se kam 1 special character (!@#...) hona chahiye.";
+    }
+    final lower = password.toLowerCase();
+    const commonPatterns = [
+      'password',
+      'p@ssword',
+      'qwerty',
+      'admin',
+      'welcome',
+      'letmein',
+      'iloveyou',
+      'yaarox',
+      '12345678',
+      '87654321',
+      'abcdefgh',
+      'pass1234',
+    ];
+    if (commonPatterns.any((pattern) => lower.contains(pattern))) {
+      return "Yeh password zyaada common / aasaan hai aur allowed nahi hai.";
+    }
+    if (RegExp(r'(.)\1{3,}').hasMatch(password)) {
+      return "Password me repeated characters (jaise 0000, 1111, aaaa) allowed nahi hain.";
+    }
+    if (lower.length >= 4) {
+      int asc = 1;
+      int desc = 1;
+      for (int i = 1; i < lower.length; i++) {
+        final prev = lower.codeUnitAt(i - 1);
+        final curr = lower.codeUnitAt(i);
+        final isPrevAlphaNum =
+            (prev >= 48 && prev <= 57) || (prev >= 97 && prev <= 122);
+        final isCurrAlphaNum =
+            (curr >= 48 && curr <= 57) || (curr >= 97 && curr <= 122);
+        if (isPrevAlphaNum && isCurrAlphaNum) {
+          if (curr == prev + 1) {
+            asc++;
+          } else {
+            asc = 1;
+          }
+          if (curr == prev - 1) {
+            desc++;
+          } else {
+            desc = 1;
+          }
+        } else {
+          asc = 1;
+          desc = 1;
+        }
+        if (asc >= 4 || desc >= 4) {
+          return "Password me sequential patterns (jaise 1234, abcd, 8765) allowed nahi hain.";
+        }
+      }
+    }
+    return null;
   }
 
   Widget _luxuryTextField({
@@ -58,6 +142,8 @@ class _RegisterPageState extends State<RegisterPage> {
     TextInputType? keyboardType,
     Widget? suffixIcon,
     String? errorText,
+    FocusNode? focusNode,
+    ValueChanged<String>? onChanged,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,6 +165,8 @@ class _RegisterPageState extends State<RegisterPage> {
           ),
           child: TextField(
             controller: controller,
+            focusNode: focusNode,
+            onChanged: onChanged,
             obscureText: obscureText,
             keyboardType: keyboardType,
             style: const TextStyle(
@@ -151,16 +239,159 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
+  Widget _buildPasswordRulesDropdown() {
+    final password = _passwordController.text;
+
+    final hasMinMax = password.length >= 8 && password.length <= 15;
+    final hasLower = RegExp(r'[a-z]').hasMatch(password);
+    final hasNumber = RegExp(r'[0-9]').hasMatch(password);
+    final hasSpecial = RegExp(r'[^a-zA-Z0-9]').hasMatch(password);
+
+    final lower = password.toLowerCase();
+    const commonPatterns = [
+      'password',
+      'p@ssword',
+      'qwerty',
+      'admin',
+      'welcome',
+      'letmein',
+      'iloveyou',
+      'yaarox',
+      '12345678',
+      '87654321',
+      'abcdefgh',
+      'pass1234',
+    ];
+    final isCommon = commonPatterns.any((p) => lower.contains(p));
+    final hasRepeated = RegExp(r'(.)\1{3,}').hasMatch(password);
+
+    bool isSequential = false;
+    if (lower.length >= 4) {
+      int asc = 1;
+      int desc = 1;
+      for (int i = 1; i < lower.length; i++) {
+        final prev = lower.codeUnitAt(i - 1);
+        final curr = lower.codeUnitAt(i);
+        final isPrevAlphaNum =
+            (prev >= 48 && prev <= 57) || (prev >= 97 && prev <= 122);
+        final isCurrAlphaNum =
+            (curr >= 48 && curr <= 57) || (curr >= 97 && curr <= 122);
+        if (isPrevAlphaNum && isCurrAlphaNum) {
+          if (curr == prev + 1) {
+            asc++;
+          } else {
+            asc = 1;
+          }
+          if (curr == prev - 1) {
+            desc++;
+          } else {
+            desc = 1;
+          }
+        } else {
+          asc = 1;
+          desc = 1;
+        }
+        if (asc >= 4 || desc >= 4) {
+          isSequential = true;
+          break;
+        }
+      }
+    }
+
+    final isPatternSafe = !isCommon && !hasRepeated && !isSequential;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8, bottom: 4),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _surfaceSoft,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _purple.withValues(alpha: 0.4), width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 16,
+            offset: const Offset(0, 7),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.shield_outlined, color: _purpleSoft, size: 16),
+              SizedBox(width: 6),
+              Text(
+                'Password Rules / Niyam:',
+                style: TextStyle(
+                  color: _purpleSoft,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _ruleItem('8 - 15 characters long', hasMinMax),
+          _ruleItem('At least 1 lowercase letter (a-z)', hasLower),
+          _ruleItem('At least 1 number (0-9)', hasNumber),
+          _ruleItem('At least 1 special character (!@#...)', hasSpecial),
+          _ruleItem(
+            'No common or sequential patterns (1234, abcd, 0000)',
+            isPatternSafe,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ruleItem(String label, bool isSatisfied) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(
+            isSatisfied
+                ? Icons.check_circle_rounded
+                : Icons.radio_button_unchecked_rounded,
+            color: isSatisfied
+                ? Colors.greenAccent
+                : _textSecondary.withValues(alpha: 0.6),
+            size: 14,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: isSatisfied ? Colors.greenAccent : _textSecondary,
+                fontSize: 11.5,
+                fontWeight: isSatisfied ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _onRegisterPressed() async {
     final username = _usernameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
     final confirmPassword = _confirmPasswordController.text.trim();
 
+    final policyError = _validatePasswordPolicy(password);
+
     setState(() {
       _usernameError = username.isEmpty ? "Username is required" : null;
       _emailError = email.isEmpty ? "Email is required" : null;
-      _passwordError = password.isEmpty ? "Password is required" : null;
+      _passwordError = password.isEmpty
+          ? "Password is required"
+          : (policyError != null
+                ? "Yeh password allowed nahi hai. Kripya aisa ya is se milta-julta password use na karein.\n($policyError)"
+                : null);
       _confirmPasswordError = confirmPassword.isEmpty
           ? "Please confirm your password"
           : (confirmPassword != password ? "Passwords do not match" : null);
@@ -198,9 +429,16 @@ class _RegisterPageState extends State<RegisterPage> {
         );
         Navigator.pop(context);
       } else {
+        final serverErr = response.error ?? "Server error.";
+        setState(() {
+          _passwordError =
+              "Yeh password allowed nahi hai. Kripya aisa ya is se milta-julta password use na karein.\n($serverErr)";
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(response.error ?? "Server error."),
+            content: Text(
+              "Yeh password allowed nahi hai. Kripya aisa ya is se milta-julta password use na karein.\n($serverErr)",
+            ),
             behavior: SnackBarBehavior.floating,
             backgroundColor: _surfaceSoft,
             shape: RoundedRectangleBorder(
@@ -228,55 +466,218 @@ class _RegisterPageState extends State<RegisterPage> {
     }
   }
 
-  // Future<void> _selectGoogleAccount() async {
-  //   if (_isSelectingGoogleAccount) return;
-  //
-  //   setState(() => _isSelectingGoogleAccount = true);
-  //
-  //   try {
-  //     await _googleSignIn.signOut();
-  //
-  //     final GoogleSignInAccount? account = await _googleSignIn.signIn();
-  //
-  //     if (!mounted || account == null) return;
-  //
-  //     setState(() {
-  //       _emailController.text = account.email;
-  //
-  //       if (_usernameController.text.trim().isEmpty) {
-  //         final suggestedUsername = account.displayName?.trim();
-  //         _usernameController.text =
-  //             suggestedUsername != null && suggestedUsername.isNotEmpty
-  //             ? suggestedUsername
-  //             : account.email.split('@').first;
-  //       }
-  //
-  //       _emailError = null;
-  //       _usernameError = null;
-  //     });
-  //
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(
-  //         content: Text('${account.email} selected'),
-  //         behavior: SnackBarBehavior.floating,
-  //         backgroundColor: _surfaceSoft,
-  //         shape: RoundedRectangleBorder(
-  //           borderRadius: BorderRadius.circular(14),
-  //         ),
-  //       ),
-  //     );
-  //   } catch (e) {
-  //     if (!mounted) return;
-  //     _showAlert(
-  //       'Google Sign-In',
-  //       'Google account chooser could not be opened. Check Google Sign-In Android configuration.',
-  //     );
-  //   } finally {
-  //     if (mounted) {
-  //       setState(() => _isSelectingGoogleAccount = false);
-  //     }
-  //   }
-  // }
+  Future<void> _handleGoogleSignIn() async {
+    if (_isSelectingGoogleAccount) return;
+    setState(() => _isSelectingGoogleAccount = true);
+    try {
+      await _googleSignIn.signOut();
+      final GoogleSignInAccount? account = await _googleSignIn.signIn();
+      if (!mounted || account == null) return;
+      final GoogleSignInAuthentication auth = await account.authentication;
+      final String? idToken = auth.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        _showAlert(
+          'Google Sign-In',
+          'Could not obtain Google authentication token.',
+        );
+        return;
+      }
+      final authService = AuthService();
+      final response = await authService.googleAuth(idToken: idToken);
+      if (!mounted) return;
+      if (response.success) {
+        if (response.data != null &&
+            response.data!['offerPasswordSetup'] == true) {
+          _showPasswordSetupDialog(context);
+        } else {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => const HomePage()),
+            (route) => false,
+          );
+        }
+      } else if (response.data != null &&
+          response.data!['requiresLinking'] == true) {
+        final email = response.data!['email'] ?? account.email;
+        _showAccountLinkingDialog(context, email: email, idToken: idToken);
+      } else {
+        _showAlert(
+          'Google Sign-In Failed',
+          response.error ?? 'Authentication failed.',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _showAlert('Google Sign-In', 'Google Sign-In error: $e');
+    } finally {
+      if (mounted) setState(() => _isSelectingGoogleAccount = false);
+    }
+  }
+
+  void _showAccountLinkingDialog(
+    BuildContext context, {
+    required String email,
+    required String idToken,
+  }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _surfaceSoft,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: _border),
+        ),
+        title: const Text(
+          'Account Already Exists',
+          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'An account already exists with $email. Would you like to link your Google account for faster login?',
+          style: const TextStyle(color: _textSecondary, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: _textSecondary),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _purple,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              final authService = AuthService();
+              final response = await authService.linkGoogleAccount(
+                idToken: idToken,
+              );
+              if (!mounted) return;
+              if (response.success) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (context) => const HomePage()),
+                  (route) => false,
+                );
+              } else {
+                _showAlert(
+                  'Linking Failed',
+                  response.error ?? 'Failed to link account.',
+                );
+              }
+            },
+            child: const Text(
+              'Link Google Account',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPasswordSetupDialog(BuildContext context) {
+    final pwdController = TextEditingController();
+    String? pwdError;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: _surfaceSoft,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: const BorderSide(color: _border),
+          ),
+          title: const Text(
+            'Your YaaroX account is ready',
+            style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Would you like to set a password for backup login?',
+                style: TextStyle(color: _textSecondary, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: pwdController,
+                obscureText: true,
+                style: const TextStyle(color: _textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'New Password',
+                  labelStyle: const TextStyle(color: _textSecondary),
+                  errorText: pwdError,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (context) => const HomePage()),
+                  (route) => false,
+                );
+              },
+              child: const Text(
+                'Skip for Now',
+                style: TextStyle(color: _textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _purple,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () async {
+                final password = pwdController.text.trim();
+                final authService = AuthService();
+                final res = await authService.setupPassword(password: password);
+                if (!mounted) return;
+                if (res.success) {
+                  Navigator.pop(dialogContext);
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (context) => const HomePage()),
+                    (route) => false,
+                  );
+                } else {
+                  setDialogState(() {
+                    pwdError = res.error ?? 'Failed to set password.';
+                  });
+                }
+              },
+              child: const Text(
+                'Set Password',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void _openZohoOption() {
     _showAlert(
@@ -528,6 +929,12 @@ class _RegisterPageState extends State<RegisterPage> {
                                     const SizedBox(height: 16),
                                     _luxuryTextField(
                                       controller: _passwordController,
+                                      focusNode: _passwordFocusNode,
+                                      onChanged: (_) {
+                                        if (_isPasswordFocused) {
+                                          setState(() {});
+                                        }
+                                      },
                                       label: 'Password',
                                       prefixIcon: Icons.lock_outline_rounded,
                                       obscureText: !_isPasswordVisible,
@@ -548,6 +955,8 @@ class _RegisterPageState extends State<RegisterPage> {
                                         },
                                       ),
                                     ),
+                                    if (_isPasswordFocused)
+                                      _buildPasswordRulesDropdown(),
                                     const SizedBox(height: 16),
                                     _luxuryTextField(
                                       controller: _confirmPasswordController,
@@ -652,14 +1061,12 @@ class _RegisterPageState extends State<RegisterPage> {
                                   Expanded(child: Divider(color: _border)),
                                 ],
                               ),
-                              const SizedBox(height: 18),
                               Row(
                                 children: [
                                   _socialButton(
                                     title: 'Google',
                                     loading: _isSelectingGoogleAccount,
-                                    // onTap: _selectGoogleAccount,
-                                    onTap: () {},
+                                    onTap: _handleGoogleSignIn,
                                     icon: Image.asset(
                                       'assets/images/google_icon.png',
                                       fit: BoxFit.contain,
@@ -687,6 +1094,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                   ),
                                 ],
                               ),
+
                               const SizedBox(height: 28),
                               Center(
                                 child: RichText(

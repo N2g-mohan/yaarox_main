@@ -1,15 +1,21 @@
 import mongoose from 'mongoose';
-import fs from 'fs';
-import path from 'path';
 import crypto from 'crypto';
 import User from '../models/User.js';
+import { normalizeInterests } from '../utils/interestCategories.js';
 import jwt from 'jsonwebtoken';
 import bcryptjs from 'bcryptjs';
-import { compressImageFile } from '../utils/mediaCompression.js';
+import { mediaStorage } from '../services/mediaStorage.js';
 import { saveUser as saveMemoryUser } from '../utils/memoryDB.js';
 import Post from '../models/Post.js';
 import Reel from '../models/Reel.js';
-import { normalizeVerificationStatus, isVerifiedStatus, canSubmitVerificationRequest } from '../utils/verificationStatus.js';
+import {
+  normalizeVerificationStatus,
+  isVerifiedStatus,
+  canSubmitVerificationRequest,
+  normalizeVerificationCancellationReason,
+} from '../utils/verificationStatus.js';
+import { validatePassword } from '../utils/passwordValidation.js';
+import { verifyGoogleIdToken } from '../utils/googleAuth.js';
 
 // ✅ Helper function to normalize image URLs
 const normalizeImageUrl = (url) => {
@@ -19,13 +25,6 @@ const normalizeImageUrl = (url) => {
     return url.replace('http://localhost:5000', '');
   }
   return url;
-};
-
-const buildLocalUploadUrl = (filePath) => {
-  if (!filePath) return null;
-  const normalized = filePath.replace(/\\/g, '/');
-  const match = normalized.match(/.*(\/uploads\/.*)$/);
-  return match ? match[1] : normalized;
 };
 
 const createPasswordResetToken = () => {
@@ -52,6 +51,11 @@ export const signup = async (req, res) => {
 
     if (!username || !email || !password) {
       return res.status(400).json({ error: 'Please provide all required fields' });
+    }
+
+    const passwordValidation = validatePassword(password);
+    if (!passwordValidation.isValid) {
+      return res.status(400).json({ error: passwordValidation.error });
     }
 
     const emailRegex = /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/;
@@ -116,8 +120,6 @@ export const login = async (req, res) => {
     const { username, email, password } = req.body;
     const loginIdentifier = username || email;
     
-    console.log('Login attempt for:', loginIdentifier, 'with password:', password ? '***' : 'none');
-
     if (!loginIdentifier || !password) {
       return res.status(400).json({ error: 'Please provide username/email and password' });
     }
@@ -131,23 +133,23 @@ export const login = async (req, res) => {
     }).select('+password');
 
     if (!user) {
-      console.log('❌ User not found:', loginIdentifier);
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    console.log('✅ User found:', user.username, 'Email:', user.email);
-    console.log('📦 Stored password hash length:', user.password.length);
-    console.log('🔑 Provided password:', password);
+    if (!user.password) {
+      return res.status(400).json({
+        success: false,
+        isGoogleOnly: true,
+        error: 'This account uses Google Sign-In. Continue with Google, or set a password using Forgot Password.',
+      });
+    }
 
     const isPasswordMatch = await bcryptjs.compare(password, user.password);
-    console.log('🔐 Password match result:', isPasswordMatch);
     
     if (!isPasswordMatch) {
-      console.log('❌ Password mismatch for user:', user.username);
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    console.log('✅ Password verified for user:', user.username);
     const token = generateToken(user._id);
 
     res.status(200).json({
@@ -161,7 +163,7 @@ export const login = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('❌ Login error:', error);
+    console.error('❌ Login error:', error.message);
     res.status(500).json({ error: 'Server error during login' });
   }
 };
@@ -197,6 +199,9 @@ export const getCurrentUser = async (req, res) => {
         isVerified: isVerifiedStatus(verificationStatus),
         verificationStatus,
         verificationType: user.verificationType || '',
+        roxBalance: user.roxBalance || 0,
+        xp: user.xp || 0,
+        level: user.level || 0,
       },
     });
   } catch (error) {
@@ -230,6 +235,8 @@ export const getProfile = async (req, res) => {
       $set: {
         posts: postCount,
         reels: reelCount,
+        interests: user.interests || [],
+        interestsSetupCompleted: user.interestsSetupCompleted === true,
         verificationStatus,
         isVerified: verificationStatus === 'verified',
       },
@@ -254,12 +261,97 @@ export const getProfile = async (req, res) => {
         isVerified: verificationStatus === 'verified',
         verificationStatus,
         verificationType: user.verificationType || '',
+        roxBalance: user.roxBalance || 0,
+        xp: user.xp || 0,
+        level: user.level || 0,
+        interests: user.interests || [],
+        interestsSetupCompleted: user.interestsSetupCompleted === true,
         createdAt: user.createdAt,
       },
     });
   } catch (error) {
     console.error('Profile fetch error:', error);
     res.status(500).json({ error: 'Error fetching profile' });
+  }
+};
+
+export const updateInterests = async (req, res) => {
+  try {
+    const interests = normalizeInterests(req.body?.interests);
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: { interests, interestsSetupCompleted: true } },
+      { new: true },
+    ).select('interests interestsSetupCompleted');
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      interests: user.interests,
+      interestsSetupCompleted: user.interestsSetupCompleted,
+    });
+  } catch (error) {
+    console.error('Interest preference update error:', error.message);
+    return res.status(500).json({ error: 'Error updating interests' });
+  }
+};
+
+export const updateChatSecurity = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const body = req.body || {};
+    const update = {};
+
+    if (typeof body.chatScreenshotProtection === 'boolean') {
+      update.chatScreenshotProtection = body.chatScreenshotProtection;
+    }
+
+    if (typeof body.chatSeenStatus === 'boolean') {
+      update.chatSeenStatus = body.chatSeenStatus;
+    }
+
+    if (typeof body.chatAutoDelete === 'boolean') {
+      update.chatAutoDelete = body.chatAutoDelete;
+    }
+
+    if (body.chatAutoDeleteMinutes === null) {
+      update.chatAutoDeleteMinutes = null;
+    } else if (Number.isInteger(body.chatAutoDeleteMinutes) &&
+        body.chatAutoDeleteMinutes >= 1 &&
+        body.chatAutoDeleteMinutes <= 10080) {
+      update.chatAutoDeleteMinutes = body.chatAutoDeleteMinutes;
+    }
+
+    if (Object.keys(update).length === 0) {
+      return res.status(400).json({ error: 'No chat security field provided' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { $set: update },
+      { new: true },
+    ).select('chatScreenshotProtection chatSeenStatus chatAutoDelete chatAutoDeleteMinutes');
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Chat security settings updated successfully',
+      chatSecurity: {
+        chatScreenshotProtection: user.chatScreenshotProtection ?? false,
+        chatSeenStatus: user.chatSeenStatus ?? true,
+        chatAutoDelete: user.chatAutoDelete ?? false,
+        chatAutoDeleteMinutes: user.chatAutoDeleteMinutes ?? null,
+      },
+    });
+  } catch (error) {
+    console.error('Chat security update error:', error.message);
+    return res.status(500).json({ error: 'Error updating chat security settings' });
   }
 };
 
@@ -276,6 +368,7 @@ export const updateProfile = async (req, res) => {
       'verifiedBy',
       'verificationExpiresAt',
       'verificationRevokedAt',
+      'verificationCancellationHistory',
     ];
 
     const attemptedProtectedField = protectedVerificationFields.find((field) => req.body && Object.prototype.hasOwnProperty.call(req.body, field));
@@ -356,6 +449,11 @@ export const changePassword = async (req, res) => {
       return res.status(400).json({ error: 'Please provide current and new password' });
     }
 
+    const passwordValidation = validatePassword(newPassword);
+    if (!passwordValidation.isValid) {
+      return res.status(400).json({ error: passwordValidation.error });
+    }
+
     const user = await User.findById(userId).select('+password');
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
@@ -371,7 +469,7 @@ export const changePassword = async (req, res) => {
 
     res.status(200).json({ success: true, message: 'Password changed successfully' });
   } catch (error) {
-    console.error('Change password error:', error);
+    console.error('Change password error:', error.message);
     res.status(500).json({ error: 'Error changing password' });
   }
 };
@@ -406,7 +504,7 @@ export const forgotPassword = async (req, res) => {
       resetToken,
     });
   } catch (error) {
-    console.error('Forgot password error:', error);
+    console.error('Forgot password error:', error.message);
     res.status(500).json({ error: 'Error processing forgot password request' });
   }
 };
@@ -417,6 +515,11 @@ export const resetPassword = async (req, res) => {
 
     if (!resetToken || !newPassword) {
       return res.status(400).json({ error: 'Please provide reset token and new password' });
+    }
+
+    const passwordValidation = validatePassword(newPassword);
+    if (!passwordValidation.isValid) {
+      return res.status(400).json({ error: passwordValidation.error });
     }
 
     const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
@@ -431,14 +534,252 @@ export const resetPassword = async (req, res) => {
     }
 
     user.password = newPassword;
+    user.providers = user.providers || {};
+    user.providers.local = true;
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
     await user.save();
 
     res.status(200).json({ success: true, message: 'Password has been reset successfully' });
   } catch (error) {
-    console.error('Reset password error:', error);
+    console.error('Reset password error:', error.message);
     res.status(500).json({ error: 'Error resetting password' });
+  }
+};
+
+const generateUniqueUsername = async (baseName) => {
+  let cleaned = (baseName || 'user')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+
+  if (cleaned.length < 3) {
+    cleaned = `user_${cleaned}`;
+  }
+  if (cleaned.length > 25) {
+    cleaned = cleaned.substring(0, 25);
+  }
+
+  let candidate = cleaned;
+  let counter = 1;
+
+  while (await User.findOne({ username: candidate })) {
+    candidate = `${cleaned}_${counter}`;
+    counter++;
+  }
+
+  return candidate;
+};
+
+export const googleAuth = async (req, res) => {
+  try {
+    const { idToken, username: requestedUsername } = req.body;
+
+    if (!idToken) {
+      return res.status(400).json({ error: 'Please provide Google ID token' });
+    }
+
+    let payload;
+    try {
+      payload = await verifyGoogleIdToken(idToken);
+    } catch (err) {
+      return res.status(401).json({ error: err.message || 'Invalid Google credential token' });
+    }
+
+    const { sub: googleId, email, email_verified, name, picture } = payload;
+
+    if (!email_verified) {
+      return res.status(401).json({ error: 'Google email is not verified' });
+    }
+
+    // 1️⃣ Check if Google ID is ALREADY linked to an existing account
+    let user = await User.findOne({ googleId });
+    if (user) {
+      const token = generateToken(user._id);
+      return res.status(200).json({
+        success: true,
+        message: 'Google login successful',
+        token,
+        user: {
+          id: user._id,
+          username: user.username,
+          email: user.email,
+          bio: user.bio,
+          profilePicture: user.profilePicture,
+          isVerified: user.isVerified,
+          providers: user.providers,
+        },
+      });
+    }
+
+    // 2️⃣ Check if an existing account has the SAME verified email
+    const existingUserByEmail = await User.findOne({ email });
+    if (existingUserByEmail) {
+      return res.status(200).json({
+        success: false,
+        requiresLinking: true,
+        email,
+        message: 'An account already exists with this email. Would you like to link your Google account for faster login?',
+      });
+    }
+
+    // 3️⃣ Create new Google-based YaaroX account
+    let finalUsername;
+    if (requestedUsername && typeof requestedUsername === 'string' && requestedUsername.trim().length >= 3) {
+      const exists = await User.findOne({ username: requestedUsername.trim() });
+      if (!exists) {
+        finalUsername = requestedUsername.trim();
+      }
+    }
+
+    if (!finalUsername) {
+      finalUsername = await generateUniqueUsername(name || email.split('@')[0]);
+    }
+
+    const newUser = await User.create({
+      username: finalUsername,
+      email,
+      googleId,
+      password: null,
+      providers: {
+        local: false,
+        google: true,
+        zoho: false,
+      },
+      isEmailVerified: true,
+      bio: 'New user',
+      followers: 0,
+      following: 0,
+      posts: 0,
+      profilePicture: picture || null,
+    });
+
+    try {
+      saveMemoryUser({
+        id: newUser._id?.toString ? newUser._id.toString() : newUser._id,
+        username: newUser.username,
+        profilePicture: newUser.profilePicture,
+      });
+    } catch (_) {}
+
+    const token = generateToken(newUser._id);
+
+    return res.status(201).json({
+      success: true,
+      isNewUser: true,
+      offerPasswordSetup: true,
+      message: 'Google account created successfully',
+      token,
+      user: {
+        id: newUser._id,
+        username: newUser.username,
+        email: newUser.email,
+        bio: newUser.bio,
+        profilePicture: newUser.profilePicture,
+        isVerified: newUser.isVerified,
+        providers: newUser.providers,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Google Auth error:', error.message);
+    return res.status(500).json({ error: error.message || 'Server error during Google authentication' });
+  }
+};
+
+export const linkGoogleAccount = async (req, res) => {
+  try {
+    const { idToken } = req.body;
+
+    if (!idToken) {
+      return res.status(400).json({ error: 'Please provide Google ID token' });
+    }
+
+    let payload;
+    try {
+      payload = await verifyGoogleIdToken(idToken);
+    } catch (err) {
+      return res.status(401).json({ error: err.message || 'Invalid Google credential token' });
+    }
+
+    const { sub: googleId, email, email_verified } = payload;
+
+    if (!email_verified) {
+      return res.status(401).json({ error: 'Google email is not verified' });
+    }
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(404).json({ error: 'No account found with this email' });
+    }
+
+    // Link Google identity without modifying existing password
+    user.googleId = googleId;
+    user.providers = user.providers || {};
+    user.providers.google = true;
+    user.isEmailVerified = true;
+    await user.save();
+
+    const token = generateToken(user._id);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Google account linked successfully',
+      token,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        bio: user.bio,
+        profilePicture: user.profilePicture,
+        isVerified: user.isVerified,
+        providers: user.providers,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Link Google Account error:', error.message);
+    return res.status(500).json({ error: 'Error linking Google account' });
+  }
+};
+
+export const setupPassword = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { password } = req.body;
+
+    if (!password) {
+      return res.status(400).json({ error: 'Please provide a password' });
+    }
+
+    const passwordValidation = validatePassword(password);
+    if (!passwordValidation.isValid) {
+      return res.status(400).json({ error: passwordValidation.error });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    user.password = password;
+    user.providers = user.providers || {};
+    user.providers.local = true;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password created successfully',
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        providers: user.providers,
+      },
+    });
+  } catch (error) {
+    console.error('❌ Setup Password error:', error.message);
+    return res.status(500).json({ error: 'Error setting up password' });
   }
 };
 
@@ -450,27 +791,19 @@ export const uploadProfilePicture = async (req, res) => {
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
-    const optimizedPath = await compressImageFile(req.file.path, {
-      quality: 75,
-      maxWidth: 1080,
+    const storedMedia = await mediaStorage.upload(null, {
+      storageKey: `profiles/${userId}/avatar-${Date.now()}`,
+      resourceType: 'image',
+      folder: 'yaarox/profiles',
+      file: req.file,
     });
-
-    const finalPath = optimizedPath || req.file.path;
-    const fileUrl = buildLocalUploadUrl(finalPath);
-    let optimizedSize = 0;
-
-    try {
-      const stats = await fs.promises.stat(finalPath);
-      optimizedSize = stats.size;
-    } catch (statError) {
-      console.warn('Could not read uploaded file size:', statError.message);
-    }
+    const fileUrl = storedMedia.url;
 
     const user = await User.findByIdAndUpdate(
       userId,
       {
         profilePicture: fileUrl,
-        profilePictureSize: optimizedSize,
+        profilePictureSize: storedMedia.size || req.file.size || 0,
       },
       { new: true }
     );
@@ -519,6 +852,10 @@ export const getUserById = async (req, res) => {
 
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (['super_admin', 'admin', 'moderator'].includes(String(user.role || 'user').toLowerCase())) {
+      return res.status(404).json({ error: 'Profile is not available' });
     }
 
     const verificationStatus = normalizeVerificationStatus(user.verificationStatus || (user.isVerified ? 'verified' : 'none'));
@@ -744,6 +1081,7 @@ export const searchUsers = async (req, res) => {
     }
 
     const users = await User.find({
+      role: { $nin: ['super_admin', 'admin', 'moderator'] },
       $or: [
         { username: { $regex: query, $options: 'i' } },
         { fullName: { $regex: query, $options: 'i' } },
@@ -761,6 +1099,7 @@ export const searchUsers = async (req, res) => {
         profilePicture: normalizeImageUrl(user.profilePicture),
         bio: user.bio,
         followers: user.followers,
+        role: user.role || 'user',
         isVerified: verificationStatus === 'verified',
         verificationStatus,
         verificationType: user.verificationType || '',
@@ -823,5 +1162,71 @@ export const requestVerification = async (req, res) => {
   } catch (error) {
     console.error('Request verification error:', error);
     return res.status(500).json({ success: false, message: 'Failed to submit verification request' });
+  }
+};
+
+export const cancelVerificationRequest = async (req, res) => {
+  try {
+    const userId = req.user.id || req.user._id;
+    const reason = normalizeVerificationCancellationReason(req.body?.reason);
+    if (!reason) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cancellation reason must be between 5 and 500 characters.',
+      });
+    }
+
+    const user = await User.findById(userId).select('verificationStatus isVerified verificationRequestedAt');
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    const currentStatus = normalizeVerificationStatus(
+      user.verificationStatus || (user.isVerified ? 'verified' : 'none'),
+    );
+    if (currentStatus !== 'pending' || user.isVerified) {
+      return res.status(409).json({
+        success: false,
+        message: 'There is no pending verification request to cancel.',
+      });
+    }
+
+    const cancelledAt = new Date();
+    const updatedUser = await User.findOneAndUpdate(
+      { _id: userId, verificationStatus: 'pending', isVerified: { $ne: true } },
+      {
+        $set: { verificationStatus: 'cancelled' },
+        $push: {
+          verificationCancellationHistory: {
+            reason,
+            requestedAt: user.verificationRequestedAt,
+            cancelledAt,
+          },
+        },
+      },
+      { new: true, runValidators: true },
+    );
+
+    if (!updatedUser) {
+      return res.status(409).json({
+        success: false,
+        message: 'The verification request is no longer pending.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Verification request cancelled successfully.',
+      data: {
+        verificationStatus: updatedUser.verificationStatus,
+        cancelledAt,
+      },
+    });
+  } catch (error) {
+    console.error('Cancel verification request error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to cancel verification request.',
+    });
   }
 };

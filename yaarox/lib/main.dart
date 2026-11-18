@@ -1,10 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
 import 'Api_services/auth_service.dart';
+import 'Providers/posts_provider.dart';
+import 'Providers/reels_provider.dart';
+import 'Providers/upload_status_controller.dart';
+import 'Providers/language_provider.dart';
+import 'Repositories/feed_cache.dart';
 import 'Main_page/home_page.dart';
 import 'Login_signup/login_page.dart';
 import 'Screens/splash/splash_screen.dart';
+
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'l10n/app_localizations.dart';
 
 List<CameraDescription> cameras = [];
 
@@ -33,6 +44,7 @@ class YaaroXApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     AuthService.onSessionExpired = () {
+      unawaited(FeedCache.clearAllCaches());
       final ctx = AuthService.navigatorKey.currentContext;
       if (ctx == null || !Navigator.of(ctx).mounted) return;
       Navigator.of(ctx).pushAndRemoveUntil(
@@ -41,12 +53,89 @@ class YaaroXApp extends StatelessWidget {
       );
     };
 
-    return MaterialApp(
-      navigatorKey: AuthService.navigatorKey,
-      debugShowCheckedModeBanner: false,
-      scrollBehavior: const NoStretchScrollBehavior(),
-      home: const SplashScreen(nextScreen: AuthWrapper()),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => PostsProvider()),
+        ChangeNotifierProvider(create: (_) => ReelsProvider()),
+        ChangeNotifierProvider.value(value: UploadStatusController.instance),
+        ChangeNotifierProvider(
+          create: (_) => LanguageProvider()..loadLanguage(),
+        ),
+      ],
+      child: Consumer<LanguageProvider>(
+        builder: (context, languageProvider, child) {
+          return MaterialApp(
+            navigatorKey: AuthService.navigatorKey,
+            debugShowCheckedModeBanner: false,
+            scrollBehavior: const NoStretchScrollBehavior(),
+
+            locale: languageProvider.locale,
+
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+
+            supportedLocales: const [
+              Locale('en'),
+              Locale('hi'),
+              Locale.fromSubtags(languageCode: 'hi', scriptCode: 'Latn'),
+            ],
+
+            home: const StartupGate(),
+          );
+        },
+      ),
     );
+  }
+}
+
+class StartupGate extends StatefulWidget {
+  const StartupGate({super.key});
+
+  @override
+  State<StartupGate> createState() => _StartupGateState();
+}
+
+class _StartupGateState extends State<StartupGate> {
+  bool? _showSplash;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStartupState();
+  }
+
+  Future<void> _loadStartupState() async {
+    final prefs = await SharedPreferences.getInstance();
+    final hasOpenedApp = prefs.getBool('has_opened_app') ?? false;
+
+    if (!hasOpenedApp) {
+      await prefs.setBool('has_opened_app', true);
+    }
+
+    if (mounted) {
+      setState(() {
+        _showSplash = !hasOpenedApp;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final showSplash = _showSplash;
+    if (showSplash == null) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    return showSplash
+        ? const SplashScreen(nextScreen: AuthWrapper())
+        : const AuthWrapper();
   }
 }
 

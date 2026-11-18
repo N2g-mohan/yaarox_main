@@ -3,8 +3,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../Repositories/story_local_store.dart';
 
 import '../service_page/post_info_page.dart' show PostInfoPage;
+import '../service_page/story_upload_page.dart'
+    show StoryUploadPage, StoryMediaPickerPage;
+import '../friends_page.dart' show FriendsPage;
 import '../reels_feature/reel_info_page.dart' show ReelInfoPage;
 // import '../reels_feature/reel_settings_model.dart';
 import 'camera_controls.dart';
@@ -66,6 +70,11 @@ class _PostPageState extends State<PostPage>
 
     if (mounted) {
       setState(() {});
+      if (_cameraManager.isCameraReady) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openGallery();
+        });
+      }
     }
   }
 
@@ -176,6 +185,33 @@ class _PostPageState extends State<PostPage>
     }
   }
 
+  Future<void> _pickStoryMedia() async {
+    final storyPath = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const StoryMediaPickerPage()),
+    );
+    if (storyPath == null || !mounted) return;
+
+    final existingStories = await StoryLocalStore.read();
+    if (existingStories.length >= StoryLocalStore.maxStories) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('You can add up to 5 stories only.')),
+        );
+      }
+      return;
+    }
+
+    await StoryLocalStore.add(storyPath);
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const FriendsPage()),
+      (route) => false,
+    );
+    return;
+  }
+
   Future<void> _handleFocus(Offset point) async {
     await _cameraManager.focusAt(point);
   }
@@ -197,7 +233,11 @@ class _PostPageState extends State<PostPage>
     _cameraManager.setMode(mode);
     setState(() {});
 
-    if (mode == 'Reel') {
+    if (mode == 'Story') {
+      _pickStoryMedia();
+    } else if (mode == 'Post') {
+      _openGallery();
+    } else if (mode == 'Reel') {
       _pickVideo();
     }
   }
@@ -210,186 +250,55 @@ class _PostPageState extends State<PostPage>
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, updateSheet) {
-            return Container(
-              decoration: const BoxDecoration(
-                color: _surfaceBlack,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-                border: Border(
-                  top: BorderSide(color: Color(0x33D9B56D), width: 1),
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(100),
-                        ),
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      Row(
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  _luxuryGold.withValues(alpha: 0.22),
-                                  _luxuryGold.withValues(alpha: 0.07),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: _luxuryGold.withValues(alpha: 0.28),
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.tune_rounded,
-                              color: _softGold,
-                              size: 23,
-                            ),
-                          ),
-
-                          const SizedBox(width: 14),
-
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Camera Settings',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                SizedBox(height: 4),
-                                Text(
-                                  'Customize your camera experience',
-                                  style: TextStyle(
-                                    color: Color(0xFF9298A3),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          _buildCloseButton(
-                            onTap: () => Navigator.pop(sheetContext),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 24),
-
-                      _buildSettingItem(
-                        icon: Icons.aspect_ratio_rounded,
-                        title: 'Aspect Ratio',
-                        subtitle: 'Current ratio: ${_cameraManager.ratioLabel}',
-                        trailingText: _cameraManager.ratioLabel,
-                        onTap: () {
-                          _changeRatio();
-                          updateSheet(() {});
-                        },
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      _buildSettingItem(
-                        icon: _cameraManager.flashOn
-                            ? Icons.flash_on_rounded
-                            : Icons.flash_off_rounded,
-                        title: 'Camera Flash',
-                        subtitle: _cameraManager.flashOn
-                            ? 'Flash is currently enabled'
-                            : 'Flash is currently disabled',
-                        trailingText: _cameraManager.flashOn ? 'ON' : 'OFF',
-                        isActive: _cameraManager.flashOn,
-                        onTap: () async {
-                          await _toggleFlash();
-
-                          if (mounted) {
-                            updateSheet(() {});
-                          }
-                        },
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      _buildSettingItem(
-                        icon: Icons.flip_camera_ios_rounded,
-                        title: 'Switch Camera',
-                        subtitle: 'Change between front and rear camera',
-                        onTap: () async {
-                          Navigator.pop(sheetContext);
-                          await _switchCamera();
-                        },
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      _buildSettingItem(
-                        icon: Icons.restart_alt_rounded,
-                        title: 'Reset Camera',
-                        subtitle: 'Restore and initialize the camera again',
-                        isDestructive: true,
-                        onTap: () async {
-                          Navigator.pop(sheetContext);
-                          await _initializeCamera();
-                        },
-                      ),
-
-                      const SizedBox(height: 18),
-                    ],
+        return Container(
+          decoration: const BoxDecoration(
+            color: _surfaceBlack,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+            border: Border(top: BorderSide(color: Color(0x33D9B56D))),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(100),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 24),
+                  _buildSettingItem(
+                    icon: Icons.flip_camera_ios_rounded,
+                    title: 'Switch Camera',
+                    subtitle: 'Change between front and rear camera',
+                    onTap: () async {
+                      Navigator.pop(sheetContext);
+                      await _switchCamera();
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _buildSettingItem(
+                    icon: Icons.restart_alt_rounded,
+                    title: 'Reset Camera',
+                    subtitle: 'Restore and initialize the camera again',
+                    isDestructive: true,
+                    onTap: () async {
+                      Navigator.pop(sheetContext);
+                      await _initializeCamera();
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                ],
               ),
-            );
-          },
+            ),
+          ),
         );
       },
-    );
-  }
-
-  Widget _buildCloseButton({required VoidCallback onTap}) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Ink(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-          ),
-          child: const Icon(
-            Icons.close_rounded,
-            color: Color(0xFFBDC1C9),
-            size: 21,
-          ),
-        ),
-      ),
     );
   }
 

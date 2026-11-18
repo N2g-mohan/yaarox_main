@@ -5,6 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
 import 'auth_service.dart';
+import 'feed_config.dart';
+import '../Repositories/user_cache.dart';
+import '../Repositories/feed_cache.dart';
+import '../Providers/upload_status_controller.dart';
+import 'progress_multipart_request.dart';
 // import '../Main_page/reels_feature/reel_settings_model.dart';
 // import '../Main_page/reels_feature/reels_models/reel_edit_session.dart';
 
@@ -24,15 +29,48 @@ class ReelService {
   final String _baseUrl = '$baseUrl/reels';
 
   /// ✅ GET ALL REELS
-  Future<ApiResponse<List<Map<String, dynamic>>>> getAllReels() async {
+  Future<ApiResponse<List<Map<String, dynamic>>>> getAllReels({
+    int limit = FEED_PAGE_SIZE,
+    String? cursor,
+    bool useCache = true,
+  }) async {
     try {
+      final prefs = await SharedPreferences.getInstance();
       final token = await AuthService.getValidToken();
+      final interests =
+          prefs.getStringList('content_interests') ?? const <String>[];
       final headers = {'Content-Type': 'application/json'};
       if (token != null && token.isNotEmpty) {
         headers['Authorization'] = 'Bearer $token';
       }
 
-      final response = await http.get(Uri.parse(_baseUrl), headers: headers);
+      if (cursor == null && useCache && interests.isEmpty) {
+        final cached = await FeedCache().readReels();
+        if (cached != null) {
+          return ApiResponse(
+            success: true,
+            data: cached.items,
+            nextCursor: cached.nextCursor,
+            hasMore: cached.hasMore,
+            statusCode: 200,
+          );
+        }
+      }
+
+      final safeLimit = limit.clamp(1, FEED_MAX_PAGE_SIZE);
+      final queryParameters = <String, String>{'limit': '$safeLimit'};
+      if (interests.isNotEmpty) {
+        queryParameters['interests'] = interests.join(',');
+      }
+      if (cursor != null && cursor.isNotEmpty) {
+        queryParameters['cursor'] = cursor;
+      }
+      final response = await http
+          .get(
+            Uri.parse(_baseUrl).replace(queryParameters: queryParameters),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 401) {
         await AuthService.handleUnauthorizedResponse(
@@ -42,19 +80,66 @@ class ReelService {
         return ApiResponse(
           success: false,
           error: 'Session expired. Please login again.',
+          statusCode: response.statusCode,
+          errorType: ApiErrorType.unauthorized,
         );
       }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final reels = List<Map<String, dynamic>>.from(data['reels'] ?? []);
-        return ApiResponse(success: true, data: reels);
+        if (interests.isNotEmpty) {
+          reels.shuffle();
+        }
+        if (cursor == null) {
+          await FeedCache().writeReels(
+            items: reels,
+            nextCursor: data['nextCursor']?.toString(),
+            hasMore: data['hasMore'] == true,
+          );
+        }
+        return ApiResponse(
+          success: true,
+          data: reels,
+          statusCode: response.statusCode,
+          nextCursor: data['nextCursor']?.toString(),
+          hasMore: data['hasMore'] == true,
+        );
       } else {
-        return ApiResponse(success: false, error: 'Failed to fetch reels');
+        return ApiResponse(
+          success: false,
+          error: _feedErrorMessage(response.statusCode),
+          statusCode: response.statusCode,
+          errorType: _feedErrorType(response.statusCode),
+        );
       }
+    } on TimeoutException {
+      return ApiResponse(
+        success: false,
+        error: 'Request timed out.',
+        errorType: ApiErrorType.timeout,
+      );
     } catch (e) {
-      return ApiResponse(success: false, error: 'Connection error: $e');
+      return ApiResponse(
+        success: false,
+        error: 'Connection error: $e',
+        errorType: ApiErrorType.network,
+      );
     }
+  }
+
+  String _feedErrorMessage(int statusCode) {
+    if (statusCode == 403) return 'Access denied.';
+    if (statusCode == 429) return 'Too many requests.';
+    if (statusCode >= 500) return 'Server error.';
+    return 'Failed to fetch reels';
+  }
+
+  ApiErrorType _feedErrorType(int statusCode) {
+    if (statusCode == 403) return ApiErrorType.forbidden;
+    if (statusCode == 429) return ApiErrorType.rateLimited;
+    if (statusCode >= 500) return ApiErrorType.server;
+    return ApiErrorType.other;
   }
 
   /// ✅ CREATE REEL
@@ -114,8 +199,9 @@ class ReelService {
 
   /// ✅ GET USER'S REELS
   Future<ApiResponse<List<Map<String, dynamic>>>> getUserReels(
-    String userId,
-  ) async {
+    String userId, {
+    bool forceRefresh = false,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
@@ -125,6 +211,11 @@ class ReelService {
           success: false,
           error: 'No authentication token found',
         );
+      }
+
+      if (!forceRefresh) {
+        final cached = await UserCache().readReels(userId);
+        if (cached != null) return ApiResponse(success: true, data: cached);
       }
 
       final url = userId.isNotEmpty
@@ -153,6 +244,7 @@ class ReelService {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final reels = List<Map<String, dynamic>>.from(data['reels'] ?? []);
+        await UserCache().writeReels(userId, reels);
         return ApiResponse(success: true, data: reels);
       } else {
         return ApiResponse(success: false, error: 'Failed to fetch reels');
@@ -467,8 +559,37 @@ class ReelService {
       }
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final reels = List<Map<String, dynamic>>.from(data['reels'] ?? []);
+        final decoded = jsonDecode(response.body);
+        if (decoded is! Map) {
+          return ApiResponse(
+            success: false,
+            error: 'Invalid response while fetching saved reels',
+          );
+        }
+
+        final responseData = Map<String, dynamic>.from(decoded);
+        final nestedData = responseData['data'];
+        final rawReels = nestedData is Map
+            ? nestedData['reels']
+            : responseData['reels'];
+        if (rawReels is! List) {
+          return ApiResponse(
+            success: false,
+            error: 'Invalid response while fetching saved reels',
+          );
+        }
+
+        final reels = <Map<String, dynamic>>[];
+        for (final reel in rawReels) {
+          if (reel is! Map) {
+            return ApiResponse(
+              success: false,
+              error: 'Invalid saved reel in response',
+            );
+          }
+          reels.add(Map<String, dynamic>.from(reel));
+        }
+
         return ApiResponse(success: true, data: reels);
       } else {
         final error = jsonDecode(response.body);
@@ -724,7 +845,18 @@ class ReelService {
       }
 
       final endpoint = asDraft ? '$_baseUrl/draft' : _baseUrl;
-      final request = http.MultipartRequest('POST', Uri.parse(endpoint));
+      final uploadStatus = UploadStatusController.instance;
+      uploadStatus.start(
+        kind: 'Reel',
+        title: caption.trim().isEmpty ? 'Reel upload' : caption.trim(),
+      );
+      final request = ProgressMultipartRequest(
+        'POST',
+        Uri.parse(endpoint),
+        onProgress: (sentBytes, totalBytes) {
+          if (totalBytes > 0) uploadStatus.update(sentBytes / totalBytes);
+        },
+      );
       request.headers['Authorization'] = 'Bearer $token';
 
       request.fields['caption'] = caption;
@@ -776,6 +908,9 @@ class ReelService {
 
       if (response.statusCode == 201 || response.statusCode == 200) {
         final data = jsonDecode(responseBody);
+        await FeedCache.clearAllCaches();
+        await UserCache().invalidate();
+        uploadStatus.complete();
         return ApiResponse(
           success: true,
           data: data['reel'] ?? data['data'] ?? data,
@@ -783,11 +918,13 @@ class ReelService {
       }
 
       final error = jsonDecode(responseBody);
+      uploadStatus.fail(error['error']?.toString() ?? 'Reel upload failed');
       return ApiResponse(
         success: false,
         error: error['error'] ?? 'Failed to create reel',
       );
     } catch (e) {
+      UploadStatusController.instance.fail('Reel upload failed');
       return ApiResponse(success: false, error: 'Upload error: $e');
     }
   }

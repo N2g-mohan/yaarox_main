@@ -1,84 +1,152 @@
 import mongoose from 'mongoose';
-
-const ChallengeTemplateSchema = new mongoose.Schema(
+const challengeTemplateSchema = new mongoose.Schema(
   {
-    slug: {
-      type: String,
-      required: [true, 'Slug is required'],
-      unique: true,
-      trim: true,
-    },
-    category: {
-      type: String,
-      enum: ['daily', 'weekly', 'monthly', 'side', 'gamepass', 'adventure', 'mega'],
-      required: true,
-    },
     title: {
       type: String,
-      required: [true, 'Title is required'],
+      required: true,
       trim: true,
     },
+
+    category: {
+      type: String,
+      required: true,
+      index: true,
+    },
+
     description: {
       type: String,
       default: '',
       trim: true,
     },
-    icon: {
+
+    difficulty: {
       type: String,
-      default: 'auto_awesome_rounded',
+      enum: ['easy', 'medium', 'hard', 'expert'],
+      default: 'easy',
     },
+
+    // NEW
     type: {
       type: String,
-      enum: ['upload', 'watch', 'engagement', 'social', 'challenge', 'streak', 'growth'],
-      default: 'challenge',
+      enum: ['fixed', 'personalized', 'ai_recommended'],
+      default: 'fixed',
+      index: true,
     },
-    targetProgress: {
+
+    // Challenge lifecycle
+    status: {
+      type: String,
+      enum: ['draft', 'published', 'active', 'completed', 'expired', 'archived'],
+      default: 'draft',
+      index: true,
+    },
+
+    duration: {
       type: Number,
       default: 1,
-      min: 0,
+      min: 1,
     },
-    xpReward: {
+
+    durationUnit: {
+      type: String,
+      enum: ['hours', 'days', 'weeks', 'monthly'],
+      default: 'days',
+    },
+
+    taskMode: {
+      type: String,
+      enum: ['single', 'daily'],
+      default: 'single',
+      index: true,
+    },
+
+    startAt: {
+      type: Date,
+      default: null,
+    },
+
+    endAt: {
+      type: Date,
+      default: null,
+    },
+
+    // Total reward shown by challenge
+    totalRoxReward: {
       type: Number,
       default: 0,
       min: 0,
     },
-    coinReward: {
+
+    totalXpReward: {
       type: Number,
       default: 0,
       min: 0,
     },
-    rewardText: {
+
+    // Existing quiz/daily fields can remain
+    quizQuestions: {
+      type: [
+        {
+          questionId: {
+            type: String,
+            required: true,
+            trim: true,
+          },
+
+          question: {
+            type: String,
+            required: true,
+            trim: true,
+          },
+
+          options: {
+            type: [String],
+            required: true,
+            validate: {
+              validator: (value) => value.length >= 2,
+              message: 'A quiz question must have at least 2 options',
+            },
+          },
+
+          correctAnswer: {
+            type: String,
+            required: true,
+            trim: true,
+          },
+        },
+      ],
+      default: [],
+    },
+
+    dailySteps: {
+      type: Array,
+      default: [],
+    },
+
+    image: {
       type: String,
       default: '',
-      trim: true,
     },
-    isSecret: {
+
+    isFeatured: {
       type: Boolean,
       default: false,
     },
-    isActive: {
-      type: Boolean,
-      default: true,
-    },
-    isUnlocked: {
-      type: Boolean,
-      default: true,
-    },
-    theme: {
-      type: String,
+
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
       default: null,
     },
-    metadata: {
-      type: mongoose.Schema.Types.Mixed,
-      default: {},
-    },
-    order: {
-      type: Number,
-      default: 0,
-    },
   },
-  { timestamps: true },
+  {
+    timestamps: true,
+  }
 );
 
-const ChallengeTemplate = mongoose.model('ChallengeTemplate', ChallengeTemplateSchema);
+const ChallengeTemplate = mongoose.model(
+  'ChallengeTemplate',
+  challengeTemplateSchema
+);
+
 export default ChallengeTemplate;

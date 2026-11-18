@@ -11,10 +11,14 @@ dependencies:
   flutter:
     sdk: flutter
 
+  flutter_localizations:
+    sdk: flutter
+
   cupertino_icons: ^1.0.8
 
   camera: ^0.11.2
   permission_handler: ^11.4.0
+  geolocator: ^14.0.2
   photo_manager: 3.6.4
   image_picker: ^1.2.0
   share_plus: ^12.0.0
@@ -23,14 +27,18 @@ dependencies:
   shared_preferences: ^2.5.3
   video_player: ^2.10.0
   connectivity_plus: ^7.0.0
+  android_intent_plus: ^5.3.1
   url_launcher: ^6.3.2
-  google_sign_in: ^7.2.0
+  google_sign_in: ^6.2.2
   image: ^4.5.4
-  intl: ^0.20.3
+  intl: ^0.20.2
+  provider: ^6.1.5+1
   video_trimmer: ^5.0.0
   path_provider: ^2.1.5
   saver_gallery: ^4.0.1
   file_picker: ^10.3.2
+  screen_security: ^1.1.2
+  webview_flutter: ^4.13.1
   # video_thumbnail: ^0.5.6
   # just_audio: ^0.10.5
   # ffmpeg_kit_flutter_new: ^4.4.2
@@ -48,11 +56,20 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
+
+  # iOS / normal fallback
   image_path: "assets/images/purpleyaaro.png"
 
+  # Android adaptive icon
+  adaptive_icon_background: "#090A0D"
+  adaptive_icon_foreground: "assets/images/purpleyaaro_transparnt.png"
+  adaptive_icon_foreground_inset: 16
+
 flutter:
+  generate: true
   uses-material-design: true
 
   assets:
     - assets/images/
     - assets/images/purpleyaaro_transparnt.png
+    - assets/cursole_image/

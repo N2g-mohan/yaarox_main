@@ -1,10 +1,13 @@
 import 'dart:io';
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import '../../Api_services/reel_service.dart';
 import '../home_page.dart';
 import 'reel_edit_page.dart';
 import 'reel_settings_model.dart';
+import '../../Widgets/upload_error_dialog.dart';
 
 class ReelInfoPage extends StatefulWidget {
   final File videoFile;
@@ -25,6 +28,7 @@ class ReelInfoPage extends StatefulWidget {
 }
 
 class _ReelInfoPageState extends State<ReelInfoPage> {
+  static const int _maxCaptionLength = 200;
   static const Color _background = Color(0xFF090A0D);
   static const Color _surface = Color(0xFF121419);
   static const Color _surfaceSoft = Color(0xFF191C22);
@@ -43,6 +47,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
   bool _isVideoReady = false;
   bool _isLoading = false;
   bool _showPlayIcon = true;
+  bool _isPreviewExpanded = false;
 
   String? _errorMessage;
   String? _selectedCategory;
@@ -135,18 +140,31 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
     });
   }
 
+  Future<void> _pickThumbnail() async {
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (picked == null || !mounted) return;
+
+    setState(() {
+      _thumbnailFile = File(picked.path);
+      _hasUnsavedChanges = true;
+    });
+  }
+
   Future<void> _shareReel() async {
     if (_captionController.text.trim().isEmpty) {
-      setState(() {
-        _errorMessage = 'Caption is required';
-      });
+      await _showUploadErrorDialog('Caption is required');
+      return;
+    }
+
+    if (_captionController.text.length > _maxCaptionLength) {
+      await _showUploadErrorDialog(
+        'Caption cannot be longer than $_maxCaptionLength characters',
+      );
       return;
     }
 
     if (_selectedCategory == null || _selectedCategory!.trim().isEmpty) {
-      setState(() {
-        _errorMessage = 'Please select a category before uploading';
-      });
+      await _showUploadErrorDialog('Please select a category before uploading');
       return;
     }
 
@@ -164,7 +182,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
         _tagsController.text,
       );
 
-      final response = await reelService.uploadReel(
+      final uploadFuture = reelService.uploadReel(
         mentions: mentions,
         videoFile: _workingVideoFile,
         caption: normalizedCaption,
@@ -186,31 +204,35 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
 
       if (!mounted) return;
 
-      if (response.success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Reel shared successfully 🎉'),
-            backgroundColor: Colors.green,
-          ),
-        );
-
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const HomePage()),
-          (route) => false,
-        );
-      } else {
-        setState(() {
-          _errorMessage = response.error ?? 'Failed to upload reel';
-          _isLoading = false;
-        });
-      }
+      unawaited(uploadFuture);
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const HomePage()),
+        (route) => false,
+      );
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = 'Error: $e';
         _isLoading = false;
       });
+      await _showUploadErrorDialog('Reel upload failed: $e');
     }
+  }
+
+  Future<void> _showUploadErrorDialog(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.74),
+      builder: (_) => UploadErrorDialog(
+        message: message,
+        accentColor: _gold,
+        borderColor: _gold,
+        iconColor: _danger,
+        buttonForegroundColor: _background,
+      ),
+    );
   }
 
   String _normalizeCaption(String value) {
@@ -452,6 +474,29 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 subtitle: 'Tell viewers what your reel is about',
               ),
               _captionBox(captionLength),
+
+              const SizedBox(height: 18),
+              _sectionTitle(
+                icon: Icons.image_outlined,
+                title: 'Cover thumbnail',
+                subtitle: 'Choose a cover or let Cloudinary use a video frame',
+              ),
+              _settingsCard(
+                children: [
+                  _optionTile(
+                    icon: _thumbnailFile == null
+                        ? Icons.add_photo_alternate_outlined
+                        : Icons.check_circle_outline_rounded,
+                    title: _thumbnailFile == null
+                        ? 'Add thumbnail'
+                        : 'Change thumbnail',
+                    subtitle: _thumbnailFile == null
+                        ? 'Optional. A video frame will be used automatically.'
+                        : 'Custom cover selected',
+                    onTap: _pickThumbnail,
+                  ),
+                ],
+              ),
 
               const SizedBox(height: 22),
               _sectionTitle(
@@ -812,117 +857,154 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
   }
 
   Widget _videoPreview() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      height: 510,
-      decoration: BoxDecoration(
-        color: Colors.black,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: _gold.withValues(alpha: 0.22)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
-            blurRadius: 30,
-            offset: const Offset(0, 16),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(25),
-        child: Center(
-          child: _isVideoReady && _videoController != null
-              ? GestureDetector(
-                  onTap: _togglePlayPause,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Positioned.fill(
-                        child: FittedBox(
-                          fit: BoxFit.cover,
-                          child: SizedBox(
-                            width: _videoController!.value.size.width,
-                            height: _videoController!.value.size.height,
-                            child: VideoPlayer(_videoController!),
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.05),
-                                Colors.transparent,
-                                Colors.black.withValues(alpha: 0.45),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_showPlayIcon)
-                        Container(
-                          width: 74,
-                          height: 74,
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.52),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: _goldSoft.withValues(alpha: 0.55),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.4),
-                                blurRadius: 24,
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.play_arrow_rounded,
-                            color: Colors.white,
-                            size: 46,
-                          ),
-                        ),
-                      Positioned(
-                        top: 14,
-                        left: 14,
-                        child: _glassBadge(
-                          icon: Icons.movie_filter_outlined,
-                          label: 'Original preview',
-                        ),
-                      ),
-                      Positioned(
-                        bottom: 18,
-                        left: 14,
-                        right: 14,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: VideoProgressIndicator(
-                            _videoController!,
-                            allowScrubbing: true,
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            colors: VideoProgressColors(
-                              playedColor: _goldSoft,
-                              bufferedColor: Colors.white.withValues(
-                                alpha: 0.28,
-                              ),
-                              backgroundColor: Colors.white.withValues(
-                                alpha: 0.12,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final videoAspectRatio = _videoController?.value.isInitialized == true
+            ? _videoController!.value.aspectRatio
+            : 9 / 16;
+        final maxPreviewWidth = constraints.maxWidth - 32;
+        final expandedHeight = (maxPreviewWidth / videoAspectRatio).clamp(
+          240.0,
+          560.0,
+        );
+        final previewHeight = _isPreviewExpanded ? expandedHeight : 240.0;
+        final previewWidth = _isPreviewExpanded
+            ? (previewHeight * videoAspectRatio).clamp(0.0, maxPreviewWidth)
+            : (previewHeight * videoAspectRatio).clamp(0.0, maxPreviewWidth);
+
+        return Center(
+          child: GestureDetector(
+            onVerticalDragUpdate: (details) {
+              if (details.delta.dy > 2 && !_isPreviewExpanded) {
+                setState(() => _isPreviewExpanded = true);
+              } else if (details.delta.dy < -2 && _isPreviewExpanded) {
+                setState(() => _isPreviewExpanded = false);
+              }
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              width: previewWidth,
+              height: previewHeight,
+              margin: const EdgeInsets.only(top: 8),
+              decoration: BoxDecoration(
+                color: Colors.black,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: _gold.withValues(alpha: 0.22)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 30,
+                    offset: const Offset(0, 16),
                   ),
-                )
-              : const CircularProgressIndicator(
-                  color: _goldSoft,
-                  strokeWidth: 2.5,
-                ),
-        ),
-      ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(25),
+                child: _isVideoReady && _videoController != null
+                    ? GestureDetector(
+                        onTap: _togglePlayPause,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Positioned.fill(
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                child: SizedBox(
+                                  width: _videoController!.value.size.width,
+                                  height: _videoController!.value.size.height,
+                                  child: VideoPlayer(_videoController!),
+                                ),
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.05),
+                                      Colors.transparent,
+                                      Colors.black.withValues(alpha: 0.45),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (_showPlayIcon)
+                              Container(
+                                width: 74,
+                                height: 74,
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.52),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: _goldSoft.withValues(alpha: 0.55),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.4,
+                                      ),
+                                      blurRadius: 24,
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: Colors.white,
+                                  size: 46,
+                                ),
+                              ),
+                            Positioned(
+                              top: 14,
+                              left: 14,
+                              child: _glassBadge(
+                                icon: Icons.movie_filter_outlined,
+                                label: 'Original preview',
+                              ),
+                            ),
+                            Positioned(
+                              bottom: 18,
+                              left: 14,
+                              right: 14,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(20),
+                                child: VideoProgressIndicator(
+                                  _videoController!,
+                                  allowScrubbing: true,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 5,
+                                  ),
+                                  colors: VideoProgressColors(
+                                    playedColor: _goldSoft,
+                                    bufferedColor: Colors.white.withValues(
+                                      alpha: 0.28,
+                                    ),
+                                    backgroundColor: Colors.white.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox(
+                        width: 32,
+                        height: 32,
+                        child: CircularProgressIndicator(
+                          color: _goldSoft,
+                          strokeWidth: 2.5,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -966,8 +1048,10 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
             controller: _captionController,
             maxLines: 5,
             minLines: 4,
-            maxLength: 2200,
-            onChanged: (_) {},
+            maxLength: _maxCaptionLength,
+            onChanged: (_) {
+              setState(() {});
+            },
             style: const TextStyle(
               color: Colors.white,
               fontSize: 15,
@@ -997,7 +1081,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 ),
                 const Spacer(),
                 Text(
-                  '$captionLength / 2200',
+                  '$captionLength / $_maxCaptionLength',
                   style: TextStyle(
                     color: captionLength > 2100 ? _danger : _muted,
                     fontSize: 12,

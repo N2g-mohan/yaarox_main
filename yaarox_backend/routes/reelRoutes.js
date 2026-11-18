@@ -23,6 +23,15 @@ import {
 import { attachUser, protect } from '../middlewares/auth.js';
 import {uploadReelMedia,} from '../middlewares/multer.js';
 import { sendError } from '../utils/response.js';
+import { validateObjectId } from '../middlewares/validateObjectId.js';
+import { mediaConfig } from '../config/media.js';
+import {
+  feedRateLimiter,
+  searchRateLimiter,
+  likeRateLimiter,
+  saveRateLimiter,
+  shareRateLimiter,
+} from '../middlewares/rateLimiter.js';
 
 const router = express.Router();
 
@@ -32,7 +41,7 @@ const handleMulterErrors = (err, req, res, next) => {
     console.error('Multer error:', err.message);
     
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return sendError(res, 'File size exceeds the limit (max 250MB)', 413);
+      return sendError(res, `File size exceeds the limit (max ${mediaConfig.reelMaxSizeMb}MB)`, 413);
     }
     
     if (err.code === 'LIMIT_PART_COUNT') {
@@ -84,31 +93,32 @@ router.post(
   handleMulterErrors,
   createReel,
 );
-router.get('/', attachUser, getAllReels);
-router.get('/search', attachUser, searchReels);
+router.get('/', attachUser, feedRateLimiter, getAllReels);
+router.get('/search', attachUser, searchRateLimiter, searchReels);
 router.get('/user/reels', protect, getUserReels);
-router.get('/user/:userId/reels', attachUser, getUserReelsById);
+router.get('/user/:userId/reels', validateObjectId('userId'), attachUser, getUserReelsById);
 router.get('/saved', protect, getSavedReels);
-router.get('/:reelId', attachUser, getReel);
+router.get('/:reelId', validateObjectId('reelId'), attachUser, getReel);
 router.put(
   '/:reelId',
+  validateObjectId('reelId'),
   protect,
   uploadReelMedia,
   updateReel,
 );
-router.delete('/:reelId', protect, deleteReel);
-router.post('/like', protect, likeReel);
+router.delete('/:reelId', validateObjectId('reelId'), protect, deleteReel);
+router.post('/like', protect, likeRateLimiter, likeReel);
 router.post('/comment', protect, addComment);
-router.post('/share', protect, shareReel);
-router.post('/save', protect, saveReel);
+router.post('/share', protect, shareRateLimiter, shareReel);
+router.post('/save', protect, saveRateLimiter, saveReel);
 router.post('/view', protect, recordReelView);
 router.post('/report', protect, reportReel);
-router.post('/:reelId/like', protect, likeReel);
-router.post('/:reelId/comment', protect, addComment);
-router.post('/:reelId/share', protect, shareReel);
-router.post('/:reelId/save', protect, saveReel);
-router.post('/:reelId/view', protect, recordReelView);
-router.post('/:reelId/report', protect, reportReel);
-router.post('/:reelId/preference', protect, toggleReelPreference);
+router.post('/:reelId/like', validateObjectId('reelId'), protect, likeRateLimiter, likeReel);
+router.post('/:reelId/comment', validateObjectId('reelId'), protect, addComment);
+router.post('/:reelId/share', validateObjectId('reelId'), protect, shareRateLimiter, shareReel);
+router.post('/:reelId/save', validateObjectId('reelId'), protect, saveRateLimiter, saveReel);
+router.post('/:reelId/view', validateObjectId('reelId'), protect, recordReelView);
+router.post('/:reelId/report', validateObjectId('reelId'), protect, reportReel);
+router.post('/:reelId/preference', validateObjectId('reelId'), protect, toggleReelPreference);
 
 export default router;

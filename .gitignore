@@ -132,3 +132,49 @@ coverage/
 
 # Misc
 *.log
+
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Google OAuth credentials
+google/client_secret_*.json
+google/*client_secret*.json
+
+# Firebase credentials
+serviceAccountKey.json
+firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# Build files
+build/
+dist/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

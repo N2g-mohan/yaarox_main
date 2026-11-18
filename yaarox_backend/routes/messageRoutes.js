@@ -15,6 +15,7 @@ import {
   chatListRateLimiter,
   readMessageRateLimiter,
 } from '../middlewares/rateLimiter.js';
+import { validateObjectId } from '../middlewares/validateObjectId.js';
 
 const router = express.Router();
 
@@ -28,9 +29,9 @@ router.post('/upload', protect, (req, res, next) => {
 }, uploadChatMedia);
 router.post('/', protect, sendMessageRateLimiter, sendMessage); // Send message
 router.get('/conversations', protect, chatListRateLimiter, getAllConversations); // Get all conversations
-router.get('/:otherUserId', protect, chatListRateLimiter, getConversation); // Get conversation with specific user
-router.delete('/:messageId', protect, sendMessageRateLimiter, deleteMessage); // Delete message
-router.delete('/conversation/:otherUserId', protect, sendMessageRateLimiter, deleteConversation); // Delete entire chat conversation
-router.put('/:messageId/read', protect, readMessageRateLimiter, markAsRead); // Mark message as read
+router.get('/:otherUserId', validateObjectId('otherUserId'), protect, chatListRateLimiter, getConversation); // Get conversation with specific user
+router.delete('/:messageId', validateObjectId('messageId'), protect, sendMessageRateLimiter, deleteMessage); // Delete message
+router.delete('/conversation/:otherUserId', validateObjectId('otherUserId'), protect, sendMessageRateLimiter, deleteConversation); // Delete entire chat conversation
+router.put('/:messageId/read', validateObjectId('messageId'), protect, readMessageRateLimiter, markAsRead); // Mark message as read
 
 export default router;

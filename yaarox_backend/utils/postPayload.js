@@ -14,6 +14,8 @@ const normalizePrivacy = (privacy) => {
   return 'public';
 };
 
+export const MAX_CAPTION_LENGTH = 200;
+
 const normalizeCaption = (initialValue) => {
   if (initialValue === undefined || initialValue === null) return '';
 

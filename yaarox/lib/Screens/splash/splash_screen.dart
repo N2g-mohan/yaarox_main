@@ -114,108 +114,80 @@ class _SplashScreenState extends State<SplashScreen>
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const Spacer(),
 
-                child: Column(
-                  children: [
-                    const Spacer(),
+                      //--------------------------------------------------
+                      // Logo
+                      //--------------------------------------------------
+                      const AnimatedLogo(),
 
-                    //--------------------------------------------------
-                    // Logo
-                    //--------------------------------------------------
-                    const AnimatedLogo(),
+                      const SizedBox(height: 25),
 
-                    const SizedBox(height: 25),
+                      //--------------------------------------------------
+                      // App Name
+                      //--------------------------------------------------
+                      ShaderMask(
+                        shaderCallback: (bounds) {
+                          return const LinearGradient(
+                            colors: [
+                              Colors.white,
+                              Color(0xffE4D3FF),
+                              Color(0xff8A63FF),
+                            ],
+                          ).createShader(bounds);
+                        },
 
-                    //--------------------------------------------------
-                    // Premium Platform Glow
-                    //--------------------------------------------------
-                    Container(
-                      width: 150,
-                      height: 14,
-
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(100),
-
-                        gradient: LinearGradient(
-                          colors: [
-                            Colors.deepPurpleAccent.withValues(alpha: .60),
-                            Colors.blueAccent.withValues(alpha: .40),
-                          ],
-                        ),
-
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.deepPurpleAccent.withValues(
-                              alpha: .50,
-                            ),
-                            blurRadius: 35,
-                            spreadRadius: 10,
+                        child: const Text(
+                          "YAAROX",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 40,
+                            letterSpacing: 8,
+                            fontWeight: FontWeight.w900,
                           ),
-                        ],
+                        ),
                       ),
-                    ),
 
-                    const SizedBox(height: 45),
+                      const SizedBox(height: 16),
 
-                    //--------------------------------------------------
-                    // App Name
-                    //--------------------------------------------------
-                    ShaderMask(
-                      shaderCallback: (bounds) {
-                        return const LinearGradient(
-                          colors: [
-                            Colors.white,
-                            Color(0xffE4D3FF),
-                            Color(0xff8A63FF),
-                          ],
-                        ).createShader(bounds);
-                      },
+                      Text(
+                        "Adventure • Friends • Explore",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: .55),
+                          fontSize: 14,
+                          letterSpacing: 2,
+                        ),
+                      ),
 
-                      child: const Text(
-                        "YAAROX",
+                      const Spacer(),
+
+                      //--------------------------------------------------
+                      // Loader
+                      //--------------------------------------------------
+                      const LuxuryLoadingIndicator(),
+
+                      const SizedBox(height: 20),
+
+                      Text(
+                        "Loading new experiences...",
 
                         style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 40,
-                          letterSpacing: 8,
-                          fontWeight: FontWeight.w900,
+                          color: Colors.white30,
+                          fontSize: 12,
+                          letterSpacing: 1.5,
                         ),
                       ),
-                    ),
 
-                    const SizedBox(height: 16),
-
-                    Text(
-                      "Adventure • Friends • Explore",
-
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: .55),
-                        fontSize: 14,
-                        letterSpacing: 2,
-                      ),
-                    ),
-
-                    const Spacer(),
-
-                    //--------------------------------------------------
-                    // Loader
-                    //--------------------------------------------------
-                    const LuxuryLoadingIndicator(),
-
-                    const SizedBox(height: 20),
-
-                    Text(
-                      "Loading new experiences...",
-
-                      style: TextStyle(
-                        color: Colors.white30,
-                        fontSize: 12,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-
-                    const SizedBox(height: 60),
-                  ],
+                      const SizedBox(height: 120),
+                    ],
+                  ),
                 ),
               ),
             ),

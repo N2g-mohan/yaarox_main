@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 import '../../../Api_services/post_service.dart';
 import '../../../Api_services/user_service.dart';
 import '../home_page.dart';
+import '../../Widgets/upload_error_dialog.dart';
 
 class PostInfoPage extends StatefulWidget {
   final List<File> imageFiles;
@@ -17,6 +18,7 @@ class PostInfoPage extends StatefulWidget {
 }
 
 class _PostInfoPageState extends State<PostInfoPage> {
+  static const int _maxCaptionLength = 200;
   final TextEditingController _captionController = TextEditingController();
 
   final TextEditingController _locationController = TextEditingController();
@@ -64,16 +66,19 @@ class _PostInfoPageState extends State<PostInfoPage> {
 
   Future<void> _uploadPost() async {
     if (_captionController.text.trim().isEmpty) {
-      setState(() {
-        _errorMessage = 'Caption is required';
-      });
+      await _showUploadErrorDialog('Caption is required');
+      return;
+    }
+
+    if (_captionController.text.length > _maxCaptionLength) {
+      await _showUploadErrorDialog(
+        'Caption cannot be longer than $_maxCaptionLength characters',
+      );
       return;
     }
 
     if (_selectedCategory == null || _selectedCategory!.trim().isEmpty) {
-      setState(() {
-        _errorMessage = 'Please select a category before uploading';
-      });
+      await _showUploadErrorDialog('Please select a category before uploading');
       return;
     }
 
@@ -107,36 +112,19 @@ class _PostInfoPageState extends State<PostInfoPage> {
 
       if (!mounted) return;
 
-      if (response.success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Post uploaded successfully 🎉'),
-            backgroundColor: Colors.green,
-          ),
-        );
-
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const HomePage()),
-          (route) => false,
-        );
-      } else {
-        final errorMessage = response.error?.trim().isNotEmpty == true
-            ? response.error!
-            : 'Failed to upload post';
-        setState(() {
-          _errorMessage = errorMessage;
-          _isLoading = false;
-        });
-        _showUploadErrorDialog(errorMessage);
+      if (!response.success) {
+        throw Exception(response.error ?? 'Post upload failed');
       }
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const HomePage()),
+        (route) => false,
+      );
     } catch (e) {
       final errorMessage = 'Upload error: ${e.toString()}';
-      setState(() {
-        _errorMessage = errorMessage;
-        _isLoading = false;
-      });
-      _showUploadErrorDialog(errorMessage);
+      if (mounted) setState(() => _isLoading = false);
+      await _showUploadErrorDialog(errorMessage);
     }
   }
 
@@ -155,18 +143,14 @@ class _PostInfoPageState extends State<PostInfoPage> {
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Upload failed'),
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
+      barrierColor: Colors.black.withValues(alpha: 0.74),
+      builder: (_) => UploadErrorDialog(
+        message: message,
+        accentColor: _luxuryGold,
+        borderColor: _luxuryGold,
+        iconColor: _danger,
+        buttonForegroundColor: _background,
+      ),
     );
   }
 
@@ -242,10 +226,6 @@ class _PostInfoPageState extends State<PostInfoPage> {
                                   _buildPostDetailsSection(),
                                   const SizedBox(height: 16),
                                   _buildAdvancedSettingsSection(),
-                                  if (_errorMessage != null) ...[
-                                    const SizedBox(height: 16),
-                                    _buildErrorMessage(),
-                                  ],
                                 ],
                               ),
                             ),
@@ -572,7 +552,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
               enabled: !_isLoading,
               maxLines: 6,
               minLines: 4,
-              maxLength: 2200,
+              maxLength: _maxCaptionLength,
               cursorColor: _luxuryGold,
               textCapitalization: TextCapitalization.sentences,
               onChanged: (_) {
@@ -620,15 +600,17 @@ class _PostInfoPageState extends State<PostInfoPage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: captionLength >= 2200
+                  color: captionLength >= _maxCaptionLength
                       ? _danger.withValues(alpha: 0.11)
                       : _luxuryGold.withValues(alpha: 0.09),
                   borderRadius: BorderRadius.circular(100),
                 ),
                 child: Text(
-                  '$captionLength / 2200',
+                  '$captionLength / $_maxCaptionLength',
                   style: TextStyle(
-                    color: captionLength >= 2200 ? _danger : _luxuryGold,
+                    color: captionLength >= _maxCaptionLength
+                        ? _danger
+                        : _luxuryGold,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
                   ),

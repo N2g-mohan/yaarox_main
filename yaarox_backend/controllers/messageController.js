@@ -89,6 +89,11 @@ export const sendMessage = async (req, res) => {
       return res.status(404).json({ error: 'Receiver not found' });
     }
 
+    if (messageType === 'feature_request' &&
+        !['moderator', 'admin', 'super_admin'].includes(receiver.role)) {
+      return res.status(403).json({ error: 'Feature requests can only be sent to the YaaroX developer team' });
+    }
+
     const conversationId = buildConversationId(senderId, receiverId);
     const generatedClientMessageId = createClientMessageKey('chat', senderId);
     const idempotencyKey = getClientMessageKey(clientMessageId || '', generatedClientMessageId);
@@ -208,12 +213,39 @@ export const getConversation = async (req, res) => {
 
     const conversationId = buildConversationId(userId, otherUserId);
     const conversation = await Message.findOne({ conversationId });
+    const currentUser = await User.findById(userId).select(
+      'chatAutoDelete chatAutoDeleteMinutes',
+    );
+    const otherUser = await User.findById(otherUserId).select('chatScreenshotProtection chatSeenStatus chatAutoDelete');
+    const chatSecurity = {
+      chatScreenshotProtection: otherUser?.chatScreenshotProtection ?? false,
+      chatSeenStatus: otherUser?.chatSeenStatus ?? true,
+      chatAutoDelete: otherUser?.chatAutoDelete ?? false,
+    };
+    const readReceiptVisible = otherUser?.chatSeenStatus ?? true;
+
     if (!conversation) {
-      return res.status(200).json({ success: true, messages: [], hasMore: false, nextCursor: null });
+      return res.status(200).json({
+        success: true,
+        messages: [],
+        hasMore: false,
+        nextCursor: null,
+        chatSecurity,
+      });
     }
 
     if (!isParticipantInConversation(userId, conversation.participants)) {
       return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    if (currentUser?.chatAutoDelete && currentUser.chatAutoDeleteMinutes) {
+      const expiresBefore = new Date(
+        Date.now() - currentUser.chatAutoDeleteMinutes * 60 * 1000,
+      );
+      await ChatMessage.deleteMany({
+        conversationId,
+        createdAt: { $lt: expiresBefore },
+      });
     }
 
     const limit = Math.min(parseInt(req.query.limit, 10) || CHAT_PAGE_SIZE, MAX_CHAT_PAGE_SIZE);
@@ -238,11 +270,22 @@ export const getConversation = async (req, res) => {
     const pageMessages = hasMore ? messages.slice(0, limit) : messages;
     const nextCursor = hasMore ? pageMessages[pageMessages.length - 1]?.createdAt?.toISOString?.() || null : null;
 
+    const sanitizedMessages = pageMessages.map((message) => {
+      const payload = message.toObject();
+      const senderId = String(payload.senderId?._id ?? payload.senderId ?? '');
+      if (!readReceiptVisible && senderId === userId) {
+        payload.isRead = false;
+        payload.readAt = null;
+      }
+      return payload;
+    });
+
     return res.status(200).json({
       success: true,
-      messages: pageMessages,
+      messages: sanitizedMessages,
       nextCursor,
       hasMore,
+      chatSecurity,
     });
   } catch (error) {
     console.error('❌ Get conversation error:', error.message);
@@ -260,7 +303,7 @@ export const getAllConversations = async (req, res) => {
       participants: userObjectId,
     })
       .sort({ lastMessageTime: -1, updatedAt: -1 })
-      .populate('participants', 'username email profilePicture');
+      .populate('participants', 'username email profilePicture role chatSeenStatus');
 
     const formatted = await Promise.all(conversations.map(async (conversation) => {
       const other = conversation.participants.find(
@@ -273,13 +316,34 @@ export const getAllConversations = async (req, res) => {
         isRead: false,
       });
 
+      const senderObjectId = new mongoose.Types.ObjectId(userId);
+      const receiverObjectId = other?._id;
+
+      const lastSeenMessage = await ChatMessage.findOne({
+        conversationId: conversation.conversationId,
+        senderId: senderObjectId,
+        receiverId: receiverObjectId,
+        isRead: true,
+      })
+        .sort({ readAt: -1, createdAt: -1 })
+        .select('readAt')
+        .lean();
+
+      const isDeveloperParticipant = ['moderator', 'admin', 'super_admin'].includes(
+        other?.role?.toString().toLowerCase() ?? ''
+      );
+
       return {
         conversationId: conversation.conversationId,
         userId: other?._id.toString() ?? '',
-        username: other?.username ?? 'Unknown User',
+        username: isDeveloperParticipant ? 'YaaroX Developer' : other?.username ?? 'Unknown User',
         email: other?.email ?? '',
-        profilePicture: other?.profilePicture ?? '',
+        profilePicture: isDeveloperParticipant ? '' : other?.profilePicture ?? '',
+        role: other?.role ?? '',
+        chatSeenStatus: other?.chatSeenStatus ?? true,
+        lastSeenAt: lastSeenMessage?.readAt ?? null,
         lastMessage: conversation.lastMessage ?? '',
+        lastMessageType: conversation.lastMessageType ?? 'text',
         lastMessageTime: conversation.lastMessageTime,
         unreadCount,
       };
@@ -302,12 +366,15 @@ export const deleteConversation = async (req, res) => {
   try {
     const userId = req.user.id;
     const { otherUserId } = req.params;
+    const clearMessages = String(req.query.clearMessages || 'false') === 'true';
 
     if (!otherUserId) {
       return res.status(400).json({ error: 'Other user ID is required' });
     }
 
-    if (!isValidObjectId(otherUserId)) return res.status(400).json({ error: 'Invalid otherUserId' });
+    if (!isValidObjectId(otherUserId)) {
+      return res.status(400).json({ error: 'Invalid otherUserId' });
+    }
 
     const conversationId = buildConversationId(userId, otherUserId);
     const conversation = await Message.findOne({ conversationId });
@@ -319,15 +386,25 @@ export const deleteConversation = async (req, res) => {
       return res.status(403).json({ error: 'Forbidden' });
     }
 
-    const deleted = await Message.deleteOne({ conversationId });
-    await ChatMessage.deleteMany({ conversationId });
+    const deleted = clearMessages
+      ? await ChatMessage.deleteMany({ conversationId })
+      : { deletedCount: 0 };
 
-    console.log('✅ Deleted conversation between', userId, 'and', otherUserId);
+    await Message.findOneAndDelete({ conversationId });
+
+    console.log(
+      clearMessages
+        ? `✅ Deleted conversation list and messages between ${userId} and ${otherUserId}`
+        : `✅ Deleted conversation list only between ${userId} and ${otherUserId}`,
+    );
 
     res.status(200).json({
       success: true,
-      deletedCount: deleted.deletedCount,
-      message: 'Conversation deleted successfully',
+      deletedCount: deleted.deletedCount ?? 0,
+      clearMessages,
+      message: clearMessages
+        ? 'Chat list and messages cleared successfully'
+        : 'Chat list removed successfully',
     });
   } catch (error) {
     console.error('❌ Delete conversation error:', error.message);

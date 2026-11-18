@@ -10,7 +10,10 @@ const bootstrapAdmin = async () => {
 
     const username = process.env.ADMIN_USERNAME || 'superadmin';
     const email = process.env.ADMIN_EMAIL || 'admin@yaarox.com';
-    const password = process.env.ADMIN_PASSWORD || 'Admin@Yaarox2026!';
+    const password = process.env.ADMIN_PASSWORD;
+    if (!password) {
+      throw new Error('ADMIN_PASSWORD environment variable is required.');
+    }
 
     console.log(`🔍 Checking Super Admin provision target: ${username} (${email})`);
 
@@ -19,26 +22,28 @@ const bootstrapAdmin = async () => {
     });
 
     if (admin) {
-      console.log('ℹ️ Admin user found. Upgrading credentials & role to super_admin...');
-      admin.role = 'super_admin';
+      console.log('ℹ️ Admin user found. Upgrading credentials & role to admin-backed system identity...');
+      admin.role = 'admin';
       admin.status = 'active';
       admin.isVerified = true;
       admin.password = password; // Pre-save hook will hash it
+      admin.fullName = admin.fullName || 'Super Admin';
+      admin.bio = admin.bio || 'Yaarox System Administrator';
       await admin.save();
-      console.log('✅ Existing user successfully upgraded to Super Admin!');
+      console.log('✅ Existing user successfully upgraded to the backend-controlled admin identity!');
     } else {
-      console.log('✨ Admin user not found. Creating new Super Admin account...');
+      console.log('✨ Admin user not found. Creating new backend-controlled admin account...');
       admin = await User.create({
         username,
         email,
         password,
-        role: 'super_admin',
+        role: 'admin',
         status: 'active',
         isVerified: true,
         fullName: 'Super Admin',
         bio: 'Yaarox System Administrator',
       });
-      console.log('✅ New Super Admin account successfully created!');
+      console.log('✅ New backend-controlled admin account successfully created!');
     }
 
     console.log('\n=============================================');

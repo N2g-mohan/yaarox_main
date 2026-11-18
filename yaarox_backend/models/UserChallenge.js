@@ -1,105 +1,95 @@
 import mongoose from 'mongoose';
-
-const ChallengeProgressSchema = new mongoose.Schema(
-  {
-    challengeId: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    category: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    title: String,
-    description: String,
-    icon: String,
-    type: String,
-    currentProgress: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    targetProgress: {
-      type: Number,
-      default: 1,
-      min: 0,
-    },
-    xpReward: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    coinReward: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    rewardText: {
-      type: String,
-      default: '',
-    },
-    isCompleted: {
-      type: Boolean,
-      default: false,
-    },
-    isClaimed: {
-      type: Boolean,
-      default: false,
-    },
-    isUnlocked: {
-      type: Boolean,
-      default: true,
-    },
-    metadata: {
-      type: mongoose.Schema.Types.Mixed,
-      default: {},
-    },
-  },
-  { _id: false },
-);
-
-const UserChallengeSchema = new mongoose.Schema(
+const userChallengeSchema = new mongoose.Schema(
   {
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       required: true,
-      unique: true,
+      index: true,
     },
-    xp: {
-      type: Number,
-      default: 0,
-      min: 0,
+
+    challengeId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'ChallengeTemplate',
+      required: true,
+      index: true,
     },
-    coins: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    level: {
-      type: Number,
-      default: 1,
-      min: 1,
-    },
-    rank: {
+
+    status: {
       type: String,
-      default: 'Rookie',
-      trim: true,
+      enum: [
+        'joined',
+        'in_progress',
+        'completed',
+        'expired',
+        'abandoned',
+      ],
+      default: 'joined',
+      index: true,
     },
-    rankPoints: {
+
+    joinedAt: {
+      type: Date,
+      default: Date.now,
+    },
+
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
+
+    totalRoxEarned: {
       type: Number,
       default: 0,
       min: 0,
     },
-    items: {
-      type: [ChallengeProgressSchema],
-      default: [],
+
+    totalXpEarned: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    completedTaskCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    totalTaskCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    rewardClaimed: {
+      type: Boolean,
+      default: false,
+    },
+
+    rewardClaimedAt: {
+      type: Date,
+      default: null,
     },
   },
-  { timestamps: true },
+  {
+    timestamps: true,
+  }
 );
 
-const UserChallenge = mongoose.model('UserChallenge', UserChallengeSchema);
+userChallengeSchema.index(
+  { userId: 1, challengeId: 1 },
+  { unique: true }
+);
+
+const UserChallenge = mongoose.model(
+  'UserChallenge',
+  userChallengeSchema
+);
+
 export default UserChallenge;

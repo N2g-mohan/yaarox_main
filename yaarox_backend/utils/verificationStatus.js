@@ -1,4 +1,11 @@
-export const VALID_VERIFICATION_STATUSES = ['none', 'pending', 'verified', 'rejected', 'revoked'];
+export const VALID_VERIFICATION_STATUSES = [
+  'none',
+  'pending',
+  'verified',
+  'rejected',
+  'revoked',
+  'cancelled',
+];
 
 export const normalizeVerificationStatus = (value) => {
   const normalized = String(value ?? 'none').trim().toLowerCase();
@@ -10,4 +17,11 @@ export const isVerifiedStatus = (value) => normalizeVerificationStatus(value) ==
 export const canSubmitVerificationRequest = (value) => {
   const status = normalizeVerificationStatus(value);
   return !['pending', 'verified', 'revoked'].includes(status);
+};
+
+export const normalizeVerificationCancellationReason = (reason) => {
+  if (typeof reason !== 'string') return null;
+
+  const normalized = reason.trim();
+  return normalized.length >= 5 && normalized.length <= 500 ? normalized : null;
 };

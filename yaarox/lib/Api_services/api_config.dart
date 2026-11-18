@@ -1,6 +1,8 @@
 /// 🔌 API Configuration
-const String baseUrl = 'http://10.0.2.2:5000/api';
-const String serverBaseUrl = 'http://10.0.2.2:5000'; // For image URLs
+// const String baseUrl = 'http://10.0.2.2:5000/api';
+// const String serverBaseUrl = 'http://10.0.2.2:5000'; // For image URLs
+const String baseUrl = 'http://10.195.223.107:5000/api';
+const String serverBaseUrl = 'http://10.195.223.107:5000';
 
 /// 🖼️ Helper function to convert relative URLs to absolute
 String getAbsoluteImageUrl(String? imageUrl) {
@@ -34,10 +36,34 @@ String getAbsoluteImageUrl(String? imageUrl) {
 }
 
 /// Generic API Response Wrapper
+enum ApiErrorType {
+  network,
+  timeout,
+  unauthorized,
+  forbidden,
+  rateLimited,
+  server,
+  other,
+}
+
 class ApiResponse<T> {
   final bool success;
   final T? data;
   final String? error;
+  final int? statusCode;
+  final ApiErrorType? errorType;
+  final String? nextCursor;
+  final bool? hasMore;
+  final Map<String, dynamic>? metadata;
 
-  ApiResponse({required this.success, this.data, this.error});
+  ApiResponse({
+    required this.success,
+    this.data,
+    this.error,
+    this.statusCode,
+    this.errorType,
+    this.nextCursor,
+    this.hasMore,
+    this.metadata,
+  });
 }

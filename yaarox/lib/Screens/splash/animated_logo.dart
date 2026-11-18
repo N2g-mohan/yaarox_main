@@ -219,25 +219,6 @@ class _AnimatedLogoState extends State<AnimatedLogo>
                     ),
                   ),
                 ),
-
-                //---------------------------------
-                // Shine
-                //---------------------------------
-                Positioned(
-                  top: 62,
-
-                  child: Container(
-                    width: 70,
-
-                    height: 6,
-
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-
-                      color: Colors.white24,
-                    ),
-                  ),
-                ),
               ],
             ),
           ),

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Reel from '../models/Reel.js';
 import User from '../models/User.js';
+import ShareEvent from '../models/ShareEvent.js';
 import { sendError, sendSuccess } from '../utils/response.js';
 import { findUserById as findMemoryUserById } from '../utils/memoryDB.js';
 import { buildReelPayloadData } from '../utils/reelPayload.js';
@@ -9,10 +10,13 @@ import { applySaveCountDelta, applyShareCountDelta, applyCommentCountDelta } fro
 import { normalizeVisibility, canUserViewContent } from '../utils/contentAccess.js';
 import { createNotification } from './notificationController.js';
 import fs from 'fs/promises';
+
 import ReelViewAnalytics from '../models/ReelViewAnalytics.js';
 import DailyAnalytics from '../models/DailyAnalytics.js';
 import { evaluateViewEligibility, getCooldownMs, getViewerIdentity } from '../utils/viewCounting.js';
+import { mediaStorage } from '../services/mediaStorage.js';
 import { feedConfig } from '../config/feed.js';
+import { INTEREST_CATEGORIES } from '../utils/interestCategories.js';
 import {
   buildFeedCursorFilter,
   buildFeedPage,
@@ -23,6 +27,7 @@ import {
   isFeedQueryTimeout,
   parseFeedLimit,
 } from '../utils/feedPagination.js';
+import { buildProtectedMediaUrl, isLocalMediaUrl } from '../utils/mediaAccess.js';
 
 let memoryReels = [];
 let memoryCounter = 1;
@@ -200,6 +205,16 @@ const normalizeReel = (reel) => {
     reelObj.thumbnail = reelObj.thumbnailUrl;
   }
 
+  if (normalizeVisibility(reelObj.visibility) !== 'public') {
+    if (isLocalMediaUrl(reelObj.videoUrl)) {
+      reelObj.videoUrl = buildProtectedMediaUrl('reel', reelObj._id, 'video');
+    }
+    if (isLocalMediaUrl(reelObj.thumbnailUrl)) {
+      reelObj.thumbnailUrl = buildProtectedMediaUrl('reel', reelObj._id, 'thumbnail');
+      reelObj.thumbnail = reelObj.thumbnailUrl;
+    }
+  }
+
   if (reelObj.userId && reelObj.userId.profilePicture) {
     reelObj.userId.profilePicture = normalizeImageUrl(reelObj.userId.profilePicture);
   }
@@ -228,6 +243,7 @@ const buildReelPayload = async (req, status = 'published') => {
 
   const scheduledAt = body.scheduledAt ? new Date(body.scheduledAt) : null;
   const editMetadata = parseFieldinitialValue(body.editMetadata ?? {});
+  const visibility = normalizeVisibility(body.visibility ?? body.privacy);
 
   // Get video file from multer
   const videoFile = req.files?.video?.[0] || req.file || null;
@@ -237,17 +253,32 @@ const buildReelPayload = async (req, status = 'published') => {
     throw new Error('Video file is required for reel upload');
   }
 
-  // Validate video file path
-  if (!videoFile.path) {
-    throw new Error('Invalid video file: missing file path');
+  if (!videoFile.buffer) {
+    throw new Error('Invalid video file: missing upload data');
   }
 
-  const filePath = videoFile.path;
-  let videoUrl = buildLocalUploadUrl(filePath);
-  let thumbnailUrl = videoUrl;
+  let videoUrl = null;
+  let thumbnailUrl = null;
 
-  if (thumbnailFile && thumbnailFile.path) {
-    thumbnailUrl = buildLocalUploadUrl(thumbnailFile.path) || thumbnailUrl;
+  const storedVideo = await mediaStorage.upload(null, {
+    storageKey: `reels/${userId}/${Date.now()}-video`,
+    resourceType: 'video',
+    folder: 'yaarox/reels',
+    publicMedia: visibility === 'public' && status === 'published',
+    file: videoFile,
+  });
+  videoUrl = storedVideo.url;
+  thumbnailUrl = storedVideo.thumbnailUrl || thumbnailUrl;
+
+  if (thumbnailFile && thumbnailFile.buffer) {
+    const storedThumbnail = await mediaStorage.upload(null, {
+      storageKey: `reels/${userId}/${Date.now()}-thumbnail`,
+      resourceType: 'image',
+      folder: 'yaarox/reels',
+      publicMedia: visibility === 'public' && status === 'published',
+      file: thumbnailFile,
+    });
+    thumbnailUrl = storedThumbnail.url || thumbnailUrl;
   }
 
   const normalizedPayload = buildReelPayloadData({
@@ -391,14 +422,35 @@ export const getAllReels = async (req, res) => {
     const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
     const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
     const visibilityFilter = buildFeedVisibilityFilter({ viewerId, followingIds: viewerFollowingIds });
-    const queryFilter = cursor
-      ? { $and: [visibilityFilter, buildFeedCursorFilter(cursor)] }
+    const requestedInterests = String(req.query.interests || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => INTEREST_CATEGORIES.some(
+        (category) => category.toLowerCase() === item.toLowerCase(),
+      ));
+    const categoryRegexes = requestedInterests.map((category) => (
+      new RegExp(`^${category.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}$`, 'i')
+    ));
+    const categoryFilter = categoryRegexes.length
+      ? { category: { $in: categoryRegexes } }
+      : null;
+    const baseFilter = categoryFilter
+      ? { $and: [visibilityFilter, categoryFilter] }
       : visibilityFilter;
+    const queryFilter = cursor
+      ? { $and: [baseFilter, buildFeedCursorFilter(cursor)] }
+      : baseFilter;
 
-    const reels = await findReelRecords(queryFilter, {
+    let reels = await findReelRecords(queryFilter, {
       limit: limit + 1,
       maxTimeMS: feedConfig.queryTimeoutMs,
     });
+    if (!reels.length && requestedInterests.length && !cursor) {
+      reels = await findReelRecords(visibilityFilter, {
+        limit: limit + 1,
+        maxTimeMS: feedConfig.queryTimeoutMs,
+      });
+    }
     const visibleReels = (Array.isArray(reels) ? reels : [])
       .filter((reel) => {
         const ownerId = reel.userId?._id || reel.userId;
@@ -567,11 +619,25 @@ export const updateReel = async (req, res) => {
     if (body.allowRemix !== undefined) reel.allowRemix = Boolean(parseFieldinitialValue(body.allowRemix));
     if (body.status !== undefined) reel.status = parseFieldinitialValue(body.status);
 
-    if (req.file && req.file.path) {
-      reel.videoUrl = buildLocalUploadUrl(req.file.path) || reel.videoUrl;
-      if (req.file.fieldname === 'thumbnail') {
-        reel.thumbnailUrl = buildLocalUploadUrl(req.file.path) || reel.thumbnailUrl;
-      }
+    const videoFile = req.files?.video?.[0];
+    const thumbnailFile = req.files?.thumbnail?.[0];
+    if (videoFile?.buffer) {
+      const storedVideo = await mediaStorage.upload(null, {
+        storageKey: `reels/${userId}/${Date.now()}-video`,
+        resourceType: 'video',
+        folder: 'yaarox/reels',
+        file: videoFile,
+      });
+      reel.videoUrl = storedVideo.url || reel.videoUrl;
+    }
+    if (thumbnailFile?.buffer) {
+        const storedThumbnail = await mediaStorage.upload(null, {
+          storageKey: `reels/${userId}/${Date.now()}-thumbnail`,
+        resourceType: 'image',
+        folder: 'yaarox/reels',
+        file: thumbnailFile,
+        });
+        reel.thumbnailUrl = storedThumbnail.url || reel.thumbnailUrl;
     }
 
     await replaceReelRecord(reel);
@@ -686,32 +752,118 @@ export const addComment = async (req, res) => {
 
 export const shareReel = async (req, res) => {
   try {
+    const userId = req.user?.id;
     const body = req.body || {};
-    const reelId = req.params.reelId || body.reelId;
 
-    if (!reelId) {
-      return sendError(res, 'Reel ID is required', 400);
+    const reelId =
+      req.params.reelId || body.reelId;
+
+    if (!userId) {
+      return sendError(
+        res,
+        'Authentication required',
+        401
+      );
     }
 
-    const reel = await findReelRecordById(reelId);
+    if (!reelId) {
+      return sendError(
+        res,
+        'Reel ID is required',
+        400
+      );
+    }
+
+    const reel =
+      await findReelRecordById(reelId);
+
     if (!reel) {
-      return sendError(res, 'Reel not found', 404);
+      return sendError(
+        res,
+        'Reel not found',
+        404
+      );
     }
 
     if (!reel.allowShare) {
-      return sendError(res, 'Sharing is disabled for this reel', 403);
+      return sendError(
+        res,
+        'Sharing is disabled for this reel',
+        403
+      );
     }
 
-    reel.shares = applyShareCountDelta(reel, 1).shareCount;
+    // Check duplicate share.
+    const existingShare =
+      await ShareEvent.findOne({
+        userId,
+        contentId: reel._id,
+        contentType: 'reel',
+      }).lean();
+
+    if (existingShare) {
+      return sendSuccess(
+        res,
+        'Reel already shared.',
+        {
+          reelId,
+          alreadyShared: true,
+          shareCount: Number(reel.shares || 0),
+        },
+        200
+      );
+    }
+
+    // Create per-user share proof.
+    await ShareEvent.create({
+      userId,
+      contentId: reel._id,
+      contentType: 'reel',
+    });
+
+    // Update aggregate counter.
+    reel.shares =
+      applyShareCountDelta(
+        reel,
+        1
+      ).shareCount;
+
     await replaceReelRecord(reel);
 
-    return sendSuccess(res, 'Reel shared successfully.', { reelId, shareCount: reel.shares }, 200);
+    return sendSuccess(
+      res,
+      'Reel shared successfully.',
+      {
+        reelId,
+        alreadyShared: false,
+        shareCount: reel.shares,
+      },
+      200
+    );
   } catch (error) {
-    console.error('Share reel error:', error.message);
-    return sendError(res, 'Error sharing reel', 500);
+    if (error?.code === 11000) {
+      return sendSuccess(
+        res,
+        'Reel already shared.',
+        {
+          alreadyShared: true,
+        },
+        200
+      );
+    }
+
+    console.error(
+      'Share reel error:',
+      error.message
+    );
+
+    return sendError(
+      res,
+      'Error sharing reel',
+      500
+    );
   }
 };
-
 export const saveReel = async (req, res) => {
   try {
     const userId = req.user.id;

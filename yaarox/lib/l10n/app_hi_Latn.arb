@@ -1,0 +1,37 @@
+{
+  "@@locale": "hi_Latn",
+
+  "appName": "YaaroX",
+  "home": "Home",
+  "explore": "Explore",
+  "profile": "Profile",
+  "settings": "Settings",
+  "language": "Language",
+
+  "login": "Login",
+  "welcomeBack": "Welcome back",
+  "signInToContinue": "Apni journey continue karne aur apni community se dobara connect karne ke liye sign in karein.",
+  "usernameEmailPhone": "Username / Email / Phone",
+  "password": "Password",
+  "forgotPassword": "Password bhool gaye?",
+  "iAmNotRobot": "Main robot nahi hoon",
+  "skipForNow": "Abhi skip karein",
+  "orContinueWith": "ya iske saath continue karein",
+  "google": "Google",
+  "zoho": "Zoho",
+  "dontHaveAccount": "Account nahi hai?",
+  "registerNow": "Abhi register karein",
+  "ok": "OK",
+
+  "zohoSignIn": "Zoho Sign-In",
+  "zohoOptionReadyMessage": "Zoho option abhi UI mein ready hai. Real Zoho login ke liye Zoho OAuth Client ID, redirect URI aur backend token verification ki zarurat hogi.",
+
+  "error": "Error",
+  "internetConnectionNotAvailable": "Internet connection available nahi hai.",
+  "wrongUsernameOrPassword": "Username ya password galat hai.",
+  "loginFailed": "Login Failed",
+  "captchaRequired": "Captcha Required",
+  "pleaseConfirmNotRobot": "Please confirm karein ki aap robot nahi hain.",
+  "missingFields": "Fields missing hain",
+  "pleaseFillUsernamePassword": "Please Username aur Password dono fill karein."
+}

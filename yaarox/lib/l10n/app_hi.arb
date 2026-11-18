@@ -1,0 +1,37 @@
+{
+  "@@locale": "hi",
+  
+  "appName": "YaaroX",
+  "home": "होम",
+  "explore": "एक्सप्लोर",
+  "profile": "प्रोफ़ाइल",
+  "settings": "सेटिंग्स",
+  "language": "भाषा",
+  
+
+  "login": "लॉग इन",
+  "welcomeBack": "वापसी पर स्वागत है",
+  "signInToContinue": "अपनी यात्रा जारी रखने और अपने समुदाय से फिर से जुड़ने के लिए साइन इन करें।",
+  "usernameEmailPhone": "यूज़रनेम / ईमेल / फ़ोन",
+  "password": "पासवर्ड",
+  "forgotPassword": "पासवर्ड भूल गए?",
+  "iAmNotRobot": "मैं रोबोट नहीं हूँ",
+  "login": "लॉगिन",
+  "skipForNow": "अभी छोड़ें",
+  "orContinueWith": "या इसके साथ जारी रखें",
+  "google": "Google",
+  "zoho": "Zoho",
+  "dontHaveAccount": "क्या आपका अकाउंट नहीं है?",
+  "registerNow": "अभी रजिस्टर करें",
+  "ok": "ठीक है",
+  "zohoSignIn": "Zoho से साइन इन",
+  "zohoOptionReadyMessage": "Zoho विकल्प अभी UI में उपलब्ध है। वास्तविक Zoho लॉगिन के लिए Zoho OAuth Client ID, redirect URI और backend token verification की आवश्यकता होगी।",
+  "error": "त्रुटि",
+  "internetConnectionNotAvailable": "इंटरनेट कनेक्शन उपलब्ध नहीं है।",
+  "wrongUsernameOrPassword": "यूज़रनेम या पासवर्ड गलत है।",
+  "loginFailed": "लॉगिन विफल",
+  "captchaRequired": "Captcha आवश्यक है",
+  "pleaseConfirmNotRobot": "कृपया पुष्टि करें कि आप रोबोट नहीं हैं।",
+  "missingFields": "जानकारी अधूरी है",
+  "pleaseFillUsernamePassword": "कृपया यूज़रनेम और पासवर्ड दोनों भरें।"
+}

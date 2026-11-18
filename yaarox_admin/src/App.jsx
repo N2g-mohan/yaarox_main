@@ -15,6 +15,7 @@ import Reports from './pages/Reports';
 import Challenges from './pages/Challenges';
 import AuditLogs from './pages/AuditLogs';
 import Settings from './pages/Settings';
+import Feedback from './pages/Feedback';
 
 export function App() {
   return (
@@ -54,6 +55,10 @@ export function App() {
 
             <Route element={<Layout title="Moderation Reports Queue" />}>
               <Route path="/admin/reports" element={<Reports />} />
+            </Route>
+
+            <Route element={<Layout title="YaaroX Support Studio" />}>
+              <Route path="/admin/feedback" element={<Feedback />} />
             </Route>
 
             <Route element={<Layout title="Challenge Templates" />}>

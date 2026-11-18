@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import crypto from 'crypto';
 
-export const allowedMessageTypes = ['text', 'image', 'video', 'audio', 'file', 'post', 'reel', 'profile', 'sticker'];
+export const allowedMessageTypes = ['text', 'image', 'video', 'audio', 'file', 'post', 'reel', 'profile', 'sticker', 'feature_request'];
 
 export const isValidObjectId = (id) => {
   if (!id || typeof id !== 'string') return false;

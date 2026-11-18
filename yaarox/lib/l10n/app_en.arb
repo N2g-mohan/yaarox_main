@@ -1,0 +1,36 @@
+{
+  "@@locale": "en",
+  
+  "appName": "YaaroX",
+  "home": "Home",
+  "explore": "Explore",
+  "profile": "Profile",
+  "settings": "Settings",
+  "language": "Language",
+
+  
+  "login": "Login",
+  "welcomeBack": "Welcome back",
+  "signInToContinue": "Sign in to continue your journey and reconnect with your community.",
+  "usernameEmailPhone": "Username / Email / Phone",
+  "password": "Password",
+  "forgotPassword": "Forgot Password?",
+  "iAmNotRobot": "I am not a robot",
+  "skipForNow": "Skip for now",
+  "orContinueWith": "or continue with",
+  "google": "Google",
+  "zoho": "Zoho",
+  "dontHaveAccount": "Don’t have an account?",
+  "registerNow": "Register now",
+  "ok": "OK",
+  "zohoSignIn": "Zoho Sign-In",
+  "zohoOptionReadyMessage": "Zoho option is ready in the UI. Real Zoho login needs a Zoho OAuth Client ID, redirect URI and backend token verification.",
+  "error": "Error",
+  "internetConnectionNotAvailable": "Internet connection not available.",
+  "wrongUsernameOrPassword": "Wrong username or password.",
+  "loginFailed": "Login Failed",
+  "captchaRequired": "Captcha Required",
+  "pleaseConfirmNotRobot": "Please confirm you are not a robot.",
+  "missingFields": "Missing Fields",
+  "pleaseFillUsernamePassword": "Please fill in both Username and Password."
+}

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
-// import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../Api_services/auth_service.dart';
 import '../Main_page/home_page.dart';
 import 'signup_page.dart';
 import 'forgot_password_page.dart';
+import 'package:provider/provider.dart';
+import '../Providers/language_provider.dart';
+import '../l10n/app_localizations.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -25,15 +28,16 @@ class _LoginPageState extends State<LoginPage> {
 
   final TextEditingController userIdController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
-
-  // final GoogleSignIn _googleSignIn = GoogleSignIn(
-  //   scopes: const <String>['email'],
-  // );
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: const <String>['email'],
+    serverClientId:
+        '275318000136-v3c0fp178dca3smr8skudeqgc4ctnlld.apps.googleusercontent.com',
+  );
 
   bool isPasswordVisible = false;
   bool isNotRobot = false;
   bool _isLoggingIn = false;
-  final bool _isSelectingGoogleAccount = false;
+  bool _isSelectingGoogleAccount = false;
 
   @override
   void dispose() {
@@ -49,14 +53,17 @@ class _LoginPageState extends State<LoginPage> {
 
     if (username.isEmpty || password.isEmpty) {
       _showAlert(
-        "Missing Fields",
-        "Please fill in both Username and Password.",
+        AppLocalizations.of(context)!.missingFields,
+        AppLocalizations.of(context)!.pleaseFillUsernamePassword,
       );
       return;
     }
 
     if (!isNotRobot) {
-      _showAlert("Captcha Required", "Please confirm you are not a robot.");
+      _showAlert(
+        AppLocalizations.of(context)!.captchaRequired,
+        AppLocalizations.of(context)!.pleaseConfirmNotRobot,
+      );
       return;
     }
 
@@ -78,14 +85,23 @@ class _LoginPageState extends State<LoginPage> {
           (route) => false,
         );
       } else {
-        _showAlert(
-          "Login Failed",
-          response.error ?? "Wrong username or password.",
-        );
+        if (response.error != null &&
+            response.error!.contains('Google Sign-In')) {
+          _showGoogleOnlyLoginDialog(context, message: response.error!);
+        } else {
+          _showAlert(
+            AppLocalizations.of(context)!.loginFailed,
+            response.error ??
+                AppLocalizations.of(context)!.wrongUsernameOrPassword,
+          );
+        }
       }
     } catch (e) {
       if (!mounted) return;
-      _showAlert("Error", "Internet connection not available.");
+      _showAlert(
+        AppLocalizations.of(context)!.error,
+        AppLocalizations.of(context)!.internetConnectionNotAvailable,
+      );
     } finally {
       if (mounted) {
         setState(() => _isLoggingIn = false);
@@ -93,52 +109,415 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  /// Opens the Google account chooser and places the selected email
-  /// in the existing username/email/phone field.
-  // Future<void> _selectGoogleAccount() async {
-  //   if (_isSelectingGoogleAccount) return;
-  //
-  //   setState(() => _isSelectingGoogleAccount = true);
-  //
-  //   try {
-  //     // Sign out first so the account chooser appears again on every tap.
-  //     await _googleSignIn.signOut();
-  //
-  //     final GoogleSignInAccount? account = await _googleSignIn.signIn();
-  //
-  //     if (!mounted || account == null) return;
-  //
-  //     setState(() {
-  //       userIdController.text = account.email;
-  //     });
-  //
-  //     ScaffoldMessenger.of(context).showSnackBar(
-  //       SnackBar(
-  //         content: Text('${account.email} selected'),
-  //         behavior: SnackBarBehavior.floating,
-  //         backgroundColor: _surfaceSoft,
-  //         shape: RoundedRectangleBorder(
-  //           borderRadius: BorderRadius.circular(14),
-  //         ),
-  //       ),
-  //     );
-  //   } catch (e) {
-  //     if (!mounted) return;
-  //     _showAlert(
-  //       'Google Sign-In',
-  //       'Google account chooser could not be opened. Check Google Sign-In Android configuration.',
-  //     );
-  //   } finally {
-  //     if (mounted) {
-  //       setState(() => _isSelectingGoogleAccount = false);
-  //     }
-  //   }
-  // }
+  Future<void> _handleGoogleSignIn() async {
+    if (_isSelectingGoogleAccount) return;
+
+    setState(() => _isSelectingGoogleAccount = true);
+
+    try {
+      await _googleSignIn.signOut();
+      final GoogleSignInAccount? account = await _googleSignIn.signIn();
+
+      if (!mounted || account == null) return;
+
+      final GoogleSignInAuthentication auth = await account.authentication;
+      final String? idToken = auth.idToken;
+
+      if (idToken == null || idToken.isEmpty) {
+        _showAlert(
+          'Google Sign-In',
+          'Could not obtain Google authentication token.',
+        );
+        return;
+      }
+
+      final authService = AuthService();
+      final response = await authService.googleAuth(idToken: idToken);
+
+      if (!mounted) return;
+
+      if (response.success) {
+        if (response.data != null &&
+            response.data!['offerPasswordSetup'] == true) {
+          _showPasswordSetupDialog(context);
+        } else {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => const HomePage()),
+            (route) => false,
+          );
+        }
+      } else if (response.data != null &&
+          response.data!['requiresLinking'] == true) {
+        final email = response.data!['email'] ?? account.email;
+        _showAccountLinkingDialog(context, email: email, idToken: idToken);
+      } else {
+        _showAlert(
+          'Google Sign-In Failed',
+          response.error ?? 'Authentication failed.',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _showAlert('Google Sign-In', 'Google Sign-In error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isSelectingGoogleAccount = false);
+      }
+    }
+  }
+
+  void _showAccountLinkingDialog(
+    BuildContext context, {
+    required String email,
+    required String idToken,
+  }) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _surfaceSoft,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: _border),
+        ),
+        title: const Text(
+          'Account Already Exists',
+          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          'An account already exists with $email. Would you like to link your Google account for faster login?',
+          style: const TextStyle(color: _textSecondary, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: _textSecondary),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _purple,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              final authService = AuthService();
+              final response = await authService.linkGoogleAccount(
+                idToken: idToken,
+              );
+
+              if (!mounted) return;
+              if (response.success) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (context) => const HomePage()),
+                  (route) => false,
+                );
+              } else {
+                _showAlert(
+                  'Linking Failed',
+                  response.error ?? 'Failed to link account.',
+                );
+              }
+            },
+            child: const Text(
+              'Link Google Account',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPasswordSetupDialog(BuildContext context) {
+    final pwdController = TextEditingController();
+    String? pwdError;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: _surfaceSoft,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: const BorderSide(color: _border),
+          ),
+          title: const Text(
+            'Your YaaroX account is ready',
+            style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Would you like to set a password for backup login?',
+                style: TextStyle(color: _textSecondary, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: pwdController,
+                obscureText: true,
+                style: const TextStyle(color: _textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'New Password',
+                  labelStyle: const TextStyle(color: _textSecondary),
+                  errorText: pwdError,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (context) => const HomePage()),
+                  (route) => false,
+                );
+              },
+              child: const Text(
+                'Skip for Now',
+                style: TextStyle(color: _textSecondary),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _purple,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () async {
+                final password = pwdController.text.trim();
+                final authService = AuthService();
+                final res = await authService.setupPassword(password: password);
+
+                if (!mounted) return;
+                if (res.success) {
+                  Navigator.pop(dialogContext);
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (context) => const HomePage()),
+                    (route) => false,
+                  );
+                } else {
+                  setDialogState(() {
+                    pwdError = res.error ?? 'Failed to set password.';
+                  });
+                }
+              },
+              child: const Text(
+                'Set Password',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showGoogleOnlyLoginDialog(
+    BuildContext context, {
+    required String message,
+  }) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _surfaceSoft,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: _border),
+        ),
+        title: const Text(
+          'Google-Only Account',
+          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          message,
+          style: const TextStyle(color: _textSecondary, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const ForgotPasswordPage(),
+                ),
+              );
+            },
+            child: const Text(
+              'Forgot Password',
+              style: TextStyle(color: _textSecondary),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _purple,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              _handleGoogleSignIn();
+            },
+            child: const Text(
+              'Continue with Google',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _openZohoOption() {
     _showAlert(
-      'Zoho Sign-In',
-      'Zoho option is ready in the UI. Real Zoho login needs a Zoho OAuth Client ID, redirect URI and backend token verification.',
+      AppLocalizations.of(context)!.zohoSignIn,
+      AppLocalizations.of(context)!.zohoOptionReadyMessage,
+    );
+  }
+
+  void _showLanguageSelector() {
+    final languageProvider = Provider.of<LanguageProvider>(
+      context,
+      listen: false,
+    );
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: _surfaceSoft,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final currentLocale = languageProvider.locale;
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Language',
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+
+                const SizedBox(height: 18),
+
+                // English
+                ListTile(
+                  title: const Text(
+                    'English',
+                    style: TextStyle(
+                      color: _textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  trailing: currentLocale.languageCode == 'en'
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: _purpleSoft,
+                        )
+                      : null,
+                  onTap: () async {
+                    await languageProvider.changeLanguage('en');
+
+                    if (sheetContext.mounted) {
+                      Navigator.pop(sheetContext);
+                    }
+                  },
+                ),
+
+                // Hindi
+                ListTile(
+                  title: const Text(
+                    'हिन्दी',
+                    style: TextStyle(
+                      color: _textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  trailing:
+                      currentLocale.languageCode == 'hi' &&
+                          currentLocale.scriptCode != 'Latn'
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: _purpleSoft,
+                        )
+                      : null,
+                  onTap: () async {
+                    await languageProvider.changeLanguage('hi');
+
+                    if (sheetContext.mounted) {
+                      Navigator.pop(sheetContext);
+                    }
+                  },
+                ),
+
+                // Hinglish
+                ListTile(
+                  title: const Text(
+                    'Hinglish',
+                    style: TextStyle(
+                      color: _textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Hindi in English letters',
+                    style: TextStyle(color: _textSecondary, fontSize: 12),
+                  ),
+                  trailing:
+                      currentLocale.languageCode == 'hi' &&
+                          currentLocale.scriptCode == 'Latn'
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: _purpleSoft,
+                        )
+                      : null,
+                  onTap: () async {
+                    await languageProvider.changeLanguage('hi_Latn');
+
+                    if (sheetContext.mounted) {
+                      Navigator.pop(sheetContext);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -290,8 +669,8 @@ class _LoginPageState extends State<LoginPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text(
-              "OK",
+            child: Text(
+              AppLocalizations.of(context)!.ok,
               style: TextStyle(color: _purpleSoft, fontWeight: FontWeight.w700),
             ),
           ),
@@ -302,6 +681,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return ScrollConfiguration(
       behavior: const _NoStretchScrollBehavior(),
       child: Scaffold(
@@ -351,9 +731,9 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                         const SizedBox(width: 13),
-                        const Text(
-                          'Login',
-                          style: TextStyle(
+                        Text(
+                          l10n.login,
+                          style: const TextStyle(
                             color: _textPrimary,
                             fontSize: 21,
                             fontWeight: FontWeight.w800,
@@ -372,32 +752,105 @@ class _LoginPageState extends State<LoginPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                width: 58,
-                                height: 58,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [_purple, _purpleSoft],
-                                  ),
-                                  borderRadius: BorderRadius.circular(19),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: _purple.withValues(alpha: 0.35),
-                                      blurRadius: 24,
-                                      offset: const Offset(0, 10),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 58,
+                                    height: 58,
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [_purple, _purpleSoft],
+                                      ),
+                                      borderRadius: BorderRadius.circular(19),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: _purple.withValues(
+                                            alpha: 0.35,
+                                          ),
+                                          blurRadius: 24,
+                                          offset: const Offset(0, 10),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                                child: const Icon(
-                                  Icons.lock_person_rounded,
-                                  color: Colors.white,
-                                  size: 29,
-                                ),
+                                    child: const Icon(
+                                      Icons.lock_person_rounded,
+                                      color: Colors.white,
+                                      size: 29,
+                                    ),
+                                  ),
+
+                                  Material(
+                                    color: _surface,
+                                    borderRadius: BorderRadius.circular(15),
+                                    child: InkWell(
+                                      onTap: _showLanguageSelector,
+                                      borderRadius: BorderRadius.circular(15),
+                                      child: Container(
+                                        height: 48,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 13,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            15,
+                                          ),
+                                          border: Border.all(color: _border),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.language_rounded,
+                                              color: _purpleSoft,
+                                              size: 20,
+                                            ),
+                                            const SizedBox(width: 7),
+                                            Text(
+                                              () {
+                                                final locale = context
+                                                    .watch<LanguageProvider>()
+                                                    .locale;
+
+                                                if (locale.languageCode ==
+                                                        'hi' &&
+                                                    locale.scriptCode ==
+                                                        'Latn') {
+                                                  return 'Hinglish';
+                                                }
+
+                                                if (locale.languageCode ==
+                                                    'hi') {
+                                                  return 'हिन्दी';
+                                                }
+
+                                                return 'English';
+                                              }(),
+                                              style: const TextStyle(
+                                                color: _textPrimary,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            const Icon(
+                                              Icons.keyboard_arrow_down_rounded,
+                                              color: _textSecondary,
+                                              size: 18,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                               const SizedBox(height: 20),
-                              const Text(
-                                'Welcome back',
-                                style: TextStyle(
+                              Text(
+                                l10n.welcomeBack,
+                                style: const TextStyle(
                                   color: _textPrimary,
                                   fontSize: 30,
                                   fontWeight: FontWeight.w900,
@@ -405,9 +858,9 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ),
                               const SizedBox(height: 7),
-                              const Text(
-                                'Sign in to continue your journey and reconnect with your community.',
-                                style: TextStyle(
+                              Text(
+                                l10n.signInToContinue,
+                                style: const TextStyle(
                                   color: _textSecondary,
                                   fontSize: 13.5,
                                   height: 1.5,
@@ -435,14 +888,18 @@ class _LoginPageState extends State<LoginPage> {
                                   children: [
                                     _luxuryTextField(
                                       controller: userIdController,
-                                      label: "Username / Email / Phone",
+                                      label: AppLocalizations.of(
+                                        context,
+                                      )!.usernameEmailPhone,
                                       prefixIcon: Icons.person_outline_rounded,
                                       keyboardType: TextInputType.emailAddress,
                                     ),
                                     const SizedBox(height: 16),
                                     _luxuryTextField(
                                       controller: passwordController,
-                                      label: "Password",
+                                      label: AppLocalizations.of(
+                                        context,
+                                      )!.password,
                                       prefixIcon: Icons.lock_outline_rounded,
                                       obscureText: !isPasswordVisible,
                                       suffixIcon: IconButton(
@@ -474,8 +931,8 @@ class _LoginPageState extends State<LoginPage> {
                                             ),
                                           );
                                         },
-                                        child: const Text(
-                                          "Forgot Password?",
+                                        child: Text(
+                                          l10n.forgotPassword,
                                           style: TextStyle(
                                             color: _purpleSoft,
                                             fontSize: 12.5,
@@ -513,9 +970,9 @@ class _LoginPageState extends State<LoginPage> {
                                               });
                                             },
                                           ),
-                                          const Expanded(
+                                          Expanded(
                                             child: Text(
-                                              "I am not a robot",
+                                              l10n.iAmNotRobot,
                                               style: TextStyle(
                                                 color: _textPrimary,
                                                 fontSize: 13,
@@ -579,8 +1036,8 @@ class _LoginPageState extends State<LoginPage> {
                                                         strokeWidth: 2.5,
                                                       ),
                                                 )
-                                              : const Text(
-                                                  "Login",
+                                              : Text(
+                                                  l10n.login,
                                                   style: TextStyle(
                                                     fontSize: 15,
                                                     fontWeight: FontWeight.w800,
@@ -615,8 +1072,8 @@ class _LoginPageState extends State<LoginPage> {
                                             ),
                                           ),
                                         ),
-                                        child: const Text(
-                                          "Skip for now",
+                                        child: Text(
+                                          l10n.skipForNow,
                                           style: TextStyle(
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w700,
@@ -629,7 +1086,7 @@ class _LoginPageState extends State<LoginPage> {
                               ),
 
                               const SizedBox(height: 24),
-                              const Row(
+                              Row(
                                 children: [
                                   Expanded(child: Divider(color: _border)),
                                   Padding(
@@ -637,7 +1094,7 @@ class _LoginPageState extends State<LoginPage> {
                                       horizontal: 12,
                                     ),
                                     child: Text(
-                                      "or continue with",
+                                      l10n.google,
                                       style: TextStyle(
                                         color: _textSecondary,
                                         fontSize: 12,
@@ -653,10 +1110,9 @@ class _LoginPageState extends State<LoginPage> {
                               Row(
                                 children: [
                                   _socialButton(
-                                    title: 'Google',
+                                    title: l10n.google,
                                     loading: _isSelectingGoogleAccount,
-                                    // onTap: _selectGoogleAccount,
-                                    onTap: () {},
+                                    onTap: _handleGoogleSignIn,
                                     icon: Image.asset(
                                       'assets/images/google_icon.png',
                                       fit: BoxFit.contain,
@@ -664,7 +1120,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ),
                                   const SizedBox(width: 12),
                                   _socialButton(
-                                    title: 'Zoho',
+                                    title: l10n.zoho,
                                     onTap: _openZohoOption,
                                     icon: Container(
                                       decoration: BoxDecoration(
@@ -689,9 +1145,9 @@ class _LoginPageState extends State<LoginPage> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Flexible(
+                                  Flexible(
                                     child: Text(
-                                      "Don’t have an account? ",
+                                      l10n.dontHaveAccount,
                                       style: TextStyle(
                                         color: _textSecondary,
                                         fontSize: 13,
@@ -708,8 +1164,8 @@ class _LoginPageState extends State<LoginPage> {
                                         ),
                                       );
                                     },
-                                    child: const Text(
-                                      "Register now",
+                                    child: Text(
+                                      l10n.registerNow,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w800,
                                         color: _purpleSoft,

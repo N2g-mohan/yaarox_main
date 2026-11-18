@@ -1,11 +1,12 @@
 import mongoose from 'mongoose';
-import fs from 'fs';
-import path from 'path';
 import Post from '../models/Post.js';
 import User from '../models/User.js';
+import ShareEvent from '../models/ShareEvent.js';
 import { createNotification } from './notificationController.js';
-import { compressImageFile } from '../utils/mediaCompression.js';
-import { normalizePostInput } from '../utils/postPayload.js';
+import {
+  MAX_CAPTION_LENGTH,
+  normalizePostInput,
+} from '../utils/postPayload.js';
 import { buildUserContentCountUpdate } from '../utils/userContentCounts.js';
 import { applySaveCountDelta, applyShareCountDelta, applyCommentCountDelta } from '../utils/contentCounters.js';
 import { normalizeVisibility, canUserViewContent } from '../utils/contentAccess.js';
@@ -15,8 +16,10 @@ import Report from '../models/Report.js';
 import PostViewAnalytics from '../models/PostViewAnalytics.js';
 import DailyAnalytics from '../models/DailyAnalytics.js';
 import { buildContentAnalyticsSummary } from '../utils/analytics.js';
+import { mediaStorage } from '../services/mediaStorage.js';
 import { evaluateViewEligibility, getCooldownMs, getViewerIdentity } from '../utils/viewCounting.js';
 import { feedConfig } from '../config/feed.js';
+import { INTEREST_CATEGORIES } from '../utils/interestCategories.js';
 import {
   buildFeedCursorFilter,
   buildFeedPage,
@@ -27,6 +30,7 @@ import {
   isFeedQueryTimeout,
   parseFeedLimit,
 } from '../utils/feedPagination.js';
+import { buildProtectedMediaUrl, isLocalMediaUrl } from '../utils/mediaAccess.js';
 
 // ✅ Helper function to normalize image URLs
 const normalizeImageUrl = (url) => {
@@ -43,39 +47,6 @@ const normalizeImageUrl = (url) => {
   return url;
 };
 
-const buildUploadUrl = (filePath) => {
-  if (!filePath) return null;
-
-  const normalized = filePath.replace(/\\/g, '/');
-  const match = normalized.match(/.*(\/uploads\/.*)$/);
-  return match ? match[1] : normalized;
-};
-
-const savePostImageLocally = async (filePath) => {
-  const optimizedPath = await compressImageFile(filePath, {
-    quality: 75,
-    maxWidth: 1080,
-  });
-
-  const finalPath = optimizedPath || filePath;
-  let fileSize = 0;
-
-  try {
-    const stats = await fs.promises.stat(finalPath);
-    fileSize = stats.size;
-  } catch (err) {
-    console.error('❌ Failed to read file size:', err.message);
-  }
-
-  return {
-    url: buildUploadUrl(finalPath),
-    size: fileSize,
-    width: 0,
-    height: 0,
-    format: path.extname(finalPath).replace('.', '').toLowerCase(),
-    publicId: '',
-  };
-};
 
 const resolveMentionUserIds = async (mentions = []) => {
   const uniqueNames = [...new Set((mentions || [])
@@ -98,30 +69,53 @@ const normalizePost = (post) => {
     if (postObj.userId && postObj.userId.profilePicture) {
       postObj.userId.profilePicture = normalizeImageUrl(postObj.userId.profilePicture);
     }
+    if (Array.isArray(postObj.media) && normalizeVisibility(postObj.visibility) !== 'public') {
+      postObj.media = postObj.media.map((item, index) => {
+        const normalizedUrl = normalizeImageUrl(item.url);
+        return isLocalMediaUrl(normalizedUrl)
+          ? { ...item, url: buildProtectedMediaUrl('post', postObj._id, `image-${index}`) }
+          : { ...item, url: normalizedUrl };
+      });
+    }
     return postObj;
   } catch (e) {
     return post;
   }
 };
 
-const uploadPostImageToCloudinary = async (filePath) => {
-  const optimizedPath = await compressImageFile(filePath, {
-    quality: 75,
-    maxWidth: 1080,
-  });
+const getUploadedPostImages = (req) => {
+  const files = [
+    ...(req.files?.images || []),
+    ...(req.files?.image || []),
+  ];
 
-  const uploadResult = await uploadImageToCloudinary(optimizedPath || filePath, {
-    folder: 'yaarox/posts',
-  });
+  if (files.length > 0) return files;
+  return req.file ? [req.file] : [];
+};
 
-  return {
-    url: uploadResult.secureUrl,
-    size: uploadResult.bytes || 0,
-    width: uploadResult.width || 0,
-    height: uploadResult.height || 0,
-    format: uploadResult.format || '',
-    publicId: uploadResult.public_id || '',
-  };
+const uploadPostImages = async (files, userId, folder) => {
+  const uploadedMedia = [];
+
+  for (const [index, file] of files.entries()) {
+    const storedMedia = await mediaStorage.upload(null, {
+      storageKey: `posts/${userId}/${Date.now()}-${index}-image`,
+      resourceType: 'image',
+      folder,
+      file,
+    });
+
+    uploadedMedia.push({
+      url: storedMedia.url,
+      publicId: storedMedia.publicId || '',
+      size: storedMedia.size || file.size || 0,
+      width: storedMedia.width || 0,
+      height: storedMedia.height || 0,
+      format: storedMedia.format || '',
+      alt: '',
+    });
+  }
+
+  return uploadedMedia;
 };
 
 // ✅ CREATE POST
@@ -129,24 +123,26 @@ export const createPost = async (req, res) => {
   try {
     const userId = req.user.id;
     const payload = normalizePostInput(req.body, []);
+    const visibility = normalizeVisibility(payload.visibility ?? payload.privacy);
 
     if (!payload.caption?.trim()) {
       return res.status(400).json({ error: 'Post caption is required' });
     }
 
-    const media = [];
-    if (req.file) {
-      const saveResult = await savePostImageLocally(req.file.path);
-      media.push({
-        url: saveResult.url,
-        publicId: saveResult.publicId,
-        size: saveResult.size,
-        width: saveResult.width,
-        height: saveResult.height,
-        format: saveResult.format,
-        alt: payload.caption?.trim() || 'post media',
+    if (payload.caption.length > MAX_CAPTION_LENGTH) {
+      return res.status(400).json({
+        error: `Caption cannot exceed ${MAX_CAPTION_LENGTH} characters`,
       });
     }
+
+    const media = await uploadPostImages(
+      getUploadedPostImages(req),
+      userId,
+      'yaarox/posts',
+    );
+    media.forEach((item) => {
+      item.alt = payload.caption?.trim() || 'post media';
+    });
 
     const mentionUserIds = await resolveMentionUserIds(payload.mentions || []);
 
@@ -154,7 +150,7 @@ export const createPost = async (req, res) => {
       userId,
       ...payload,
       mentions: mentionUserIds,
-      visibility: normalizeVisibility(payload.visibility ?? payload.privacy),
+      visibility,
       allowComments: payload.allowComments ?? true,
       allowLikes: payload.allowLikes ?? true,
       allowShare: payload.allowShare ?? true,
@@ -283,17 +279,48 @@ export const getAllPosts = async (req, res) => {
     const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
     const viewerFollowingIds = (viewer?.followingList || []).map((id) => id.toString());
     const visibilityFilter = buildFeedVisibilityFilter({ viewerId, followingIds: viewerFollowingIds });
-    const queryFilter = cursor
-      ? { $and: [visibilityFilter, buildFeedCursorFilter(cursor)] }
+    const requestedInterests = String(req.query.interests || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter((item) => INTEREST_CATEGORIES.some(
+        (category) => category.toLowerCase() === item.toLowerCase(),
+      ));
+    const categoryRegexes = requestedInterests.map((category) => (
+      new RegExp(`^${category.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}$`, 'i')
+    ));
+    const categoryFilter = categoryRegexes.length
+      ? { category: { $in: categoryRegexes } }
+      : null;
+    const baseFilter = categoryFilter
+      ? { $and: [visibilityFilter, categoryFilter] }
       : visibilityFilter;
+    const queryFilter = cursor
+      ? { $and: [baseFilter, buildFeedCursorFilter(cursor)] }
+      : baseFilter;
 
-    const posts = await Post.find(queryFilter)
+    let posts = await Post.find(queryFilter)
       .populate('userId', 'username email profilePicture bio')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort(feedSort)
       .limit(limit + 1)
       .maxTimeMS(feedConfig.queryTimeoutMs);
+
+    if (requestedInterests.length && !cursor && posts.length < limit + 1) {
+      const existingPostIds = new Set(posts.map((post) => post._id.toString()));
+      const fallbackPosts = await Post.find(visibilityFilter)
+        .populate('userId', 'username email profilePicture bio')
+        .populate('likedBy', 'username')
+        .populate('comments.userId', 'username profilePicture')
+        .sort(feedSort)
+        .limit(Math.max(limit, 50))
+        .maxTimeMS(feedConfig.queryTimeoutMs);
+
+      fallbackPosts.sort(() => Math.random() - 0.5);
+      posts = posts.concat(
+        fallbackPosts.filter((post) => !existingPostIds.has(post._id.toString())),
+      ).slice(0, limit + 1);
+    }
 
     const page = buildFeedPage(posts, limit);
     const normalizedPosts = page.items.map(post => normalizePost(post));
@@ -475,17 +502,16 @@ export const updatePost = async (req, res) => {
     post.allowLikes = payload.allowLikes ?? post.allowLikes;
     post.allowShare = payload.allowShare ?? post.allowShare;
 
-    if (req.file) {
-      const saveResult = await savePostImageLocally(req.file.path);
-      post.media = [{
-        url: saveResult.url,
-        publicId: saveResult.publicId,
-        size: saveResult.size,
-        width: saveResult.width,
-        height: saveResult.height,
-        format: saveResult.format,
-        alt: payload.caption?.trim() || 'post media',
-      }];
+    const uploadedImages = getUploadedPostImages(req);
+    if (uploadedImages.length > 0) {
+      post.media = await uploadPostImages(
+        uploadedImages,
+        userId,
+        'yaarox/posts',
+      );
+      post.media.forEach((item) => {
+        item.alt = payload.caption?.trim() || 'post media';
+      });
     }
 
     post.updatedAt = Date.now();
@@ -670,31 +696,95 @@ export const savePost = async (req, res) => {
 
 export const sharePost = async (req, res) => {
   try {
+    const userId = req.user?.id;
     const { postId } = req.params;
 
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication required',
+      });
+    }
+
+    if (!postId) {
+      return res.status(400).json({
+        success: false,
+        error: 'Post ID is required',
+      });
+    }
+
     const post = await Post.findById(postId);
-    if (!post) {
-      return res.status(404).json({ error: 'Post not found' });
+
+    if (!post || post.isDeleted) {
+      return res.status(404).json({
+        success: false,
+        error: 'Post not found',
+      });
     }
 
     if (!post.allowShare) {
-      return res.status(403).json({ error: 'Sharing is disabled for this post' });
+      return res.status(403).json({
+        success: false,
+        error: 'Sharing is disabled for this post',
+      });
     }
 
-    post.shareCount = Number(post.shareCount || 0) + 1;
+    // Check whether this user already shared this content.
+    const existingShare = await ShareEvent.findOne({
+      userId,
+      contentId: post._id,
+      contentType: 'post',
+    }).lean();
+
+    if (existingShare) {
+      return res.status(200).json({
+        success: true,
+        alreadyShared: true,
+        message: 'Post already shared',
+        shareCount: Number(post.shareCount || 0),
+      });
+    }
+
+    // Create per-user share proof.
+    await ShareEvent.create({
+      userId,
+      contentId: post._id,
+      contentType: 'post',
+    });
+
+    // Update aggregate counter.
+    post.shareCount =
+      Number(post.shareCount || 0) + 1;
+
     await post.save();
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
+      alreadyShared: false,
       message: 'Post shared successfully',
       shareCount: post.shareCount,
     });
   } catch (error) {
-    console.error('❌ Share post error:', error.message);
-    res.status(500).json({ error: 'Error sharing post' });
+    // Handles concurrent duplicate requests.
+    if (error?.code === 11000) {
+      return res.status(200).json({
+        success: true,
+        alreadyShared: true,
+        message: 'Post already shared',
+      });
+    }
+
+    console.error(
+      '❌ Share post error:',
+      error.message
+    );
+
+    return res.status(500).json({
+      success: false,
+      error: 'Error sharing post',
+    });
   }
 };
-
 // ✅ GET SAVED POSTS
 export const getSavedPosts = async (req, res) => {
   try {

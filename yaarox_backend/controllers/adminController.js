@@ -64,7 +64,7 @@ export const adminLogin = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid admin credentials' });
     }
 
-    const allowedRoles = ['moderator', 'admin', 'super_admin'];
+    const allowedRoles = ['moderator', 'admin'];
     if (!allowedRoles.includes(user.role)) {
       return res.status(403).json({ success: false, message: 'Access denied: User does not have Admin privileges' });
     }
@@ -95,7 +95,7 @@ export const adminLogin = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Admin Login Error:', error);
+    console.error('Admin Login Error:', error.message);
     return res.status(500).json({ success: false, message: error.message || 'Server error during login' });
   }
 };
@@ -192,7 +192,7 @@ export const getUsers = async (req, res) => {
       ];
     }
 
-    const STAFF_ROLES = ['moderator', 'admin', 'super_admin'];
+    const STAFF_ROLES = ['moderator', 'admin'];
 
     // Staff filter takes priority
     if (isStaff === 'true' || roleType === 'staff') {
@@ -291,11 +291,7 @@ export const updateUserStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    // Super Admin protection
-    if (user.role === 'super_admin' && req.user.role !== 'super_admin') {
-      return res.status(403).json({ success: false, message: 'Cannot modify Super Admin status' });
-    }
-
+    // Backend-configured system super admin is verified outside the user document model.
     const previousStatus = user.status;
     user.status = status;
     await user.save();
@@ -327,7 +323,7 @@ export const updateUserRole = async (req, res) => {
     const { userId } = req.params;
     const { role, permissions = [] } = req.body;
 
-    if (!['user', 'moderator', 'admin', 'super_admin'].includes(role)) {
+    if (!['user', 'moderator', 'admin'].includes(role)) {
       return res.status(400).json({ success: false, message: 'Invalid role value' });
     }
 
@@ -365,7 +361,7 @@ export const updateUserRole = async (req, res) => {
   }
 };
 
-// 👑 7.1 CREATE ADMIN/STAFF USER (Super Admin only)
+// 👑 7.1 CREATE ADMIN/STAFF USER (system Super Admin only)
 export const createAdminUser = async (req, res) => {
   try {
     const { username, email, password, role = 'admin', fullName = '', permissions = [] } = req.body;
@@ -374,7 +370,7 @@ export const createAdminUser = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Username, email, and password are required' });
     }
 
-    if (!['moderator', 'admin', 'super_admin'].includes(role)) {
+    if (!['moderator', 'admin'].includes(role)) {
       return res.status(400).json({ success: false, message: 'Invalid admin role value' });
     }
 

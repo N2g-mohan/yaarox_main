@@ -3,10 +3,11 @@ import '../Main_page/massage_page.dart';
 import '../Main_page/friends_page.dart';
 import '../Main_page/reels_page.dart';
 import '../Main_page/post_screen/post_reel_upload.dart';
-import '../Main_page/home_page.dart';
 import '../Main_page/service_page/post_detail_page.dart';
 import '../Main_page/reels_feature/reel_detail_page.dart';
 import '../Api_services/notification_service.dart';
+import '../Widgets/animated_skeleton.dart';
+import '../Widgets/main_tab_route.dart';
 
 class NotificationPage extends StatefulWidget {
   const NotificationPage({super.key});
@@ -91,11 +92,7 @@ class _NotificationPageState extends State<NotificationPage> {
 
     switch (index) {
       case 0:
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => const HomePage()),
-          (route) => false,
-        );
+        goToMainHome(context);
         return;
 
       case 1:
@@ -118,10 +115,7 @@ class _NotificationPageState extends State<NotificationPage> {
         return;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => destination),
-    );
+    replaceWithMainTab(context, destination);
   }
 
   Widget _buildNotificationItem(Map<String, dynamic> notification) {
@@ -839,30 +833,36 @@ class _NotificationPageState extends State<NotificationPage> {
   }
 
   Widget _buildLoadingState() {
-    return Center(
-      child: Container(
-        width: 90,
-        height: 90,
-        decoration: BoxDecoration(
-          color: _surface.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: _luxuryGold.withValues(alpha: 0.14)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.24),
-              blurRadius: 28,
-              offset: const Offset(0, 13),
-            ),
-          ],
-        ),
-        child: const Center(
-          child: SizedBox(
-            width: 31,
-            height: 31,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: _luxuryGold,
-            ),
+    return AnimatedSkeleton(
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        itemCount: 6,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (_, __) => Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: _surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: _borderColor),
+          ),
+          child: Row(
+            children: const [
+              SkeletonBox(width: 46, height: 46, radius: 16),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SkeletonBox(width: 190, height: 13),
+                    SizedBox(height: 9),
+                    SkeletonBox(width: 240, height: 10),
+                    SizedBox(height: 8),
+                    SkeletonBox(width: 75, height: 8),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

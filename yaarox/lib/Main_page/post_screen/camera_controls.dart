@@ -62,6 +62,8 @@ class _CameraControlsState extends State<CameraControls>
   Duration _recordingDuration = Duration.zero;
 
   bool _isHoldingShutter = false;
+  bool _isModeSelectorVisible = true;
+  double _flipTurns = 0;
 
   @override
   void initState() {
@@ -157,6 +159,17 @@ class _CameraControlsState extends State<CameraControls>
     } else {
       widget.onCapture();
     }
+  }
+
+  void _handleFlipTap() {
+    if (widget.isSwitching || widget.isRecording || widget.isPhotoTaken) {
+      return;
+    }
+
+    setState(() {
+      _flipTurns += 0.5;
+    });
+    widget.onSwitchCamera();
   }
 
   void _handleLongPressStart(LongPressStartDetails details) {
@@ -631,13 +644,13 @@ class _CameraControlsState extends State<CameraControls>
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(22, 10, 22, bottomPadding > 0 ? 4 : 14),
+          padding: EdgeInsets.fromLTRB(22, 4, 22, bottomPadding > 0 ? 2 : 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               _buildMainControlRow(),
 
-              const SizedBox(height: 17),
+              const SizedBox(height: 7),
 
               _buildModeSelector(),
             ],
@@ -654,7 +667,8 @@ class _CameraControlsState extends State<CameraControls>
         _buildSideControl(
           icon: Icons.cameraswitch_rounded,
           label: 'Flip',
-          onTap: widget.onSwitchCamera,
+          onTap: _handleFlipTap,
+          isFlip: true,
           isDisabled:
               widget.isSwitching || widget.isRecording || widget.isPhotoTaken,
         ),
@@ -677,6 +691,7 @@ class _CameraControlsState extends State<CameraControls>
     required String label,
     required VoidCallback onTap,
     required bool isDisabled,
+    bool isFlip = false,
   }) {
     return IgnorePointer(
       ignoring: isDisabled,
@@ -710,7 +725,14 @@ class _CameraControlsState extends State<CameraControls>
                         ),
                       ],
                     ),
-                    child: Icon(icon, color: Colors.white, size: 24),
+                    child: isFlip
+                        ? AnimatedRotation(
+                            turns: _flipTurns,
+                            duration: const Duration(milliseconds: 420),
+                            curve: Curves.easeInOutCubic,
+                            child: Icon(icon, color: Colors.white, size: 24),
+                          )
+                        : Icon(icon, color: Colors.white, size: 24),
                   ),
 
                   const SizedBox(height: 6),
@@ -806,29 +828,61 @@ class _CameraControlsState extends State<CameraControls>
   Widget _buildModeSelector() {
     final modes = <String>['Story', 'Post', 'Reel'];
 
-    return IgnorePointer(
-      ignoring: widget.isRecording || widget.isSwitching || widget.isPhotoTaken,
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 180),
-        opacity: widget.isRecording || widget.isSwitching || widget.isPhotoTaken
-            ? 0.38
-            : 1,
-        child: Container(
-          height: 48,
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.055),
-            borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.075)),
-          ),
-          child: Row(
-            children: modes.map((mode) {
-              return Expanded(
-                child: _buildModeButton(label: mode, mode: mode),
-              );
-            }).toList(),
-          ),
-        ),
+    return GestureDetector(
+      onVerticalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity < -120 && _isModeSelectorVisible) {
+          setState(() => _isModeSelectorVisible = false);
+        } else if (velocity > 120 && !_isModeSelectorVisible) {
+          setState(() => _isModeSelectorVisible = true);
+        }
+      },
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: _isModeSelectorVisible
+            ? IgnorePointer(
+                ignoring:
+                    widget.isRecording ||
+                    widget.isSwitching ||
+                    widget.isPhotoTaken,
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 180),
+                  opacity:
+                      widget.isRecording ||
+                          widget.isSwitching ||
+                          widget.isPhotoTaken
+                      ? 0.38
+                      : 1,
+                  child: Container(
+                    height: 48,
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.055),
+                      borderRadius: BorderRadius.circular(100),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.075),
+                      ),
+                    ),
+                    child: Row(
+                      children: modes.map((mode) {
+                        return Expanded(
+                          child: _buildModeButton(label: mode, mode: mode),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              )
+            : Container(
+                height: 14,
+                width: 54,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(100),
+                ),
+              ),
       ),
     );
   }

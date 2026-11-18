@@ -1,62 +1,17 @@
 import multer from 'multer';
 import path from 'path';
-import { fileURLToPath } from 'url';
-import fs from 'fs';
+import { mediaConfig } from '../config/media.js';
 
-// ⚙️ Get __dirname equivalent
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Kept for protected-media route compatibility; uploads are no longer written here.
+export const uploadsDir = path.resolve(process.cwd(), 'uploads');
 
-// 📁 Create uploads directory if it doesn't exist
-const uploadsDir = path.join(__dirname, '../uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-const imagesDir = path.join(uploadsDir, 'images');
-const videosDir = path.join(uploadsDir, 'videos');
-if (!fs.existsSync(imagesDir)) fs.mkdirSync(imagesDir, { recursive: true });
-if (!fs.existsSync(videosDir)) fs.mkdirSync(videosDir, { recursive: true });
-
-// 📸 Multer configuration for images
-const imageStorage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, imagesDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, 'image-' + uniqueSuffix + path.extname(file.originalname));
-  },
-});
-
-// 🎬 Multer configuration for videos
-const videoStorage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, videosDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, 'video-' + uniqueSuffix + path.extname(file.originalname));
-  },
-});
-
-// 🎬 Multer configuration for reels (same as videos)
-const reelStorage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, videosDir);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    if (file.fieldname === 'thumbnail') {
-      cb(null, 'reel-thumbnail-' + uniqueSuffix + path.extname(file.originalname));
-    } else {
-      cb(null, 'reel-' + uniqueSuffix + path.extname(file.originalname));
-    }
-  },
-});
+// Keep uploads in memory until the backend sends them to the configured provider.
+// This prevents user media from being persisted on the application server.
+const uploadStorage = multer.memoryStorage();
 
 const createImageUploadMiddleware = () => multer({
-  storage: imageStorage,
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
+  storage: uploadStorage,
+  limits: { fileSize: mediaConfig.imageMaxSizeMb * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (file.mimetype && (file.mimetype.startsWith('image/') || file.mimetype.includes('octet-stream'))) {
       cb(null, true);
@@ -69,7 +24,7 @@ const createImageUploadMiddleware = () => multer({
 });
 
 const createVideoUploadMiddleware = () => multer({
-  storage: videoStorage,
+  storage: uploadStorage,
   limits: { fileSize: 500 * 1024 * 1024 }, // 500MB
   fileFilter: (req, file, cb) => {
     if (file.mimetype && (file.mimetype.startsWith('video/') || file.mimetype.includes('octet-stream'))) {
@@ -92,12 +47,17 @@ const pickFirstFile = (files, fieldNames = []) => {
     }
   }
 
-  const firstArray = Object.initialValues(files).find((initialValue) => Array.isArray(initialValue) && initialValue.length > 0);
+  const firstArray = Object.values(files).find((initialValue) => Array.isArray(initialValue) && initialValue.length > 0);
   return firstArray?.[0] || null;
 };
 
 const createFlexibleMiddleware = (upload, fieldNames) => (req, res, next) => {
-  upload.fields(fieldNames.map((fieldName) => ({ name: fieldName, maxCount: 1 })))(req, res, (err) => {
+  upload.fields(fieldNames.map((fieldName) => ({
+    name: fieldName,
+    maxCount: fieldName === 'images' || fieldName === 'image'
+      ? mediaConfig.postMaxImages
+      : 1,
+  })))(req, res, (err) => {
     if (err) {
       return next(err);
     }
@@ -113,12 +73,10 @@ export const uploadImage = createFlexibleMiddleware(createImageUploadMiddleware(
 // 🎬 Video upload middleware
 export const uploadVideo = createFlexibleMiddleware(createVideoUploadMiddleware(), ['video', 'videos', 'file']);
 
-export { uploadsDir };
-
 export const uploadReelMedia = multer({
-  storage: reelStorage,
+  storage: uploadStorage,
   limits: {
-    fileSize: 250 * 1024 * 1024,
+    fileSize: mediaConfig.reelMaxSizeMb * 1024 * 1024,
   },
   fileFilter: (req, file, cb) => {
     if (file.fieldname === 'video') {
@@ -154,20 +112,15 @@ export const uploadReelMedia = multer({
     }
 
     if (file.fieldname === 'thumbnail') {
-      const allowedImageTypes = new Set([
-        'image/jpeg',
-        'image/jpg',
-        'image/png',
-        'image/webp',
-      ]);
-
-      if (!allowedImageTypes.has(file.mimetype)) {
-        return cb(
-          new Error('Unsupported thumbnail format'),
-        );
+      if (
+        !file.mimetype ||
+        file.mimetype.startsWith('image/') ||
+        file.mimetype.includes('octet-stream')
+      ) {
+        return cb(null, true);
       }
 
-      return cb(null, true);
+      return cb(new Error('Unsupported thumbnail format. Please select an image file'));
     }
 
     return cb(
@@ -184,3 +137,37 @@ export const uploadReelMedia = multer({
     maxCount: 1,
   },
 ]);
+
+const storyImageExtensions = new Set([
+  '.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.heic', '.heif', '.tif', '.tiff',
+]);
+
+const storyVideoExtensions = new Set([
+  '.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi', '.3gp', '.3gpp', '.mpeg', '.mpg', '.ogg', '.ogv',
+]);
+
+export const uploadStoryMedia = multer({
+  storage: uploadStorage,
+  limits: { fileSize: 200 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const ext = path.extname(String(file.originalname || '')).toLowerCase();
+
+    const looksImage = mime.startsWith('image/') || storyImageExtensions.has(ext);
+    const looksVideo = mime.startsWith('video/') || storyVideoExtensions.has(ext);
+
+    if (looksImage || looksVideo) {
+      return cb(null, true);
+    }
+
+    if (mime === 'application/octet-stream' && storyImageExtensions.has(ext)) {
+      return cb(null, true);
+    }
+
+    if (mime === 'application/octet-stream' && storyVideoExtensions.has(ext)) {
+      return cb(null, true);
+    }
+
+    return cb(new Error('Unsupported story media. Select an image or video.'));
+  },
+}).single('media');

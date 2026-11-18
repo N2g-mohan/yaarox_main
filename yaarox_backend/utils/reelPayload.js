@@ -16,6 +16,8 @@ const normalizeStringArray = (initialValue) => {
   return [];
 };
 
+export const MAX_CAPTION_LENGTH = 200;
+
 const normalizeCaptioninitialValue = (initialValue) => {
   if (initialValue === undefined || initialValue === null) return '';
 
@@ -155,6 +157,9 @@ export const buildReelPayloadData = ({
 }) => {
   const caption = normalizeCaptioninitialValue(parseFieldinitialValue(body.caption ?? body.title ?? body.description ?? ''));
   const description = normalizeCaptioninitialValue(parseFieldinitialValue(body.description ?? body.caption ?? ''));
+  if (caption.length > MAX_CAPTION_LENGTH || description.length > MAX_CAPTION_LENGTH) {
+    throw new Error(`Caption cannot exceed ${MAX_CAPTION_LENGTH} characters`);
+  }
   const location = parseFieldinitialValue(body.location ?? '');
   const hashtags = extractHashtags(caption, parseFieldinitialValue(body.hashtags ?? []), parseFieldinitialValue(body.tags ?? []));
   const mentions = extractMentions([caption, parseFieldinitialValue(body.mentions ?? [])]);

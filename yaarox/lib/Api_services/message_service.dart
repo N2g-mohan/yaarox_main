@@ -100,7 +100,14 @@ class MessageService {
         final messages = List<Map<String, dynamic>>.from(
           data['messages'] ?? [],
         );
-        return ApiResponse(success: true, data: messages);
+        final securityMap = data['chatSecurity'] is Map
+            ? Map<String, dynamic>.from(data['chatSecurity'])
+            : <String, dynamic>{};
+        return ApiResponse(
+          success: true,
+          data: messages,
+          metadata: securityMap,
+        );
       } else {
         return ApiResponse(success: false, error: 'Failed to fetch messages');
       }
@@ -349,8 +356,9 @@ class MessageService {
 
   /// ✅ DELETE CONVERSATION
   Future<ApiResponse<Map<String, dynamic>>> deleteConversation(
-    String otherUserId,
-  ) async {
+    String otherUserId, {
+    bool clearMessages = false,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
@@ -362,8 +370,12 @@ class MessageService {
         );
       }
 
+      final uri = Uri.parse(
+        '$_baseUrl/conversation/$otherUserId?clearMessages=${clearMessages ? 'true' : 'false'}',
+      );
+
       final response = await http.delete(
-        Uri.parse('$_baseUrl/conversation/$otherUserId'),
+        uri,
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',

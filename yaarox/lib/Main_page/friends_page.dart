@@ -2,12 +2,16 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
+import 'package:video_player/video_player.dart';
 import '../Api_services/api_config.dart';
 import '../Api_services/auth_service.dart';
 import '../Api_services/post_service.dart';
 import '../Api_services/reel_service.dart';
+import '../Api_services/story_service.dart';
 import '../Api_services/user_service.dart';
 import 'massage_page.dart';
 import 'reels_page.dart';
@@ -17,6 +21,12 @@ import 'post_screen/post_reel_upload.dart';
 import 'service_page/post_detail_page.dart';
 import 'reels_feature/reel_detail_page.dart';
 import 'service_page/story_viewer_page.dart';
+import 'service_page/story_upload_page.dart';
+import '../Widgets/animated_skeleton.dart';
+import '../Widgets/main_tab_route.dart';
+import '../Widgets/main_bottom_navigation.dart';
+import '../Providers/upload_status_controller.dart';
+import '../Repositories/story_local_store.dart';
 
 class FriendsPage extends StatefulWidget {
   const FriendsPage({super.key});
@@ -29,6 +39,8 @@ class _FriendsPageState extends State<FriendsPage> {
   final int _currentIndex = 3;
   bool _isSearching = false;
   bool _isLoadingData = true;
+  bool _isLocationLoading = false;
+  bool _locationAvailable = false;
   final TextEditingController _searchController = TextEditingController();
 
   final AuthService _authService = AuthService();
@@ -37,12 +49,21 @@ class _FriendsPageState extends State<FriendsPage> {
   final ReelService _reelService = ReelService();
 
   String? currentUserId;
+  String? _currentUserProfilePicture;
+  // Local story composer/cache. The existing code has no story-upload service,
+  // so this keeps up to 5 selected stories on-device without inventing a backend API.
+  static const int _maxOwnStories = StoryLocalStore.maxStories;
+  List<String> _ownStoryImages = [];
+  List<String> _ownStoryIds = [];
   Set<String> followedUserIds = {};
+  Set<String> followerUserIds = {};
+  Set<String> friendUserIds = {};
   List<Map<String, dynamic>> followingUsers = [];
   List<Map<String, dynamic>> friendPosts = [];
   List<Map<String, dynamic>> friendReels = [];
   List<Map<String, dynamic>> friendFeedItems = [];
   List<Map<String, dynamic>> nearbySuggestions = [];
+  List<Map<String, dynamic>> nearbyUserSuggestions = [];
   List<Map<String, dynamic>> nearbyPosts = [];
   List<Map<String, dynamic>> nearbyReels = [];
   List<Map<String, dynamic>> storyItems = [];
@@ -50,6 +71,9 @@ class _FriendsPageState extends State<FriendsPage> {
   final Random _random = Random();
   int _suggestionStartIndex = 0;
   String selectedFeedType = 'Posts';
+  int _suggestionTabIndex = 0;
+  List<Map<String, dynamic>> _allPostsCache = [];
+  List<Map<String, dynamic>> _allReelsCache = [];
 
   bool _isUserVerified(Map<String, dynamic> user) {
     final status =
@@ -70,11 +94,82 @@ class _FriendsPageState extends State<FriendsPage> {
     await _loadFollowing();
     await _loadFriendFeeds();
     _buildStoryItems();
+    await _loadStories();
     if (mounted) {
       setState(() {
         _isLoadingData = false;
       });
+      await _loadNearbyUsers(silent: true);
     }
+  }
+
+  Future<void> _requestLocationAccess() async {
+    if (_isLocationLoading || !mounted) return;
+
+    setState(() => _isLocationLoading = true);
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        _showLocationMessage('Turn on location services to find nearby users.');
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        _showLocationMessage(
+          'Location permission is needed for nearby suggestions.',
+        );
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      final saved = await _userService.updateLocation(
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+      if (!saved.success) {
+        _showLocationMessage(saved.error ?? 'Unable to save your location.');
+        return;
+      }
+
+      if (mounted) {
+        setState(() => _locationAvailable = true);
+        await _loadNearbyUsers();
+      }
+    } catch (error) {
+      _showLocationMessage('Unable to access your current location.');
+      debugPrint('Location access error: $error');
+    } finally {
+      if (mounted) setState(() => _isLocationLoading = false);
+    }
+  }
+
+  Future<void> _loadNearbyUsers({bool silent = false}) async {
+    final response = await _userService.getNearbyUsers();
+    if (!mounted) return;
+    if (response.success) {
+      setState(() {
+        _locationAvailable = true;
+        nearbyUserSuggestions = response.data ?? [];
+      });
+      _rebuildNearbyContent();
+    } else if (!silent && response.statusCode != 409) {
+      _showLocationMessage(response.error ?? 'Unable to load nearby users.');
+    }
+  }
+
+  void _showLocationMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _loadCurrentUser() async {
@@ -83,6 +178,16 @@ class _FriendsPageState extends State<FriendsPage> {
       if (currentUserId == null || currentUserId!.isEmpty) {
         final prefs = await SharedPreferences.getInstance();
         currentUserId = prefs.getString('userId');
+      }
+
+      _ownStoryImages = await StoryLocalStore.read();
+
+      final profileResponse = await _authService.getProfile();
+      if (mounted && profileResponse.success && profileResponse.data != null) {
+        setState(() {
+          _currentUserProfilePicture = profileResponse.data?['profilePicture']
+              ?.toString();
+        });
       }
     } catch (e) {
       debugPrint('❌ Failed to load current user: $e');
@@ -104,6 +209,7 @@ class _FriendsPageState extends State<FriendsPage> {
                 )
                 .where((id) => id.isNotEmpty)
                 .toSet();
+            friendUserIds = {...followedUserIds};
           });
         } else {
           followingUsers = response.data!;
@@ -111,6 +217,25 @@ class _FriendsPageState extends State<FriendsPage> {
               .map((user) => _extractUserId(user['id'] ?? user['_id'] ?? user))
               .where((id) => id.isNotEmpty)
               .toSet();
+        }
+
+        final followersResponse = await _userService.getFollowers(
+          currentUserId!,
+        );
+        if (followersResponse.success && followersResponse.data != null) {
+          final followerIds = followersResponse.data!
+              .map((user) => _extractUserId(user['id'] ?? user['_id'] ?? user))
+              .where((id) => id.isNotEmpty)
+              .toSet();
+          if (mounted) {
+            setState(() {
+              followerUserIds = followerIds;
+              friendUserIds = followedUserIds.intersection(followerIds);
+            });
+          } else {
+            followerUserIds = followerIds;
+            friendUserIds = followedUserIds.intersection(followerIds);
+          }
         }
       }
     } catch (e) {
@@ -123,104 +248,124 @@ class _FriendsPageState extends State<FriendsPage> {
       final postsResponse = await _postService.getAllPosts();
       final reelsResponse = await _reelService.getAllReels();
 
-      if (postsResponse.success && reelsResponse.success) {
-        final allPosts = postsResponse.data ?? [];
-        final allReels = reelsResponse.data ?? [];
-
-        final friendPostsResult = allPosts.where((post) {
-          final authorId = _extractUserId(post['userId']);
-          return followedUserIds.contains(authorId);
-        }).toList();
-
-        final friendReelsResult = allReels.where((reel) {
-          final authorId = _extractUserId(reel['userId']);
-          return followedUserIds.contains(authorId);
-        }).toList();
-
-        final Map<String, Map<String, dynamic>> suggestionMap = {};
-
-        for (final post in allPosts) {
-          final authorId = _extractUserId(post['userId']);
-          if (authorId.isEmpty || authorId == currentUserId) continue;
-          if (followedUserIds.contains(authorId)) continue;
-          suggestionMap[authorId] = {
-            'id': authorId,
-            'username': _extractUsername(post['userId']),
-            'fullName': _extractFullName(post['userId']),
-            'profilePicture': _extractProfilePicture(post['userId']),
-            'bio': _extractBio(post['userId']),
-            'gender': _extractGender(post['userId']),
-          };
-        }
-
-        for (final reel in allReels) {
-          final authorId = _extractUserId(reel['userId']);
-          if (authorId.isEmpty || authorId == currentUserId) continue;
-          if (followedUserIds.contains(authorId)) continue;
-          suggestionMap[authorId] = {
-            'id': authorId,
-            'username': _extractUsername(reel['userId']),
-            'fullName': _extractFullName(reel['userId']),
-            'profilePicture': _extractProfilePicture(reel['userId']),
-            'bio': _extractBio(reel['userId']),
-            'gender': _extractGender(reel['userId']),
-          };
-        }
-
-        final nearbySuggestionsResult = suggestionMap.values.toList();
-        nearbySuggestionsResult.shuffle(_random);
-
-        final nearbyPostsResult = allPosts.where((post) {
-          final authorId = _extractUserId(post['userId']);
-          return authorId.isNotEmpty &&
-              authorId != currentUserId &&
-              !followedUserIds.contains(authorId);
-        }).toList();
-
-        final nearbyReelsResult = allReels.where((reel) {
-          final authorId = _extractUserId(reel['userId']);
-          return authorId.isNotEmpty &&
-              authorId != currentUserId &&
-              !followedUserIds.contains(authorId);
-        }).toList();
-
-        final combinedFriendFeed = <Map<String, dynamic>>[];
-        combinedFriendFeed.addAll(
-          friendPostsResult.map(
-            (post) => {
-              'type': 'post',
-              'data': post,
-              'createdAt': post['createdAt'] ?? '',
-            },
-          ),
-        );
-        combinedFriendFeed.addAll(
-          friendReelsResult.map(
-            (reel) => {
-              'type': 'reel',
-              'data': reel,
-              'createdAt': reel['createdAt'] ?? '',
-            },
-          ),
-        );
-
-        if (mounted) {
-          setState(() {
-            friendPosts = friendPostsResult;
-            friendReels = friendReelsResult;
-            friendFeedItems = combinedFriendFeed;
-            nearbySuggestions = nearbySuggestionsResult;
-            nearbyPosts = nearbyPostsResult;
-            nearbyReels = nearbyReelsResult;
-            if (_suggestionStartIndex >= nearbySuggestionsResult.length) {
-              _suggestionStartIndex = 0;
-            }
-          });
-        }
+      // Keep the existing APIs, but cache the results so the UI can derive
+      // friend and nearby content without making duplicate network calls.
+      if (postsResponse.success) {
+        _allPostsCache = postsResponse.data ?? [];
       }
+      if (reelsResponse.success) {
+        _allReelsCache = reelsResponse.data ?? [];
+      }
+
+      final allPosts = _allPostsCache;
+      final allReels = _allReelsCache;
+
+      final friendPostsResult = allPosts.where((post) {
+        final authorId = _extractUserId(post['userId']);
+        return friendUserIds.contains(authorId);
+      }).toList();
+
+      final friendReelsResult = allReels.where((reel) {
+        final authorId = _extractUserId(reel['userId']);
+        return friendUserIds.contains(authorId);
+      }).toList();
+
+      final Map<String, Map<String, dynamic>> suggestionMap = {};
+
+      for (final post in allPosts) {
+        final authorId = _extractUserId(post['userId']);
+        if (authorId.isEmpty || authorId == currentUserId) continue;
+        if (followedUserIds.contains(authorId)) continue;
+
+        suggestionMap[authorId] = {
+          'id': authorId,
+          'username': _extractUsername(post['userId']),
+          'fullName': _extractFullName(post['userId']),
+          'profilePicture': _extractProfilePicture(post['userId']),
+          'bio': _extractBio(post['userId']),
+          'gender': _extractGender(post['userId']),
+        };
+      }
+
+      for (final reel in allReels) {
+        final authorId = _extractUserId(reel['userId']);
+        if (authorId.isEmpty || authorId == currentUserId) continue;
+        if (followedUserIds.contains(authorId)) continue;
+
+        suggestionMap[authorId] = {
+          'id': authorId,
+          'username': _extractUsername(reel['userId']),
+          'fullName': _extractFullName(reel['userId']),
+          'profilePicture': _extractProfilePicture(reel['userId']),
+          'bio': _extractBio(reel['userId']),
+          'gender': _extractGender(reel['userId']),
+        };
+      }
+
+      final suggestions = suggestionMap.values.toList()..shuffle(_random);
+
+      if (!mounted) return;
+      setState(() {
+        friendPosts = friendPostsResult;
+        friendReels = friendReelsResult;
+        friendFeedItems =
+            [
+              ...friendPostsResult.map(
+                (post) => {
+                  'type': 'post',
+                  'data': post,
+                  'createdAt': post['createdAt'] ?? '',
+                },
+              ),
+              ...friendReelsResult.map(
+                (reel) => {
+                  'type': 'reel',
+                  'data': reel,
+                  'createdAt': reel['createdAt'] ?? '',
+                },
+              ),
+            ]..sort((a, b) {
+              final aDate = DateTime.tryParse(a['createdAt']?.toString() ?? '');
+              final bDate = DateTime.tryParse(b['createdAt']?.toString() ?? '');
+              if (aDate == null && bDate == null) return 0;
+              if (aDate == null) return 1;
+              if (bDate == null) return -1;
+              return bDate.compareTo(aDate);
+            });
+        nearbySuggestions = suggestions;
+        if (_suggestionStartIndex >= suggestions.length) {
+          _suggestionStartIndex = 0;
+        }
+      });
+
+      _rebuildNearbyContent();
     } catch (e) {
       debugPrint('❌ Error loading feeds: $e');
     }
+  }
+
+  void _rebuildNearbyContent() {
+    if (!mounted) return;
+
+    final nearbyIds = nearbyUserSuggestions
+        .map((user) => _extractUserId(user['id'] ?? user['_id'] ?? user))
+        .where((id) => id.isNotEmpty && id != currentUserId)
+        .toSet();
+
+    final nextPosts = _allPostsCache.where((post) {
+      final authorId = _extractUserId(post['userId']);
+      return authorId.isNotEmpty && nearbyIds.contains(authorId);
+    }).toList();
+
+    final nextReels = _allReelsCache.where((reel) {
+      final authorId = _extractUserId(reel['userId']);
+      return authorId.isNotEmpty && nearbyIds.contains(authorId);
+    }).toList();
+
+    setState(() {
+      nearbyPosts = nextPosts;
+      nearbyReels = nextReels;
+    });
   }
 
   String _getPostImageUrl(Map<String, dynamic> post) {
@@ -264,28 +409,115 @@ class _FriendsPageState extends State<FriendsPage> {
   }
 
   void _buildStoryItems() {
-    final defaultStory = {
+    final items = <Map<String, dynamic>>[];
+
+    // One compact "Your story" entry represents all of the user's local story
+    // slots. Tapping it opens the complete local story stack.
+    items.add({
       'id': currentUserId ?? 'me',
-      'username': 'Your Story',
-      'profilePicture': '',
-      'storyImage': '',
+      'username': 'Your story',
+      'profilePicture': _currentUserProfilePicture ?? '',
+      'storyImage': _ownStoryImages.isNotEmpty ? _ownStoryImages.last : '',
+      'storyCount': _ownStoryImages.length,
       'isOwn': true,
-    };
+    });
 
-    storyItems = [defaultStory];
-
+    final seen = <String>{};
     for (final user in followingUsers) {
       final userId = _extractUserId(user['id'] ?? user['_id'] ?? user);
-      if (userId.isEmpty) continue;
+      if (userId.isEmpty || seen.contains(userId)) continue;
+      seen.add(userId);
 
-      storyItems.add({
+      final storyImage =
+          user['storyImage'] ??
+          user['storyUrl'] ??
+          user['storyMedia'] ??
+          user['latestStory']?['mediaUrl'] ??
+          user['latestStory']?['url'];
+
+      items.add({
         'id': userId,
         'username': _extractUsername(user),
-        'profilePicture': user['profilePicture'] ?? '',
-        'storyImage': user['profilePicture'] ?? '',
+        'profilePicture': _extractProfilePicture(user),
+        'storyImage': storyImage?.toString() ?? '',
         'isOwn': false,
       });
     }
+
+    storyItems = items;
+  }
+
+  Future<void> _loadStories() async {
+    final response = await StoryService().getStories();
+    if (!mounted || !response.success || response.data == null) return;
+
+    final grouped = <String, List<Map<String, dynamic>>>{};
+    for (final story in response.data!) {
+      final user = story['userId'];
+      final userId = _extractUserId(user);
+      if (userId.isEmpty) continue;
+      grouped.putIfAbsent(userId, () => []).add(story);
+    }
+
+    final ownStories = grouped[currentUserId] ?? const <Map<String, dynamic>>[];
+    final nextOwnMedia = ownStories
+        .map((story) => story['mediaUrl']?.toString() ?? '')
+        .where((url) => url.isNotEmpty)
+        .take(_maxOwnStories)
+        .toList();
+    final nextOwnIds = ownStories
+        .map((story) => story['_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .take(_maxOwnStories)
+        .toList();
+    final nextItems = <Map<String, dynamic>>[
+      {
+        'id': currentUserId ?? 'me',
+        'username': 'Your story',
+        'profilePicture': _currentUserProfilePicture ?? '',
+        'storyImage': nextOwnMedia.isNotEmpty ? nextOwnMedia.last : '',
+        'storyId': ownStories.isNotEmpty
+            ? ownStories.last['_id']?.toString()
+            : '',
+        'storyCount': nextOwnMedia.length,
+        'likes': ownStories.isNotEmpty ? ownStories.last['likes'] ?? 0 : 0,
+        'dislikes': ownStories.isNotEmpty
+            ? ownStories.last['dislikes'] ?? 0
+            : 0,
+        'shares': ownStories.isNotEmpty ? ownStories.last['shares'] ?? 0 : 0,
+        'isLiked': ownStories.isNotEmpty && ownStories.last['isLiked'] == true,
+        'isDisliked':
+            ownStories.isNotEmpty && ownStories.last['isDisliked'] == true,
+        'isOwn': true,
+      },
+    ];
+
+    for (final user in followingUsers) {
+      final userId = _extractUserId(user['id'] ?? user['_id'] ?? user);
+      final stories = grouped[userId];
+      if (userId.isEmpty || stories == null || stories.isEmpty) continue;
+      nextItems.add({
+        'id': userId,
+        'username': _extractUsername(user),
+        'profilePicture': _extractProfilePicture(user),
+        'storyImage': stories.last['mediaUrl']?.toString() ?? '',
+        'storyId': stories.last['_id']?.toString() ?? '',
+        'likes': stories.last['likes'] ?? 0,
+        'dislikes': stories.last['dislikes'] ?? 0,
+        'shares': stories.last['shares'] ?? 0,
+        'isLiked': stories.last['isLiked'] == true,
+        'isDisliked': stories.last['isDisliked'] == true,
+        'isOwn': false,
+      });
+    }
+
+    await StoryLocalStore.save(nextOwnMedia);
+    if (!mounted) return;
+    setState(() {
+      _ownStoryImages = nextOwnMedia;
+      _ownStoryIds = nextOwnIds;
+      storyItems = nextItems;
+    });
   }
 
   String _extractUserId(dynamic userObject) {
@@ -407,22 +639,55 @@ class _FriendsPageState extends State<FriendsPage> {
   }
 
   Future<void> _addStory() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
-
-    final story = storyItems.firstWhere((item) => item['isOwn'] == true);
-    setState(() {
-      story['storyImage'] = picked.path;
-      story['profilePicture'] = picked.path;
-      story['username'] = 'Your Story';
-    });
-
-    if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Your story was added.')));
+    if (_ownStoryImages.length >= _maxOwnStories) {
+      _showLocationMessage('You can add up to $_maxOwnStories stories.');
+      return;
     }
+
+    final storyPath = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => StoryMediaPickerPage()),
+    );
+    if (storyPath == null || !mounted) return;
+
+    final next = await StoryLocalStore.add(storyPath);
+
+    setState(() {
+      _ownStoryImages = next;
+      _buildStoryItems();
+    });
+    await _loadStories();
+  }
+
+  Future<void> _openOwnStories() async {
+    if (_ownStoryImages.isEmpty) {
+      await _addStory();
+      return;
+    }
+
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _OwnStoryViewer(
+          stories: List<String>.from(_ownStoryImages),
+          onDelete: (index) async {
+            if (index < 0 || index >= _ownStoryImages.length) return;
+            final next = [..._ownStoryImages]..removeAt(index);
+            if (index < _ownStoryIds.length) {
+              await StoryService().deleteStory(_ownStoryIds[index]);
+              _ownStoryIds.removeAt(index);
+            }
+            await StoryLocalStore.save(next);
+            if (!mounted) return;
+            setState(() {
+              _ownStoryImages = next;
+              _buildStoryItems();
+            });
+          },
+        ),
+      ),
+    );
   }
 
   void _openStory(int index) {
@@ -445,6 +710,9 @@ class _FriendsPageState extends State<FriendsPage> {
         setState(() {
           followedUserIds.add(userId);
           nearbySuggestions.removeWhere(
+            (item) => _extractUserId(item['id']) == userId,
+          );
+          nearbyUserSuggestions.removeWhere(
             (item) => _extractUserId(item['id']) == userId,
           );
           followingUsers.add({
@@ -488,11 +756,7 @@ class _FriendsPageState extends State<FriendsPage> {
     Widget destination;
     switch (index) {
       case 0:
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => const HomePage()),
-          (route) => false,
-        );
+        goToMainHome(context);
         return;
       case 1:
         destination = const ReelsPage();
@@ -509,10 +773,7 @@ class _FriendsPageState extends State<FriendsPage> {
         return;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => destination),
-    );
+    replaceWithMainTab(context, destination);
   }
 
   static const Color _background = Color(0xFF080B16);
@@ -531,122 +792,142 @@ class _FriendsPageState extends State<FriendsPage> {
     super.dispose();
   }
 
+  void _openUserProfile(dynamic user) {
+    final userId = _extractUserId(user);
+    if (userId.isEmpty) return;
+
+    Navigator.push(context, buildMainTabRoute(ProfilePage(viewUserId: userId)));
+  }
+
   Widget _buildStoryAvatar(Map<String, dynamic> story, int index) {
     final isOwn = story['isOwn'] == true;
-    final hasStory =
-        story['storyImage'] != null &&
-        story['storyImage'].toString().isNotEmpty;
+    final hasStory = story['storyImage']?.toString().isNotEmpty == true;
     final username = story['username']?.toString() ?? 'Story';
     final photo = story['profilePicture']?.toString() ?? '';
 
-    return GestureDetector(
-      onTap: () {
-        if (isOwn && !hasStory) {
-          _addStory();
-        } else {
-          _openStory(index);
-        }
-      },
-      child: SizedBox(
-        width: 78,
+    return SizedBox(
+      width: 78,
+      child: GestureDetector(
+        onTap: () {
+          if (isOwn) {
+            _openOwnStories();
+          } else if (hasStory) {
+            _openStory(index);
+          } else {
+            _openUserProfile(story);
+          }
+        },
         child: Column(
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.bottomRight,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: isOwn
-                          ? const [_gold, _purple]
-                          : const [_purpleSoft, _purple],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _purple.withValues(alpha: 0.22),
-                        blurRadius: 18,
-                        offset: const Offset(0, 7),
-                      ),
-                    ],
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.all(2.5),
-                    decoration: const BoxDecoration(
-                      color: _background,
-                      shape: BoxShape.circle,
-                    ),
-                    child: CircleAvatar(
-                      radius: 28,
-                      backgroundImage: _resolveAvatarImage(photo),
-                      backgroundColor: _surfaceSoft,
-                    ),
-                  ),
-                ),
-                if (isOwn && !hasStory)
+            SizedBox(
+              width: 68,
+              height: 68,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
                   Container(
-                    width: 24,
-                    height: 24,
+                    padding: const EdgeInsets.all(2.4),
                     decoration: BoxDecoration(
-                      color: _purple,
                       shape: BoxShape.circle,
-                      border: Border.all(color: _background, width: 3),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: isOwn
+                            ? const [_purple, _purpleSoft]
+                            : const [_gold, _purpleSoft, _purple],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _purple.withValues(alpha: 0.18),
+                          blurRadius: 14,
+                          spreadRadius: -2,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
                     ),
-                    child: const Icon(
-                      Icons.add_rounded,
-                      size: 15,
-                      color: Colors.white,
+                    child: Container(
+                      padding: const EdgeInsets.all(2.2),
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _background,
+                      ),
+                      child: CircleAvatar(
+                        radius: 29,
+                        backgroundColor: _surfaceSoft,
+                        backgroundImage: hasStory
+                            ? _resolveAvatarImage(
+                                story['storyImage'].toString(),
+                              )
+                            : (photo.isNotEmpty
+                                  ? _resolveAvatarImage(photo)
+                                  : null),
+                        child: !hasStory && photo.isEmpty
+                            ? const Icon(
+                                Icons.person_rounded,
+                                color: _textSecondary,
+                                size: 27,
+                              )
+                            : null,
+                      ),
                     ),
                   ),
-              ],
+                  if (isOwn)
+                    Positioned(
+                      right: -1,
+                      bottom: 0,
+                      child: GestureDetector(
+                        onTap: _addStory,
+                        child: Container(
+                          width: 23,
+                          height: 23,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [_purple, _purpleSoft],
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: _background, width: 2.5),
+                          ),
+                          child: const Icon(
+                            Icons.add_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (hasStory)
+                    Positioned(
+                      right: 0,
+                      bottom: 1,
+                      child: Container(
+                        width: 11,
+                        height: 11,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF22C55E),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: _background, width: 2),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 7),
             Text(
               username,
-              style: const TextStyle(
-                color: _textPrimary,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-              ),
-              textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: isOwn ? _textPrimary : _textSecondary,
+                fontSize: 11,
+                fontWeight: isOwn ? FontWeight.w800 : FontWeight.w600,
+              ),
             ),
           ],
         ),
       ),
     );
-  }
-
-  String _buildFriendSuggestionMessage(Map<String, dynamic> suggestion) {
-    final fullName =
-        suggestion['fullName']?.toString().trim().isNotEmpty == true
-        ? suggestion['fullName'].toString().trim()
-        : suggestion['username']?.toString().trim().isNotEmpty == true
-        ? suggestion['username'].toString().trim()
-        : 'this person';
-
-    final gender = suggestion['gender']?.toString().trim().toLowerCase();
-    final pronoun = gender == 'male'
-        ? 'he'
-        : gender == 'female'
-        ? 'she'
-        : 'they';
-
-    final templates = [
-      'You missed $fullName — $pronoun wants to be your friend.',
-      '$fullName is waiting for a friendly hello from you.',
-      'A warm connection with $fullName could turn into a great friendship.',
-      'You and $fullName might have a lot in common — say hi.',
-      '$fullName would love to be part of your circle.',
-      'A small follow from you could open the door to a new friend.',
-      'Your friend $fullName is still hoping to connect with you.',
-    ];
-
-    final index = Random().nextInt(templates.length);
-    return templates[index];
   }
 
   void _dismissSuggestion(Map<String, dynamic> suggestion) {
@@ -664,164 +945,157 @@ class _FriendsPageState extends State<FriendsPage> {
   }
 
   Widget _buildFriendSuggestion(Map<String, dynamic> suggestion) {
-    final username =
+    final displayName =
         suggestion['fullName']?.toString().trim().isNotEmpty == true
         ? suggestion['fullName'].toString().trim()
         : suggestion['username']?.toString() ?? 'User';
+    final username = suggestion['username']?.toString() ?? '';
     final photo = suggestion['profilePicture']?.toString() ?? '';
-    final bio = suggestion['bio']?.toString() ?? '';
-    final message = _buildFriendSuggestionMessage(suggestion);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final cardWidth = screenWidth >= 600 ? (screenWidth - 58) / 3 : 164.0;
 
     return Container(
-      width: 220,
-      margin: const EdgeInsets.only(right: 12),
-      padding: const EdgeInsets.all(14),
+      width: cardWidth,
+      height: screenWidth >= 600 ? 220 : 202,
+      margin: const EdgeInsets.only(right: 10),
       decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            _surfaceSoft.withValues(alpha: 0.92),
+            _surface.withValues(alpha: 0.98),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.24),
+            color: _purple.withValues(alpha: 0.07),
             blurRadius: 18,
-            offset: const Offset(0, 9),
+            offset: const Offset(0, 8),
           ),
         ],
       ),
       child: Stack(
         children: [
-          Column(
-            children: [
-              Align(
-                alignment: Alignment.topRight,
-                child: GestureDetector(
-                  onTap: () => _dismissSuggestion(suggestion),
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: _surfaceSoft.withValues(alpha: 0.8),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: _border),
-                    ),
-                    child: const Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: _textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-              GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => ProfilePage(
-                        viewUserId: (suggestion['_id'] ??
-                                suggestion['id'] ??
-                                suggestion['userId'] ??
-                                '')
-                            .toString(),
-                      ),
-                    ),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(colors: [_gold, _purple]),
-                  ),
-                  child: CircleAvatar(
-                    radius: 31,
-                    backgroundImage: _resolveAvatarImage(photo),
-                    backgroundColor: _surfaceSoft,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: Text(
-                      username,
-                      style: const TextStyle(
-                        color: _textPrimary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  if (_isUserVerified(suggestion)) ...[
-                    const SizedBox(width: 4),
-                    const VerifiedBadge(size: 14),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 3),
-              Text(
-                bio.isEmpty ? 'New connection' : bio,
-                style: const TextStyle(color: _textSecondary, fontSize: 10.5),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
+          Positioned(
+            top: -22,
+            left: -20,
+            child: IgnorePointer(
+              child: Container(
+                width: 70,
+                height: 70,
                 decoration: BoxDecoration(
-                  color: _purple.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: _purple.withValues(alpha: 0.18)),
-                ),
-                child: Text(
-                  message,
-                  style: const TextStyle(
-                    color: _textPrimary,
-                    fontSize: 11.5,
-                    height: 1.4,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  shape: BoxShape.circle,
+                  color: _purple.withValues(alpha: 0.07),
                 ),
               ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                height: 34,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [_purple, _purpleSoft],
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: ElevatedButton(
-                    onPressed: () => _followSuggestedUser(suggestion),
-                    style: ElevatedButton.styleFrom(
-                      elevation: 0,
-                      shadowColor: Colors.transparent,
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: Colors.white,
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(11, 15, 11, 12),
+            child: Column(
+              children: [
+                Align(
+                  alignment: Alignment.topRight,
+                  child: GestureDetector(
+                    onTap: () => _dismissSuggestion(suggestion),
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: _surfaceSoft,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: _border),
                       ),
-                    ),
-                    child: const Text(
-                      'Follow',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 15,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 0),
+                GestureDetector(
+                  onTap: () => _openUserProfile(suggestion),
+                  child: Container(
+                    padding: const EdgeInsets.all(2.2),
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(colors: [_purpleSoft, _purple]),
+                    ),
+                    child: CircleAvatar(
+                      radius: 31,
+                      backgroundColor: _surfaceSoft,
+                      backgroundImage: _resolveAvatarImage(photo),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: _textPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (_isUserVerified(suggestion)) ...[
+                      const SizedBox(width: 4),
+                      const VerifiedBadge(size: 12),
+                    ],
+                  ],
+                ),
+                if (username.isNotEmpty)
+                  Text(
+                    '@$username',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _textSecondary, fontSize: 9),
+                  ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 34,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [_purple, _purpleSoft]),
+                      borderRadius: BorderRadius.all(Radius.circular(11)),
+                    ),
+                    child: ElevatedButton(
+                      onPressed: () => _followSuggestedUser(suggestion),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        foregroundColor: Colors.white,
+                        shadowColor: Colors.transparent,
+                        elevation: 0,
+                        padding: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
+                      child: const Text(
+                        'Follow',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -838,24 +1112,76 @@ class _FriendsPageState extends State<FriendsPage> {
         );
       },
       child: Container(
-        width: 148,
+        width: 150,
+        height: 150,
         decoration: BoxDecoration(
           color: _surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: _border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.18),
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(17),
-          child: imageUrl.isNotEmpty
-              ? Image.network(
-                  imageUrl,
-                  fit: BoxFit.cover,
-                  width: 148,
-                  height: 148,
-                  errorBuilder: (_, __, ___) =>
-                      _buildMediaPlaceholder(Icons.image_rounded),
-                )
-              : _buildMediaPlaceholder(Icons.image_rounded),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              imageUrl.isNotEmpty
+                  ? Image.network(
+                      imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          _buildMediaPlaceholder(Icons.image_rounded),
+                    )
+                  : _buildMediaPlaceholder(Icons.image_rounded),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: _mediaTypeBadge(Icons.image_rounded),
+              ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 10,
+                child: Consumer<UploadStatusController>(
+                  builder: (context, uploadStatus, child) {
+                    final uploadError = uploadStatus.consumeError();
+                    final uploadSuccess = uploadStatus.consumeSuccess();
+                    if (uploadError != null) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) _showLocationMessage(uploadError);
+                      });
+                    }
+                    if (uploadSuccess != null) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Congratulations! Your $uploadSuccess uploaded successfully.',
+                              ),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                      });
+                    }
+                    if (uploadStatus.kind != 'Story' ||
+                        uploadStatus.title == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return _buildStoryUploadStatusCard(uploadStatus);
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -871,7 +1197,8 @@ class _FriendsPageState extends State<FriendsPage> {
         );
       },
       child: Container(
-        width: 148,
+        width: 150,
+        height: 150,
         decoration: BoxDecoration(
           color: _surface,
           borderRadius: BorderRadius.circular(18),
@@ -892,28 +1219,57 @@ class _FriendsPageState extends State<FriendsPage> {
                     )
                   : _buildMediaPlaceholder(Icons.video_collection_rounded),
               Container(
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.48),
-                    ],
+                    colors: [Colors.transparent, Color(0x66000000)],
                   ),
                 ),
               ),
-              const Center(
-                child: Icon(
-                  Icons.play_circle_fill_rounded,
-                  size: 42,
-                  color: Colors.white,
+              Center(
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.22),
+                        blurRadius: 12,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    size: 30,
+                    color: _background,
+                  ),
                 ),
+              ),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: _mediaTypeBadge(Icons.movie_creation_outlined),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _mediaTypeBadge(IconData icon) {
+    return Container(
+      width: 27,
+      height: 27,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+      ),
+      child: Icon(icon, size: 14, color: Colors.white),
     );
   }
 
@@ -930,19 +1286,19 @@ class _FriendsPageState extends State<FriendsPage> {
   Widget _buildTopBar() {
     if (_isSearching) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+        padding: const EdgeInsets.fromLTRB(14, 9, 14, 7),
         child: Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 13),
           decoration: BoxDecoration(
             color: _surface,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(17),
             border: Border.all(color: _border),
           ),
           child: Row(
             children: [
               const Icon(Icons.search_rounded, color: _purpleSoft),
-              const SizedBox(width: 10),
+              const SizedBox(width: 9),
               Expanded(
                 child: TextField(
                   controller: _searchController,
@@ -972,18 +1328,16 @@ class _FriendsPageState extends State<FriendsPage> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      padding: const EdgeInsets.fromLTRB(14, 9, 14, 5),
       child: Row(
         children: [
           _LuxuryIconButton(
             icon: Icons.arrow_back_ios_new_rounded,
             onTap: () {
-              if (Navigator.canPop(context)) {
-                Navigator.pop(context);
-              }
+              if (Navigator.canPop(context)) Navigator.pop(context);
             },
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 11),
           const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -994,7 +1348,7 @@ class _FriendsPageState extends State<FriendsPage> {
                     color: _textPrimary,
                     fontSize: 23,
                     fontWeight: FontWeight.w800,
-                    letterSpacing: -0.4,
+                    letterSpacing: -0.6,
                   ),
                 ),
                 SizedBox(height: 2),
@@ -1011,15 +1365,11 @@ class _FriendsPageState extends State<FriendsPage> {
           ),
           _LuxuryIconButton(
             icon: Icons.search_rounded,
-            onTap: () {
-              setState(() {
-                _isSearching = true;
-              });
-            },
+            onTap: () => setState(() => _isSearching = true),
           ),
           const SizedBox(width: 8),
-          _LuxuryIconButton(
-            icon: Icons.person_outline_rounded,
+          _CurrentUserProfileButton(
+            imageProvider: _resolveAvatarImage(_currentUserProfilePicture),
             onTap: () {
               Navigator.push(
                 context,
@@ -1033,44 +1383,44 @@ class _FriendsPageState extends State<FriendsPage> {
   }
 
   Widget _buildSectionTitle(String title, {String? subtitle, IconData? icon}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Row(
-        children: [
-          if (icon != null) ...[
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: _purple.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Icon(icon, color: _purpleSoft, size: 18),
+    return Row(
+      children: [
+        if (icon != null) ...[
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: _purple.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _purple.withValues(alpha: 0.08)),
             ),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: _textPrimary,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
-              ),
+            child: Icon(icon, color: _purpleSoft, size: 18),
+          ),
+          const SizedBox(width: 10),
+        ],
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _textPrimary,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.25,
             ),
           ),
-          if (subtitle != null)
-            Text(
-              subtitle,
-              style: const TextStyle(
-                color: _textSecondary,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
+        ),
+        if (subtitle != null)
+          Text(
+            subtitle,
+            style: const TextStyle(
+              color: _textSecondary,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
@@ -1110,198 +1460,1091 @@ class _FriendsPageState extends State<FriendsPage> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return ScrollConfiguration(
-      behavior: const _NoStretchScrollBehavior(),
-      child: Scaffold(
-        backgroundColor: _background,
-        body: SafeArea(
-          bottom: false,
-          child: Stack(
+  Widget _buildSuggestionTabs() {
+    final tabs = const [
+      (Icons.group_add_rounded, 'Suggestions'),
+      (Icons.inbox_rounded, 'Requests'),
+      (Icons.contacts_rounded, 'Contacts'),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Row(
+        children: List.generate(tabs.length, (index) {
+          final selected = _suggestionTabIndex == index;
+          final item = tabs[index];
+
+          return Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(
+                right: index == tabs.length - 1 ? 0 : 10,
+              ),
+              child: GestureDetector(
+                onTap: () => setState(() => _suggestionTabIndex = index),
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    gradient: selected
+                        ? const LinearGradient(colors: [_purple, _purpleSoft])
+                        : null,
+                    color: selected ? null : _surface.withValues(alpha: 0.62),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: selected ? Colors.transparent : _border,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        item.$1,
+                        size: 19,
+                        color: selected ? Colors.white : _textSecondary,
+                      ),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          item.$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: selected ? Colors.white : _textSecondary,
+                            fontSize: 12,
+                            fontWeight: selected
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _buildLocationDiscovery() {
+    final hasNearbyPeople = nearbyUserSuggestions.isNotEmpty;
+    final actionLabel = _locationAvailable
+        ? (hasNearbyPeople ? 'Refresh nearby' : 'Explore nearby')
+        : 'Enable Location';
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 13),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_surface, Color(0xFF12182B)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: _purple.withValues(alpha: 0.30)),
+        boxShadow: [
+          BoxShadow(
+            color: _purple.withValues(alpha: 0.08),
+            blurRadius: 28,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -12,
+            top: -14,
+            child: IgnorePointer(
+              child: SizedBox(
+                width: 150,
+                height: 150,
+                child: CustomPaint(painter: _LocationRingsPainter()),
+              ),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Positioned(
-                top: -95,
-                right: -75,
-                child: _GlowOrb(size: 230, color: Color(0x338B5CF6)),
-              ),
-              const Positioned(
-                top: 310,
-                left: -105,
-                child: _GlowOrb(size: 230, color: Color(0x22F6C76B)),
-              ),
-              Column(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  _buildTopBar(),
+                  Container(
+                    width: 54,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: _purple.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(
+                        color: _purple.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.location_on_rounded,
+                      color: _purpleSoft,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(width: 13),
                   Expanded(
-                    child: _isLoadingData
-                        ? const Center(
-                            child: CircularProgressIndicator(
-                              color: _purpleSoft,
-                              strokeWidth: 2.6,
-                            ),
-                          )
-                        : RefreshIndicator(
-                            color: _purple,
-                            backgroundColor: _surfaceSoft,
-                            onRefresh: () async {
-                              if (mounted) {
-                                setState(() {
-                                  _rotateSuggestionBatch();
-                                });
-                              }
-                              await _initializeFriendsPage();
-                            },
-                            child: ListView(
-                              physics: const AlwaysScrollableScrollPhysics(
-                                parent: ClampingScrollPhysics(),
-                              ),
-                              padding: const EdgeInsets.only(
-                                top: 8,
-                                bottom: 28,
-                              ),
-                              children: [
-                                _buildSectionTitle(
-                                  'My Stories',
-                                  subtitle: '${storyItems.length} stories',
-                                  icon: Icons.auto_awesome_rounded,
-                                ),
-                                const SizedBox(height: 14),
-                                SizedBox(
-                                  height: 92,
-                                  child: ListView.builder(
-                                    physics: const ClampingScrollPhysics(),
-                                    scrollDirection: Axis.horizontal,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                    ),
-                                    itemCount: storyItems.length,
-                                    itemBuilder: (context, index) {
-                                      return _buildStoryAvatar(
-                                        storyItems[index],
-                                        index,
-                                      );
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(height: 22),
-                                _buildSectionTitle(
-                                  'Friend Suggestions',
-                                  subtitle:
-                                      '${_visibleSuggestionBatch.length} suggestions',
-                                  icon: Icons.travel_explore_rounded,
-                                ),
-                                const SizedBox(height: 14),
-                                if (_visibleSuggestionBatch.isEmpty)
-                                  _buildEmptyState(
-                                    'No friend suggestions right now. Pull to refresh for fresh ideas to connect.',
-                                    Icons.person_search_rounded,
-                                  )
-                                else
-                                  SizedBox(
-                                    height: 300,
-                                    child: ListView.builder(
-                                      physics: const ClampingScrollPhysics(),
-                                      scrollDirection: Axis.horizontal,
-                                      padding: const EdgeInsets.only(
-                                        left: 14,
-                                        right: 2,
-                                      ),
-                                      itemCount: _visibleSuggestionBatch.length,
-                                      itemBuilder: (context, index) {
-                                        return _buildFriendSuggestion(
-                                          _visibleSuggestionBatch[index],
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                const SizedBox(height: 26),
-                                _buildSectionTitle(
-                                  'Friends Feed',
-                                  icon: Icons.dynamic_feed_rounded,
-                                ),
-                                const SizedBox(height: 14),
-                                if (friendPosts.isEmpty && friendReels.isEmpty)
-                                  _buildEmptyState(
-                                    'Follow friends to see their latest posts and reels here.',
-                                    Icons.groups_rounded,
-                                  )
-                                else ...[
-                                  if (friendPosts.isNotEmpty)
-                                    _buildSectionHeader(
-                                      'Latest Posts from Friends',
-                                    ),
-                                  if (friendPosts.isNotEmpty)
-                                    _buildThumbnailList(
-                                      friendPosts,
-                                      _buildPostThumbnail,
-                                    ),
-                                  if (friendReels.isNotEmpty)
-                                    _buildSectionHeader(
-                                      'Latest Reels from Friends',
-                                    ),
-                                  if (friendReels.isNotEmpty)
-                                    _buildThumbnailList(
-                                      friendReels,
-                                      _buildReelThumbnail,
-                                    ),
-                                ],
-                                const SizedBox(height: 22),
-                                if (friendFeedItems.isNotEmpty) ...[
-                                  _buildSectionHeader('Friends Feed'),
-                                  ListView.separated(
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    shrinkWrap: true,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                    ),
-                                    itemCount: friendFeedItems.length,
-                                    separatorBuilder: (_, __) =>
-                                        const SizedBox(height: 14),
-                                    itemBuilder: (context, index) {
-                                      return _buildFeedCard(
-                                        friendFeedItems[index],
-                                      );
-                                    },
-                                  ),
-                                ],
-                                const SizedBox(height: 24),
-                                if (nearbyPosts.isNotEmpty ||
-                                    nearbyReels.isNotEmpty) ...[
-                                  _buildSectionTitle(
-                                    'Nearby Posts & Reels',
-                                    icon: Icons.location_on_outlined,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  if (nearbyPosts.isNotEmpty)
-                                    _buildSectionHeader('Nearby Posts'),
-                                  if (nearbyPosts.isNotEmpty)
-                                    _buildThumbnailList(
-                                      nearbyPosts,
-                                      _buildPostThumbnail,
-                                    ),
-                                  if (nearbyReels.isNotEmpty)
-                                    _buildSectionHeader('Nearby Reels'),
-                                  if (nearbyReels.isNotEmpty)
-                                    _buildThumbnailList(
-                                      nearbyReels,
-                                      _buildReelThumbnail,
-                                    ),
-                                ],
-                              ],
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 38),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Discover people near you',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _textPrimary,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              height: 1.15,
                             ),
                           ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _locationAvailable
+                                ? (hasNearbyPeople
+                                      ? '${nearbyUserSuggestions.length} people discovered around you.'
+                                      : 'Explore creators and friends in your area.')
+                                : 'Find creators and friends in your area.',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: _textSecondary,
+                              fontSize: 11.2,
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          const Text(
+                            'Your exact location is never shown.',
+                            style: TextStyle(
+                              color: _textSecondary,
+                              fontSize: 9.8,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 13),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: 180,
+                  height: 43,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [_purple, _purpleSoft]),
+                      borderRadius: BorderRadius.all(Radius.circular(14)),
+                    ),
+                    child: ElevatedButton.icon(
+                      onPressed: _isLocationLoading
+                          ? null
+                          : (_locationAvailable
+                                ? _loadNearbyUsers
+                                : _requestLocationAccess),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        disabledBackgroundColor: Colors.transparent,
+                        foregroundColor: Colors.white,
+                        disabledForegroundColor: Colors.white70,
+                        elevation: 0,
+                        shadowColor: Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: _isLocationLoading
+                          ? const SizedBox(
+                              width: 17,
+                              height: 17,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              _locationAvailable
+                                  ? Icons.refresh_rounded
+                                  : Icons.near_me_rounded,
+                              size: 17,
+                            ),
+                      label: Text(
+                        actionLabel,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExploreMore() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionTitle('Explore more', icon: Icons.auto_awesome_rounded),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 76,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            physics: const ClampingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            children: [
+              _buildExploreTile(
+                icon: Icons.star_rounded,
+                title: 'New on Yaarox',
+                subtitle: 'Recently joined',
+                onTap: () => _showComingSoon('New users discovery'),
+              ),
+              const SizedBox(width: 10),
+              _buildExploreTile(
+                icon: Icons.workspace_premium_rounded,
+                title: 'Top Creators',
+                subtitle: 'Popular accounts',
+                onTap: () => _showComingSoon('Top creators'),
+              ),
+              const SizedBox(width: 10),
+              _buildExploreTile(
+                icon: Icons.contacts_rounded,
+                title: 'Contacts',
+                subtitle: 'Find from contacts',
+                onTap: () => setState(() => _suggestionTabIndex = 2),
               ),
             ],
           ),
         ),
-        bottomNavigationBar: _LuxuryBottomNav(
-          currentIndex: _currentIndex,
-          onTap: _onTabTapped,
+      ],
+    );
+  }
+
+  Widget _buildExploreTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return SizedBox(
+      width: 190,
+      child: Material(
+        color: _surface,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: _border),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: _purple.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(icon, color: _gold, size: 24),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _textPrimary,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _textSecondary,
+                          fontSize: 9.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: _textSecondary,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
         ),
+      ),
+    );
+  }
+
+  void _showComingSoon(String feature) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$feature is not connected to an API yet.')),
+    );
+  }
+
+  Widget _buildFeedFilter() {
+    const filters = ['Posts', 'Reels'];
+
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: _surfaceSoft,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: _border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: filters.map((filter) {
+          final selected = selectedFeedType == filter;
+          return GestureDetector(
+            onTap: () => setState(() => selectedFeedType = filter),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 15),
+              decoration: BoxDecoration(
+                gradient: selected
+                    ? const LinearGradient(colors: [_purple, _purpleSoft])
+                    : null,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                filter,
+                style: TextStyle(
+                  color: selected ? Colors.white : _textSecondary,
+                  fontSize: 10.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  List<Map<String, dynamic>> get _filteredFriendFeedItems {
+    if (selectedFeedType == 'Posts') {
+      return friendFeedItems.where((item) => item['type'] == 'post').toList();
+    }
+    if (selectedFeedType == 'Reels') {
+      return friendFeedItems.where((item) => item['type'] == 'reel').toList();
+    }
+    return friendFeedItems;
+  }
+
+  Widget _buildFriendsFeedSection() {
+    final items = _filteredFriendFeedItems;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 11),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _buildSectionTitle(
+                      'Friends Feed',
+                      subtitle: friendFeedItems.isEmpty
+                          ? null
+                          : '${friendFeedItems.length} moments',
+                      icon: Icons.dynamic_feed_rounded,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildFeedFilter(),
+                ],
+              ),
+            ),
+            if (items.isEmpty)
+              _buildEmptyState(
+                selectedFeedType == 'Reels'
+                    ? 'No reels from your friends yet.'
+                    : selectedFeedType == 'Posts'
+                    ? 'No posts from your friends yet.'
+                    : 'Follow people and build your circle to see their latest moments here.',
+                Icons.groups_rounded,
+              )
+            else
+              ListView.separated(
+                physics: const NeverScrollableScrollPhysics(),
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                itemCount: min(items.length, 4),
+                separatorBuilder: (_, __) => const SizedBox(height: 13),
+                itemBuilder: (context, index) => _buildFeedCard(items[index]),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildNearbyContentSection() {
+    if (!_locationAvailable) return const SizedBox.shrink();
+
+    final hasContent = nearbyPosts.isNotEmpty || nearbyReels.isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 25),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _buildSectionTitle(
+                    'Nearby Posts & Reels',
+                    subtitle: hasContent
+                        ? '${nearbyPosts.length + nearbyReels.length} around you'
+                        : 'Around you',
+                    icon: Icons.location_on_outlined,
+                  ),
+                ),
+                if (hasContent)
+                  TextButton(
+                    onPressed: () => _showComingSoon('Nearby full view'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: _purpleSoft,
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Row(
+                      children: [
+                        Text(
+                          'See all',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(width: 2),
+                        Icon(Icons.arrow_forward_rounded, size: 16),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (!hasContent)
+            _buildEmptyState(
+              'No nearby posts or reels are available yet. Check again after more people around you start sharing.',
+              Icons.explore_outlined,
+            )
+          else ...[
+            if (nearbyPosts.isNotEmpty) ...[
+              _buildSectionHeader('Nearby Posts'),
+              _buildThumbnailList(nearbyPosts, _buildPostThumbnail),
+            ],
+            if (nearbyReels.isNotEmpty) ...[
+              _buildSectionHeader('Nearby Reels'),
+              _buildThumbnailList(nearbyReels, _buildReelThumbnail),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<UploadStatusController>(
+      builder: (context, uploadStatus, child) {
+        final uploadError = uploadStatus.consumeError();
+        final uploadSuccess = uploadStatus.consumeSuccess();
+
+        if (uploadError != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            _showLocationMessage(uploadError);
+          });
+        }
+
+        if (uploadSuccess != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context)
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Congratulations! Your $uploadSuccess uploaded successfully.',
+                  ),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+          });
+        }
+
+        final showStoryProgress =
+            uploadStatus.kind == 'Story' && uploadStatus.title != null;
+
+        return ScrollConfiguration(
+          behavior: const _NoStretchScrollBehavior(),
+          child: Scaffold(
+            backgroundColor: _background,
+            body: SafeArea(
+              bottom: false,
+              child: Stack(
+                children: [
+                  const Positioned(
+                    top: -118,
+                    right: -82,
+                    child: _GlowOrb(size: 255, color: Color(0x3B7C3AED)),
+                  ),
+                  const Positioned(
+                    top: 425,
+                    left: -145,
+                    child: _GlowOrb(size: 230, color: Color(0x13F6C76B)),
+                  ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 115,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              _background.withValues(alpha: 0.82),
+                              _background.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Column(
+                    children: [
+                      _buildTopBar(),
+                      Expanded(
+                        child: _isLoadingData
+                            ? _buildFriendsLoadingState()
+                            : RefreshIndicator(
+                                color: _purpleSoft,
+                                backgroundColor: _surface,
+                                onRefresh: () async {
+                                  await _initializeFriendsPage();
+                                },
+                                child: ListView(
+                                  physics: const AlwaysScrollableScrollPhysics(
+                                    parent: ClampingScrollPhysics(),
+                                  ),
+                                  padding: const EdgeInsets.only(
+                                    top: 2,
+                                    bottom: 26,
+                                  ),
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        14,
+                                        6,
+                                        14,
+                                        0,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Expanded(
+                                            child: Text(
+                                              'Stories',
+                                              style: TextStyle(
+                                                color: _textPrimary,
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                          TextButton(
+                                            onPressed: storyItems.isEmpty
+                                                ? null
+                                                : () => _openStory(0),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: _purpleSoft,
+                                              padding: EdgeInsets.zero,
+                                              minimumSize: const Size(0, 30),
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            child: const Row(
+                                              children: [
+                                                Text(
+                                                  'See all',
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                                SizedBox(width: 3),
+                                                Icon(
+                                                  Icons.arrow_forward_rounded,
+                                                  size: 16,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    SizedBox(
+                                      height: 101,
+                                      child: ListView.separated(
+                                        physics: const ClampingScrollPhysics(),
+                                        scrollDirection: Axis.horizontal,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                        ),
+                                        itemCount: storyItems.length,
+                                        separatorBuilder: (_, __) =>
+                                            const SizedBox(width: 5),
+                                        itemBuilder: (context, index) {
+                                          return _buildStoryAvatar(
+                                            storyItems[index],
+                                            index,
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                    _buildLocationDiscovery(),
+                                    const SizedBox(height: 18),
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        14,
+                                        0,
+                                        14,
+                                        0,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 36,
+                                            height: 36,
+                                            decoration: BoxDecoration(
+                                              color: _purple.withValues(
+                                                alpha: 0.12,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
+                                                color: _purple.withValues(
+                                                  alpha: 0.08,
+                                                ),
+                                              ),
+                                            ),
+                                            child: const Icon(
+                                              Icons.people_alt_rounded,
+                                              color: _purpleSoft,
+                                              size: 18,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          const Expanded(
+                                            child: Text(
+                                              'Friend Suggestions',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: _textPrimary,
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: -0.25,
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            '${_activeSuggestions.length} suggestions',
+                                            style: const TextStyle(
+                                              color: _textSecondary,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          TextButton(
+                                            onPressed:
+                                                _visibleSuggestionBatch.isEmpty
+                                                ? null
+                                                : () => setState(() {
+                                                    _suggestionTabIndex = 0;
+                                                  }),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: _purpleSoft,
+                                              padding: EdgeInsets.zero,
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            child: const Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  'See all',
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                                SizedBox(width: 4),
+                                                Icon(
+                                                  Icons.arrow_forward_rounded,
+                                                  size: 17,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    _buildSuggestionTabs(),
+                                    if (_suggestionTabIndex == 0)
+                                      _visibleSuggestionBatch.isEmpty
+                                          ? _buildEmptyState(
+                                              'No friend suggestions right now. Pull to refresh for fresh connections.',
+                                              Icons.person_search_rounded,
+                                            )
+                                          : SizedBox(
+                                              height: 220,
+                                              child: ListView.builder(
+                                                physics:
+                                                    const ClampingScrollPhysics(),
+                                                scrollDirection:
+                                                    Axis.horizontal,
+                                                padding: const EdgeInsets.only(
+                                                  left: 14,
+                                                  right: 4,
+                                                ),
+                                                itemCount:
+                                                    _visibleSuggestionBatch
+                                                        .length,
+                                                itemBuilder: (context, index) =>
+                                                    _buildFriendSuggestion(
+                                                      _visibleSuggestionBatch[index],
+                                                    ),
+                                              ),
+                                            )
+                                    else if (_suggestionTabIndex == 1)
+                                      _buildEmptyState(
+                                        'Friend requests will appear here when request-based connections are enabled by the backend.',
+                                        Icons.inbox_rounded,
+                                      )
+                                    else
+                                      _buildEmptyState(
+                                        'Your contact discovery will appear here when the contacts API is connected.',
+                                        Icons.contacts_rounded,
+                                      ),
+                                    const SizedBox(height: 24),
+                                    _buildExploreMore(),
+                                    const SizedBox(height: 27),
+                                    _buildFriendsFeedSection(),
+                                    _buildNearbyContentSection(),
+                                  ],
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                  if (showStoryProgress)
+                    Positioned(
+                      top: 80,
+                      left: 14,
+                      right: 14,
+                      child: _buildStoryUploadStatusCard(uploadStatus),
+                    ),
+                ],
+              ),
+            ),
+            bottomNavigationBar: MainBottomNavigation(
+              currentIndex: _currentIndex,
+              onTap: _onTabTapped,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStoryUploadStatusCard(UploadStatusController status) {
+    final isFailed = status.error != null;
+    final percent = (status.progress * 100).round().clamp(0, 100);
+
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
+        decoration: BoxDecoration(
+          color: _surface.withValues(alpha: 0.98),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: isFailed ? Colors.redAccent : _purpleSoft),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black54,
+              blurRadius: 18,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isFailed
+                  ? Icons.error_outline_rounded
+                  : Icons.auto_stories_rounded,
+              color: isFailed ? Colors.redAccent : _purpleSoft,
+              size: 20,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${status.kind} • ${status.title}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _textPrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      minHeight: 5,
+                      value: isFailed ? null : status.progress,
+                      backgroundColor: Colors.white12,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        isFailed ? Colors.redAccent : _purpleSoft,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              isFailed ? 'Failed' : '$percent%',
+              style: TextStyle(
+                color: isFailed ? Colors.redAccent : _textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFriendsLoadingState() {
+    return AnimatedSkeleton(
+      child: ListView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(top: 8, bottom: 28),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(14, 10, 14, 14),
+            child: SkeletonBox(width: 170, height: 18),
+          ),
+          SizedBox(
+            height: 92,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              scrollDirection: Axis.horizontal,
+              itemCount: 5,
+              separatorBuilder: (_, __) => const SizedBox(width: 14),
+              itemBuilder: (_, __) => const Column(
+                children: [
+                  SkeletonBox(width: 58, height: 58, radius: 29),
+                  SizedBox(height: 8),
+                  SkeletonBox(width: 48, height: 8),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(14, 0, 14, 14),
+            child: SkeletonBox(width: 190, height: 18),
+          ),
+          SizedBox(
+            height: 250,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              scrollDirection: Axis.horizontal,
+              itemCount: 2,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (_, __) => Container(
+                width: 190,
+                decoration: BoxDecoration(
+                  color: _surface,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: _border),
+                ),
+                padding: const EdgeInsets.all(13),
+                child: const Column(
+                  children: [
+                    SkeletonBox(width: 78, height: 78, radius: 39),
+                    SizedBox(height: 14),
+                    SkeletonBox(width: 120, height: 13),
+                    SizedBox(height: 9),
+                    SkeletonBox(width: 150, height: 10),
+                    Spacer(),
+                    SkeletonBox(width: double.infinity, height: 38, radius: 14),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 26),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14),
+            child: SkeletonBox(width: 150, height: 18),
+          ),
+          const SizedBox(height: 14),
+          ...List.generate(
+            2,
+            (_) => Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Container(
+                height: 250,
+                decoration: BoxDecoration(
+                  color: _surface,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: _border),
+                ),
+                padding: const EdgeInsets.all(13),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SkeletonBox(width: 46, height: 46, radius: 23),
+                    Spacer(),
+                    SkeletonBox(
+                      width: double.infinity,
+                      height: 145,
+                      radius: 17,
+                    ),
+                    SizedBox(height: 12),
+                    SkeletonBox(width: 210, height: 11),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLocationPoster() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 8, 14, 20),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: _purple.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: _purple.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(Icons.location_on_rounded, color: _purpleSoft),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Connect with people nearby',
+                  style: TextStyle(
+                    color: _textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                const Text(
+                  'Your location is used only to find Yaarox users around you. It is not shown publicly.',
+                  style: TextStyle(
+                    color: _textSecondary,
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: _isLocationLoading ? null : _requestLocationAccess,
+                  icon: _isLocationLoading
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location_rounded, size: 16),
+                  label: Text(
+                    _isLocationLoading ? 'Locating...' : 'Enable nearby',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1329,6 +2572,11 @@ class _FriendsPageState extends State<FriendsPage> {
         : getAbsoluteImageUrl(
             data['thumbnail']?.toString() ?? data['videoUrl']?.toString() ?? '',
           );
+    final author = data['userId'];
+    final username = _extractUsername(author);
+    final title =
+        data['title']?.toString() ?? data['description']?.toString() ?? '';
+    final createdAt = data['createdAt']?.toString() ?? '';
 
     return GestureDetector(
       onTap: () {
@@ -1345,133 +2593,283 @@ class _FriendsPageState extends State<FriendsPage> {
         }
       },
       child: Container(
-        padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
           color: _surface,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(21),
           border: Border.all(color: _border),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.22),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
+              color: Colors.black.withValues(alpha: 0.20),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
             ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundImage: _resolveAvatarImage(
-                    _extractProfilePicture(data['userId']),
-                  ),
-                  backgroundColor: _surfaceSoft,
-                ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Text(
-                    _extractUsername(data['userId']),
-                    style: const TextStyle(
-                      color: _textPrimary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: type == 'post'
-                        ? _purple.withValues(alpha: 0.14)
-                        : _gold.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: type == 'post'
-                          ? _purple.withValues(alpha: 0.28)
-                          : _gold.withValues(alpha: 0.28),
-                    ),
-                  ),
-                  child: Text(
-                    type == 'post' ? 'POST' : 'REEL',
-                    style: TextStyle(
-                      color: type == 'post' ? _purpleSoft : _gold,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 9.5,
-                      letterSpacing: 0.7,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 13),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(17),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  mediaUrl.isNotEmpty
-                      ? Image.network(
-                          mediaUrl,
-                          height: 205,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            height: 205,
-                            color: _surfaceSoft,
-                            alignment: Alignment.center,
-                            child: Icon(
-                              type == 'post'
-                                  ? Icons.image_rounded
-                                  : Icons.video_collection_rounded,
-                              size: 46,
-                              color: _textSecondary,
-                            ),
-                          ),
-                        )
-                      : Container(
-                          height: 205,
-                          color: _surfaceSoft,
-                          alignment: Alignment.center,
-                          child: Icon(
-                            type == 'post'
-                                ? Icons.image_rounded
-                                : Icons.video_collection_rounded,
-                            size: 46,
-                            color: _textSecondary,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 11, 12, 9),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => _openUserProfile(author),
+                      child: Container(
+                        padding: const EdgeInsets.all(1.7),
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            colors: [_purpleSoft, _purple],
                           ),
                         ),
-                  if (type != 'post')
-                    const Icon(
-                      Icons.play_circle_fill_rounded,
-                      size: 48,
-                      color: Colors.white,
+                        child: CircleAvatar(
+                          radius: 18.5,
+                          backgroundColor: _surfaceSoft,
+                          backgroundImage: _resolveAvatarImage(
+                            _extractProfilePicture(author),
+                          ),
+                        ),
+                      ),
                     ),
-                ],
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => _openUserProfile(author),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    username,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: _textPrimary,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                if (_isUserVerified(
+                                  author is Map<String, dynamic> ? author : {},
+                                )) ...[
+                                  const SizedBox(width: 4),
+                                  const VerifiedBadge(size: 12),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _relativeTime(createdAt),
+                              style: const TextStyle(
+                                color: _textSecondary,
+                                fontSize: 9.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: type == 'post'
+                            ? _purple.withValues(alpha: 0.12)
+                            : _gold.withValues(alpha: 0.11),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        type == 'post' ? 'POST' : 'REEL',
+                        style: TextStyle(
+                          color: type == 'post' ? _purpleSoft : _gold,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 8.5,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    const Icon(
+                      Icons.more_horiz_rounded,
+                      size: 19,
+                      color: _textSecondary,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              data['title']?.toString() ??
-                  data['description']?.toString() ??
-                  '',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                color: _textSecondary,
-                height: 1.45,
+              if (title.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 0, 13, 9),
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _textPrimary,
+                      fontSize: 12,
+                      height: 1.35,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(0),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    mediaUrl.isNotEmpty
+                        ? AspectRatio(
+                            aspectRatio: type == 'post' ? 1.72 : 0.82,
+                            child: Image.network(
+                              mediaUrl,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                color: _surfaceSoft,
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  type == 'post'
+                                      ? Icons.image_rounded
+                                      : Icons.video_collection_rounded,
+                                  size: 44,
+                                  color: _textSecondary,
+                                ),
+                              ),
+                            ),
+                          )
+                        : AspectRatio(
+                            aspectRatio: type == 'post' ? 1.72 : 0.82,
+                            child: Container(
+                              color: _surfaceSoft,
+                              alignment: Alignment.center,
+                              child: Icon(
+                                type == 'post'
+                                    ? Icons.image_rounded
+                                    : Icons.video_collection_rounded,
+                                size: 44,
+                                color: _textSecondary,
+                              ),
+                            ),
+                          ),
+                    if (type != 'post')
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.94),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow_rounded,
+                          size: 32,
+                          color: _background,
+                        ),
+                      ),
+                    Positioned(
+                      right: 10,
+                      bottom: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Icon(
+                          Icons.bookmark_border_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(13, 10, 13, 11),
+                child: Row(
+                  children: [
+                    _feedStat(
+                      Icons.favorite_border_rounded,
+                      _countLabel(data['likes'] ?? data['likeCount']),
+                    ),
+                    const SizedBox(width: 18),
+                    _feedStat(
+                      Icons.chat_bubble_outline_rounded,
+                      _countLabel(data['comments'] ?? data['commentCount']),
+                    ),
+                    const SizedBox(width: 18),
+                    _feedStat(
+                      Icons.reply_rounded,
+                      _countLabel(data['shares'] ?? data['shareCount']),
+                    ),
+                    const Spacer(),
+                    const Icon(
+                      Icons.ios_share_rounded,
+                      size: 18,
+                      color: _textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  Widget _feedStat(IconData icon, String value) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 17, color: _textSecondary),
+        if (value.isNotEmpty) ...[
+          const SizedBox(width: 5),
+          Text(
+            value,
+            style: const TextStyle(
+              color: _textSecondary,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _countLabel(dynamic value) {
+    if (value == null) return '';
+    if (value is num) {
+      if (value <= 0) return '';
+      if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
+      if (value >= 1000) return '${(value / 1000).toStringAsFixed(1)}K';
+      return value.toInt().toString();
+    }
+    final text = value.toString().trim();
+    return text == '0' ? '' : text;
+  }
+
+  String _relativeTime(String value) {
+    final date = DateTime.tryParse(value);
+    if (date == null) return 'Friends';
+    final local = date.toLocal();
+    final diff = DateTime.now().difference(local);
+    if (diff.inMinutes < 1) return 'Just now · Friends';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago · Friends';
+    if (diff.inHours < 24) return '${diff.inHours}h ago · Friends';
+    if (diff.inDays < 7) return '${diff.inDays}d ago · Friends';
+    return 'Friends';
   }
 
   Widget _buildThumbnailList(
@@ -1479,14 +2877,234 @@ class _FriendsPageState extends State<FriendsPage> {
     Widget Function(Map<String, dynamic>) builder,
   ) {
     return SizedBox(
-      height: 150,
+      height: 152,
       child: ListView.separated(
         physics: const ClampingScrollPhysics(),
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemCount: min(items.length, 8),
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
         itemBuilder: (context, index) => builder(items[index]),
+      ),
+    );
+  }
+}
+
+class _OwnStoryViewer extends StatefulWidget {
+  final List<String> stories;
+  final Future<void> Function(int index) onDelete;
+
+  const _OwnStoryViewer({required this.stories, required this.onDelete});
+
+  @override
+  State<_OwnStoryViewer> createState() => _OwnStoryViewerState();
+}
+
+class _OwnStoryViewerState extends State<_OwnStoryViewer> {
+  late final PageController _controller;
+  int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = PageController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _deleteCurrent() async {
+    final oldIndex = _index;
+    final remaining = widget.stories.length - 1;
+    await widget.onDelete(oldIndex);
+    if (!mounted) return;
+    if (remaining <= 0) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _index = min(_index, remaining - 1);
+    });
+    if (_controller.hasClients) {
+      _controller.jumpToPage(_index);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            PageView.builder(
+              controller: _controller,
+              itemCount: widget.stories.length,
+              onPageChanged: (index) => setState(() => _index = index),
+              itemBuilder: (_, index) => InteractiveViewer(
+                minScale: 1,
+                maxScale: 3,
+                child: _OwnStoryMedia(path: widget.stories[index]),
+              ),
+            ),
+            Positioned(
+              top: 12,
+              left: 14,
+              right: 14,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: List.generate(widget.stories.length, (i) {
+                        return Expanded(
+                          child: Container(
+                            height: 3,
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            decoration: BoxDecoration(
+                              color: i <= _index
+                                  ? Colors.white
+                                  : Colors.white24,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${_index + 1}/${widget.stories.length}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              top: 28,
+              left: 14,
+              child: _StoryViewerButton(
+                icon: Icons.close_rounded,
+                onTap: () => Navigator.pop(context),
+              ),
+            ),
+            Positioned(
+              top: 28,
+              right: 14,
+              child: _StoryViewerButton(
+                icon: Icons.delete_outline_rounded,
+                onTap: _deleteCurrent,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OwnStoryMedia extends StatefulWidget {
+  final String path;
+
+  const _OwnStoryMedia({required this.path});
+
+  @override
+  State<_OwnStoryMedia> createState() => _OwnStoryMediaState();
+}
+
+class _OwnStoryMediaState extends State<_OwnStoryMedia> {
+  VideoPlayerController? _controller;
+  bool _isVideo = false;
+  late final String _mediaUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _mediaUrl = widget.path.startsWith('/')
+        ? getAbsoluteImageUrl(widget.path)
+        : widget.path;
+    _isVideo = RegExp(
+      r'\.(mp4|mov|m4v|avi|mkv|webm)(\?.*)?$',
+      caseSensitive: false,
+    ).hasMatch(_mediaUrl);
+    if (_isVideo) {
+      _controller =
+          _mediaUrl.startsWith('http')
+                ? VideoPlayerController.networkUrl(Uri.parse(_mediaUrl))
+                : VideoPlayerController.file(File(_mediaUrl))
+            ..initialize().then((_) {
+              if (!mounted) return;
+              setState(() {});
+              _controller!
+                ..setLooping(true)
+                ..play();
+            });
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isVideo && _controller != null && _controller!.value.isInitialized) {
+      return FittedBox(
+        fit: BoxFit.contain,
+        child: SizedBox(
+          width: _controller!.value.size.width,
+          height: _controller!.value.size.height,
+          child: VideoPlayer(_controller!),
+        ),
+      );
+    }
+
+    if (_isVideo) {
+      return const Center(
+        child: CircularProgressIndicator(color: Colors.white),
+      );
+    }
+
+    if (_mediaUrl.startsWith('http')) {
+      return Image.network(_mediaUrl, fit: BoxFit.contain);
+    }
+
+    final file = File(_mediaUrl);
+    return Image(
+      image: file.existsSync()
+          ? FileImage(file)
+          : const AssetImage('assets/images/google_icon.png'),
+      fit: BoxFit.contain,
+    );
+  }
+}
+
+class _StoryViewerButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _StoryViewerButton({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black54,
+      shape: const CircleBorder(),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Icon(icon, color: Colors.white, size: 20),
+        ),
       ),
     );
   }
@@ -1517,6 +3135,43 @@ class _LuxuryIconButton extends StatelessWidget {
         ),
       ),
     )._withCenteredIcon(icon);
+  }
+}
+
+class _CurrentUserProfileButton extends StatelessWidget {
+  final ImageProvider imageProvider;
+  final VoidCallback onTap;
+
+  const _CurrentUserProfileButton({
+    required this.imageProvider,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _FriendsPageState._surface,
+      shape: const CircleBorder(),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: CircleAvatar(
+            radius: 19.5,
+            backgroundColor: _FriendsPageState._surfaceSoft,
+            backgroundImage: imageProvider,
+            child: imageProvider is AssetImage
+                ? const Icon(
+                    Icons.person_outline_rounded,
+                    color: _FriendsPageState._textPrimary,
+                    size: 20,
+                  )
+                : null,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -1620,6 +3275,29 @@ class _LuxuryBottomNav extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LocationRingsPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width * 0.58, size.height * 0.55);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = const Color(0x258B5CF6);
+
+    for (final radius in [27.0, 43.0, 58.0]) {
+      canvas.drawCircle(center, radius, paint);
+    }
+
+    final pinPaint = Paint()
+      ..style = PaintingStyle.fill
+      ..color = const Color(0x668B5CF6);
+    canvas.drawCircle(center, 10, pinPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _GlowOrb extends StatelessWidget {

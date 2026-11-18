@@ -11,6 +11,9 @@ import '../Api_services/api_config.dart';
 import '../Api_services/auth_service.dart';
 import '../Api_services/message_service.dart';
 import '../Api_services/user_service.dart';
+import '../Widgets/animated_skeleton.dart';
+import '../Widgets/main_bottom_navigation.dart';
+import '../Widgets/main_tab_route.dart';
 
 enum FilterType { none, date, following, nonFollower, unseen }
 
@@ -31,7 +34,6 @@ class _MessagePageState extends State<MessagePage> {
   List<Map<String, dynamic>> conversations = [];
   List<Map<String, dynamic>> hiddenConversations = [];
   List<Map<String, dynamic>> _allVisibleConversations = [];
-  List<Map<String, dynamic>> _allHiddenConversations = [];
   DateTime? _filterDate;
   FilterType _activeFilter = FilterType.none;
   bool isLoadingConversations = false;
@@ -40,7 +42,6 @@ class _MessagePageState extends State<MessagePage> {
   final Set<String> _importantConversationIds = {};
   final Set<String> _followedUserIds = {};
   final Set<String> _selectedConversationIds = {};
-  String? _currentUserId;
 
   static const Color _background = Color(0xFF080B16);
   static const Color _surface = Color(0xFF111626);
@@ -142,7 +143,6 @@ class _MessagePageState extends State<MessagePage> {
       final userId = await _authService.getUserId();
       if (userId == null || userId.isEmpty) return;
 
-      _currentUserId = userId;
       final response = await _userService.getFollowing(userId);
       if (response.success && response.data != null) {
         setState(() {
@@ -283,7 +283,6 @@ class _MessagePageState extends State<MessagePage> {
 
       setState(() {
         _allVisibleConversations = visibleConversations;
-        _allHiddenConversations = hiddenConversationsList;
         conversations = _applyFilter(visibleConversations);
         hiddenConversations = hiddenConversationsList;
         isLoadingConversations = false;
@@ -416,12 +415,20 @@ class _MessagePageState extends State<MessagePage> {
           _hiddenConversationIds.remove(id);
           _pinnedConversationIds.remove(id);
           _importantConversationIds.remove(id);
-          conversations.removeWhere(
-            (conversation) => conversation['conversationId']?.toString() == id,
-          );
-          hiddenConversations.removeWhere(
-            (conversation) => conversation['conversationId']?.toString() == id,
-          );
+          for (final conversation in conversations) {
+            if (conversation['conversationId']?.toString() == id) {
+              conversation['lastMessage'] = '';
+              conversation['lastMessageTime'] = null;
+              conversation['unreadCount'] = 0;
+            }
+          }
+          for (final conversation in hiddenConversations) {
+            if (conversation['conversationId']?.toString() == id) {
+              conversation['lastMessage'] = '';
+              conversation['lastMessageTime'] = null;
+              conversation['unreadCount'] = 0;
+            }
+          }
         });
       }
     }
@@ -431,7 +438,7 @@ class _MessagePageState extends State<MessagePage> {
     _clearSelection();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selected chats deleted successfully')),
+        const SnackBar(content: Text('Selected chat messages cleared')),
       );
     }
     _loadConversations();
@@ -474,25 +481,139 @@ class _MessagePageState extends State<MessagePage> {
     String conversationId,
     String otherUserId,
   ) async {
-    final response = await messageService.deleteConversation(otherUserId);
+    if (!mounted) return;
+
+    bool clearMessages = false;
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              backgroundColor: const Color(0xFF111626),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22),
+                side: const BorderSide(color: Color(0xFF2C344C)),
+              ),
+              title: const Text(
+                'Delete chat list',
+                style: TextStyle(
+                  color: Color(0xFFF7F7FB),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Choose what to remove from this chat list:',
+                    style: TextStyle(color: Color(0xFF9CA5BA), fontSize: 14),
+                  ),
+                  const SizedBox(height: 10),
+                  CheckboxListTile(
+                    value: clearMessages,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: const Color(0xFFA78BFA),
+                    checkColor: const Color(0xFFF7F7FB),
+                    title: const Text(
+                      'Clear all chats',
+                      style: TextStyle(
+                        color: Color(0xFFF7F7FB),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Delete the stored chat history too',
+                      style: TextStyle(color: Color(0xFF9CA5BA)),
+                    ),
+                    onChanged: (value) {
+                      setState(() {
+                        clearMessages = value ?? false;
+                      });
+                    },
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                  ).pop({'confirm': false, 'clearMessages': false}),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(color: Color(0xFFA78BFA)),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(
+                    dialogContext,
+                  ).pop({'confirm': true, 'clearMessages': clearMessages}),
+                  child: const Text(
+                    'Delete',
+                    style: TextStyle(color: Color(0xFFFF8A98)),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (result == null || result['confirm'] != true) return;
+
+    final deleteAllMessages = result['clearMessages'] == true;
+    final response = await messageService.deleteConversation(
+      otherUserId,
+      clearMessages: deleteAllMessages,
+    );
+
     if (response.success) {
-      setState(() {
-        _hiddenConversationIds.remove(conversationId);
-        _pinnedConversationIds.remove(conversationId);
-        _importantConversationIds.remove(conversationId);
-        conversations.removeWhere(
-          (conversation) =>
-              conversation['conversationId']?.toString() == conversationId,
-        );
-        hiddenConversations.removeWhere(
-          (conversation) =>
-              conversation['conversationId']?.toString() == conversationId,
-        );
-      });
-      _saveHiddenConversationIds();
+      if (deleteAllMessages) {
+        setState(() {
+          _hiddenConversationIds.remove(conversationId);
+          _pinnedConversationIds.remove(conversationId);
+          _importantConversationIds.remove(conversationId);
+          conversations.removeWhere(
+            (conversation) =>
+                conversation['conversationId']?.toString() == conversationId,
+          );
+          hiddenConversations.removeWhere(
+            (conversation) =>
+                conversation['conversationId']?.toString() == conversationId,
+          );
+        });
+      } else {
+        setState(() {
+          _hiddenConversationIds.remove(conversationId);
+          _pinnedConversationIds.remove(conversationId);
+          _importantConversationIds.remove(conversationId);
+          conversations.removeWhere(
+            (conversation) =>
+                conversation['conversationId']?.toString() == conversationId,
+          );
+          hiddenConversations.removeWhere(
+            (conversation) =>
+                conversation['conversationId']?.toString() == conversationId,
+          );
+        });
+      }
+
+      await _saveHiddenConversationIds();
+      await _savePinnedConversationIds();
+      await _saveImportantConversationIds();
+
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Chat deleted successfully')),
+        SnackBar(
+          content: Text(
+            deleteAllMessages
+                ? 'Chat list and messages cleared successfully'
+                : 'Chat list removed successfully',
+          ),
+        ),
       );
     } else {
       if (!mounted) return;
@@ -508,11 +629,7 @@ class _MessagePageState extends State<MessagePage> {
     Widget destination;
     switch (index) {
       case 0:
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => const HomePage()),
-          (route) => false,
-        );
+        goToMainHome(context);
         return;
       case 1:
         destination = ReelsPage();
@@ -529,10 +646,7 @@ class _MessagePageState extends State<MessagePage> {
         return;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => destination),
-    );
+    replaceWithMainTab(context, destination);
   }
 
   void _showMenuOptions(BuildContext context, TapDownDetails details) {
@@ -639,7 +753,7 @@ class _MessagePageState extends State<MessagePage> {
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const AIChatPage()),
+                MaterialPageRoute(builder: (context) => const ComingSoonPage()),
               );
             },
             child: Ink(
@@ -837,11 +951,40 @@ class _MessagePageState extends State<MessagePage> {
   }
 
   Widget _buildLoadingState() {
-    return const Center(
-      child: SizedBox(
-        width: 32,
-        height: 32,
-        child: CircularProgressIndicator(strokeWidth: 2.6, color: _purpleSoft),
+    return AnimatedSkeleton(
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+        itemCount: 6,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          return Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: _surface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: _border),
+            ),
+            child: Row(
+              children: const [
+                SkeletonBox(width: 54, height: 54, radius: 27),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonBox(width: 150, height: 14),
+                      SizedBox(height: 9),
+                      SkeletonBox(width: 210, height: 10),
+                      SizedBox(height: 8),
+                      SkeletonBox(width: 80, height: 9),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -955,6 +1098,9 @@ class _MessagePageState extends State<MessagePage> {
             final userImage = getAbsoluteImageUrl(
               conversation['profilePicture'] as String?,
             );
+            final bool remoteSeenStatusEnabled =
+                conversation['chatSeenStatus'] ?? true;
+            final String? lastSeenAt = conversation['lastSeenAt']?.toString();
 
             return ChatUserTile(
               userName: userName,
@@ -963,6 +1109,8 @@ class _MessagePageState extends State<MessagePage> {
               lastMessage: lastMessage,
               timestamp: timestamp,
               userImage: userImage.isNotEmpty ? userImage : null,
+              seenStatusEnabled: remoteSeenStatusEnabled,
+              lastSeenAt: lastSeenAt,
               isVerified: _isUserVerified(conversation),
               isPinned: _pinnedConversationIds.contains(
                 conversation['conversationId']?.toString() ?? '',
@@ -1021,70 +1169,9 @@ class _MessagePageState extends State<MessagePage> {
   }
 
   Widget _buildBottomNavigation() {
-    return SafeArea(
-      top: false,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        decoration: BoxDecoration(
-          color: const Color(0xF2111626),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: _border),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x66000000),
-              blurRadius: 28,
-              offset: Offset(0, 12),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: BottomNavigationBar(
-            currentIndex: _currentIndex,
-            onTap: _onTabTapped,
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            type: BottomNavigationBarType.fixed,
-            selectedItemColor: _purpleSoft,
-            unselectedItemColor: const Color(0xFF747D92),
-            selectedLabelStyle: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-            unselectedLabelStyle: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-            ),
-            items: const [
-              BottomNavigationBarItem(
-                icon: Icon(Icons.home_rounded),
-                label: 'Home',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.movie_creation_outlined),
-                activeIcon: Icon(Icons.movie_creation_rounded),
-                label: 'Reel',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.add_circle_outline_rounded),
-                activeIcon: Icon(Icons.add_circle_rounded),
-                label: 'Upload',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.people_outline_rounded),
-                activeIcon: Icon(Icons.people_rounded),
-                label: 'Friends',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.chat_bubble_outline_rounded),
-                activeIcon: Icon(Icons.chat_bubble_rounded),
-                label: 'Message',
-              ),
-            ],
-          ),
-        ),
-      ),
+    return MainBottomNavigation(
+      currentIndex: _currentIndex,
+      onTap: _onTabTapped,
     );
   }
 
@@ -1166,6 +1253,8 @@ class ChatUserTile extends StatelessWidget {
   final String? userImage;
   final String lastMessage;
   final String timestamp;
+  final bool seenStatusEnabled;
+  final String? lastSeenAt;
   final bool isPinned;
   final bool isImportant;
   final bool isSelected;
@@ -1188,6 +1277,8 @@ class ChatUserTile extends StatelessWidget {
     this.onLongPress,
     required this.lastMessage,
     required this.timestamp,
+    this.seenStatusEnabled = true,
+    this.lastSeenAt,
     this.isPinned = false,
     this.isImportant = false,
     this.isSelected = false,
@@ -1353,6 +1444,38 @@ class ChatUserTile extends StatelessWidget {
                         height: 1.2,
                       ),
                     ),
+                    if (seenStatusEnabled &&
+                        lastSeenAt != null &&
+                        lastSeenAt!.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.done_all_rounded,
+                            color: Color(0xFFF6C76B),
+                            size: 13,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Seen',
+                            style: const TextStyle(
+                              color: Color(0xFFF6C76B),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _formatTimestamp(lastSeenAt!),
+                            style: const TextStyle(
+                              color: Color(0xFF858EA4),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1452,7 +1575,7 @@ class ChatUserTile extends StatelessWidget {
                           ),
                           SizedBox(width: 10),
                           Text(
-                            'Delete chat',
+                            'Delete chat list',
                             style: TextStyle(color: Color(0xFFFF8A98)),
                           ),
                         ],
@@ -1998,7 +2121,9 @@ class HiddenChatsPage extends StatelessWidget {
                                               ),
                                             ),
                                           ),
-                                          if (_isUserVerified(conversation)) ...[
+                                          if (_isUserVerified(
+                                            conversation,
+                                          )) ...[
                                             const SizedBox(width: 5),
                                             const VerifiedBadge(size: 15),
                                           ],

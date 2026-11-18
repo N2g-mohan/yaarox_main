@@ -13,6 +13,7 @@ import {
   Settings,
   LogOut,
   Zap,
+  MessageSquareHeart,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -27,6 +28,7 @@ export const Sidebar = () => {
     { label: 'Posts Moderation', path: '/admin/posts', icon: FileText },
     { label: 'Reels Moderation', path: '/admin/reels', icon: Video },
     { label: 'Reports Queue', path: '/admin/reports', icon: ShieldAlert },
+    { label: 'Support Studio', path: '/admin/feedback', icon: MessageSquareHeart },
     { label: 'Challenges', path: '/admin/challenges', icon: Trophy },
   ];
 

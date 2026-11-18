@@ -30,15 +30,36 @@ const UserSchema = new mongoose.Schema(
     },
     email: {
       type: String,
-      // required: [true, 'Email is required'],
+      required: [true, 'Email is required'],
       unique: true,
       match: [/^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/, 'Please provide a valid email'],
     },
     password: {
       type: String,
-      required: [true, 'Password is required'],
-      minlength: 6,
+      required: false,
+      default: null,
       select: false, // Don't return password by default
+    },
+    googleId: {
+      type: String,
+      default: null,
+      sparse: true,
+      index: true,
+    },
+    zohoId: {
+      type: String,
+      default: null,
+      sparse: true,
+      index: true,
+    },
+    providers: {
+      local: { type: Boolean, default: true },
+      google: { type: Boolean, default: false },
+      zoho: { type: Boolean, default: false },
+    },
+    isEmailVerified: {
+      type: Boolean,
+      default: false,
     },
     passwordResetToken: {
       type: String,
@@ -76,6 +97,35 @@ const UserSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    interests: {
+      type: [String],
+      default: [],
+    },
+    interestsSetupCompleted: {
+      type: Boolean,
+      default: false,
+    },
+    chatScreenshotProtection: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    chatSeenStatus: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
+    chatAutoDelete: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    chatAutoDeleteMinutes: {
+      type: Number,
+      default: null,
+      min: 1,
+      max: 10080,
+    },
     isVerified: {
       type: Boolean,
       default: false,
@@ -83,7 +133,7 @@ const UserSchema = new mongoose.Schema(
     },
     verificationStatus: {
       type: String,
-      enum: ['none', 'pending', 'verified', 'rejected', 'revoked'],
+      enum: ['none', 'pending', 'verified', 'rejected', 'revoked', 'cancelled'],
       default: 'none',
       index: true,
     },
@@ -112,6 +162,23 @@ const UserSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    verificationCancellationHistory: [
+      {
+        reason: {
+          type: String,
+          required: true,
+          maxlength: 500,
+        },
+        requestedAt: {
+          type: Date,
+          default: null,
+        },
+        cancelledAt: {
+          type: Date,
+          required: true,
+        },
+      },
+    ],
     verifiedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -121,9 +188,24 @@ const UserSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    location: {
+      type: {
+        type: String,
+        enum: ['Point'],
+        default: 'Point',
+      },
+      coordinates: {
+        type: [Number],
+        default: undefined,
+      },
+      updatedAt: {
+        type: Date,
+        default: null,
+      },
+    },
     role: {
       type: String,
-      enum: ['user', 'moderator', 'admin', 'super_admin'],
+      enum: ['user', 'moderator', 'admin'],
       default: 'user',
       index: true,
     },
@@ -162,6 +244,25 @@ const UserSchema = new mongoose.Schema(
         ref: 'Reel',
       },
     ],
+    roxBalance: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    xp: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    level: {
+      type: Number,
+      default: 0,
+    },
+    badges: [
+      {
+        type: String,
+      },
+    ],
     createdAt: {
       type: Date,
       default: Date.now,
@@ -174,13 +275,30 @@ const UserSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+UserSchema.index({ location: '2dsphere' });
+
+// Normalize any legacy GeoJSON object that lost the coordinates array.
+UserSchema.pre('save', function (next) {
+  if (
+    this.location &&
+    this.location.type === 'Point' &&
+    !Array.isArray(this.location.coordinates)
+  ) {
+    this.location = {
+      type: 'Point',
+      coordinates: [0, 0],
+    };
+  }
+  next();
+});
+
 // 🔒 Hash password before saving
 UserSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) {
+  if (!this.isModified('password') || !this.password) {
     return next();
   }
 
-  try {
+  try { 
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
     next();
@@ -197,3 +315,4 @@ UserSchema.methods.matchPassword = async function (enteredPassword) {
 const User = mongoose.model('User', UserSchema);
 
 export default User;
+
