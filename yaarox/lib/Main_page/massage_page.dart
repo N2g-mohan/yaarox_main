@@ -1,4 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'friends_page.dart';
 import 'reels_page.dart';
@@ -14,8 +20,14 @@ import '../Api_services/user_service.dart';
 import '../Widgets/animated_skeleton.dart';
 import '../Widgets/main_bottom_navigation.dart';
 import '../Widgets/main_tab_route.dart';
+import '../Widgets/unread_message_indicator.dart';
 
 enum FilterType { none, date, following, nonFollower, unseen }
+
+String _conversationPreview(Map<String, dynamic> conversation) {
+  final preview = conversation['lastMessage']?.toString().trim();
+  return preview == null || preview.isEmpty ? 'No messages yet' : preview;
+}
 
 class MessagePage extends StatefulWidget {
   const MessagePage({super.key});
@@ -37,21 +49,16 @@ class _MessagePageState extends State<MessagePage> {
   DateTime? _filterDate;
   FilterType _activeFilter = FilterType.none;
   bool isLoadingConversations = false;
-  final Set<String> _hiddenConversationIds = {};
+  bool _hasLoadedConversations = false;
+  bool _reloadAfterConversationLoad = false;
   final Set<String> _pinnedConversationIds = {};
   final Set<String> _importantConversationIds = {};
   final Set<String> _followedUserIds = {};
   final Set<String> _selectedConversationIds = {};
-
-  static const Color _background = Color(0xFF080B16);
-  static const Color _surface = Color(0xFF111626);
-  static const Color _surfaceSoft = Color(0xFF171D31);
-  static const Color _purple = Color(0xFF8B5CF6);
-  static const Color _purpleSoft = Color(0xFFA78BFA);
-  static const Color _gold = Color(0xFFF6C76B);
-  static const Color _textPrimary = Color(0xFFF7F7FB);
-  static const Color _textSecondary = Color(0xFF9CA5BA);
-  static const Color _border = Color(0xFF252C42);
+  String? _currentUserId;
+  List<Map<String, dynamic>> _followerUsers = [];
+  List<Map<String, dynamic>> _followingUsers = [];
+  Future<void> _connectionsLoadFuture = Future<void>.value();
 
   bool _isUserVerified(Map<String, dynamic> user) {
     final status =
@@ -65,11 +72,17 @@ class _MessagePageState extends State<MessagePage> {
   void initState() {
     super.initState();
     messageService = MessageService();
+    MessageService.unreadMessageCount.addListener(
+      _handleUnreadMessageCountChanged,
+    );
+    MessageService.conversationUpdateRevision.addListener(
+      _handleConversationUpdate,
+    );
+    _connectionsLoadFuture = _initializeFilterData();
     Future.wait([
-      _loadHiddenConversationIds(),
       _loadPinnedConversationIds(),
       _loadImportantConversationIds(),
-      _initializeFilterData(),
+      _connectionsLoadFuture,
     ]).then((_) {
       if (mounted) {
         _loadConversations();
@@ -79,34 +92,37 @@ class _MessagePageState extends State<MessagePage> {
 
   @override
   void dispose() {
+    MessageService.unreadMessageCount.removeListener(
+      _handleUnreadMessageCountChanged,
+    );
+    MessageService.conversationUpdateRevision.removeListener(
+      _handleConversationUpdate,
+    );
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _saveHiddenConversationIds() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(
-        'hiddenConversationIds',
-        _hiddenConversationIds.toList(),
-      );
-    } catch (e) {
-      debugPrint('Failed to save hidden conversations: $e');
-    }
+  void _handleUnreadMessageCountChanged() {
+    _queueConversationRefresh();
   }
 
-  Future<void> _loadHiddenConversationIds() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final hiddenIds = prefs.getStringList('hiddenConversationIds') ?? [];
-      setState(() {
-        _hiddenConversationIds
-          ..clear()
-          ..addAll(hiddenIds.where((id) => id.isNotEmpty));
-      });
-    } catch (e) {
-      debugPrint('Failed to load hidden conversations: $e');
+  void _handleConversationUpdate() {
+    _queueConversationRefresh();
+  }
+
+  void _queueConversationRefresh() {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    if (isLoadingConversations || !_hasLoadedConversations) {
+      _reloadAfterConversationLoad = true;
+      return;
     }
+    unawaited(_loadConversations());
+  }
+
+  void _loadPendingConversationRefresh() {
+    if (!_reloadAfterConversationLoad || !mounted) return;
+    _reloadAfterConversationLoad = false;
+    unawaited(_loadConversations());
   }
 
   Future<void> _loadPinnedConversationIds() async {
@@ -143,17 +159,30 @@ class _MessagePageState extends State<MessagePage> {
       final userId = await _authService.getUserId();
       if (userId == null || userId.isEmpty) return;
 
-      final response = await _userService.getFollowing(userId);
-      if (response.success && response.data != null) {
-        setState(() {
+      final responses = await Future.wait([
+        _userService.getFollowing(userId),
+        _userService.getFollowers(userId),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _currentUserId = userId;
+        _followingUsers = responses[0].success ? responses[0].data ?? [] : [];
+        _followerUsers = responses[1].success ? responses[1].data ?? [] : [];
+        if (responses[0].success) {
           _followedUserIds
             ..clear()
             ..addAll(
-              response.data!
+              _followingUsers
                   .map((item) => item['_id']?.toString() ?? '')
                   .where((id) => id.isNotEmpty),
             );
-        });
+        }
+      });
+      if (!responses[0].success || !responses[1].success) {
+        debugPrint(
+          'Failed to load group picker connections: '
+          '${responses[0].error ?? responses[1].error}',
+        );
       }
     } catch (e) {
       debugPrint('Failed to load following list for filters: $e');
@@ -241,7 +270,7 @@ class _MessagePageState extends State<MessagePage> {
       for (final conversation in rawConversations) {
         final convId = conversation['conversationId']?.toString() ?? '';
         if (convId.isEmpty) continue;
-        if (_hiddenConversationIds.contains(convId)) {
+        if (conversation['isHiddenForCurrentUser'] == true) {
           uniqueHidden[convId] = conversation;
         } else {
           uniqueVisible[convId] = conversation;
@@ -286,9 +315,15 @@ class _MessagePageState extends State<MessagePage> {
         conversations = _applyFilter(visibleConversations);
         hiddenConversations = hiddenConversationsList;
         isLoadingConversations = false;
+        _hasLoadedConversations = true;
       });
+      _loadPendingConversationRefresh();
     } else {
-      setState(() => isLoadingConversations = false);
+      setState(() {
+        isLoadingConversations = false;
+        _hasLoadedConversations = true;
+      });
+      _loadPendingConversationRefresh();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(response.error ?? 'Failed to load messages')),
       );
@@ -374,30 +409,34 @@ class _MessagePageState extends State<MessagePage> {
   }
 
   Future<void> _batchHideSelected() async {
-    setState(() {
-      for (final id in _selectedConversationIds) {
-        _hiddenConversationIds.add(id);
-      }
-      conversations.removeWhere((conversation) {
-        return _selectedConversationIds.contains(
-          conversation['conversationId']?.toString() ?? '',
-        );
-      });
-      hiddenConversations.removeWhere((conversation) {
-        return _selectedConversationIds.contains(
-          conversation['conversationId']?.toString() ?? '',
-        );
-      });
-      hiddenConversations.addAll(
-        _allVisibleConversations.where((conversation) {
-          return _selectedConversationIds.contains(
+    final selectedConversations = _allVisibleConversations.where((
+      conversation,
+    ) {
+      return _selectedConversationIds.contains(
             conversation['conversationId']?.toString() ?? '',
-          );
-        }),
-      );
-    });
-    await _saveHiddenConversationIds();
+          ) &&
+          conversation['isGroup'] != true;
+    }).toList();
+    final responses = await Future.wait(
+      selectedConversations.map((conversation) {
+        return messageService.updateConversationPrivacy(
+          conversation['userId']?.toString() ?? '',
+          'hide_for_me',
+        );
+      }),
+    );
     _clearSelection();
+    await _loadConversations();
+    final failedResponse = responses.where((response) => !response.success);
+    if (failedResponse.isNotEmpty && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            failedResponse.first.error ?? 'Some chats could not be hidden.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _batchDeleteSelected() async {
@@ -409,10 +448,13 @@ class _MessagePageState extends State<MessagePage> {
       );
       final otherUserId = conversation['userId']?.toString() ?? '';
       if (otherUserId.isEmpty) continue;
-      final response = await messageService.deleteConversation(otherUserId);
+      final response = conversation['isGroup'] == true
+          ? conversation['myGroupRole'] == 'main_admin'
+                ? await messageService.deleteGroup(otherUserId)
+                : await messageService.leaveGroup(otherUserId)
+          : await messageService.deleteConversation(otherUserId);
       if (response.success) {
         setState(() {
-          _hiddenConversationIds.remove(id);
           _pinnedConversationIds.remove(id);
           _importantConversationIds.remove(id);
           for (final conversation in conversations) {
@@ -432,7 +474,6 @@ class _MessagePageState extends State<MessagePage> {
         });
       }
     }
-    await _saveHiddenConversationIds();
     await _savePinnedConversationIds();
     await _saveImportantConversationIds();
     _clearSelection();
@@ -444,37 +485,115 @@ class _MessagePageState extends State<MessagePage> {
     _loadConversations();
   }
 
-  void _hideConversation(String conversationId) {
+  Future<void> _hideConversation(String conversationId) async {
     final conversation = conversations.firstWhere(
       (conversation) =>
           conversation['conversationId']?.toString() == conversationId,
       orElse: () => {},
     );
-
-    setState(() {
-      _hiddenConversationIds.add(conversationId);
-      conversations.removeWhere(
-        (conversation) =>
-            conversation['conversationId']?.toString() == conversationId,
+    final otherUserId = conversation['userId']?.toString() ?? '';
+    if (otherUserId.isEmpty) return;
+    if (conversation['isGroup'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Mute this group from its group information.'),
+        ),
       );
-      if (conversation.isNotEmpty) {
-        hiddenConversations.add(conversation);
-      }
-    });
+      return;
+    }
 
-    _saveHiddenConversationIds();
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.socialSurfaceSoft,
+        title: const Text(
+          'Hide chat',
+          style: TextStyle(color: AppColors.socialTextPrimary),
+        ),
+        content: const Text(
+          'Hide for me only affects your account. Requesting a shared hide hides it for you now; the other person must approve before it is hidden for them. Only the requester can restore a shared hide.',
+          style: TextStyle(color: AppColors.socialTextSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'hide_for_me'),
+            child: const Text('Hide for me'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, 'request_shared_hide'),
+            child: const Text('Request hide for both'),
+          ),
+        ],
+      ),
+    );
+    if (action == null) return;
+
+    final response = await messageService.updateConversationPrivacy(
+      otherUserId,
+      action,
+    );
+    if (!mounted) return;
+    if (!response.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(response.error ?? 'Unable to hide this chat.')),
+      );
+      return;
+    }
+    await _loadConversations();
+    if (mounted && action == 'request_shared_hide') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Chat hidden for you. Approval request sent.'),
+        ),
+      );
+    }
   }
 
-  void _unhideConversation(String conversationId) {
-    setState(() {
-      _hiddenConversationIds.remove(conversationId);
-      hiddenConversations.removeWhere(
-        (conversation) =>
-            conversation['conversationId']?.toString() == conversationId,
+  Future<bool> _unhideConversation(String conversationId) async {
+    final conversation = hiddenConversations.firstWhere(
+      (conversation) =>
+          conversation['conversationId']?.toString() == conversationId,
+      orElse: () => {},
+    );
+    final otherUserId = conversation['userId']?.toString() ?? '';
+    if (otherUserId.isEmpty || conversation['canUnhide'] == false) return false;
+    final wasSharedHidden = conversation['isSharedHidden'] == true;
+    final wasAwaitingApproval =
+        conversation['sharedHideRequestStatus'] == 'pending';
+
+    final response = await messageService.updateConversationPrivacy(
+      otherUserId,
+      'unhide_for_me',
+    );
+    if (!mounted) return false;
+    if (!response.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(response.error ?? 'Unable to unhide this chat.'),
+        ),
       );
-    });
-    _saveHiddenConversationIds();
-    _loadConversations();
+      return false;
+    }
+    await _loadConversations();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            wasSharedHidden
+                ? 'Chat restored for both accounts.'
+                : wasAwaitingApproval
+                ? 'Chat unhidden and approval request cancelled.'
+                : 'Chat unhidden for you.',
+          ),
+        ),
+      );
+    }
+    return true;
   }
 
   Future<void> _deleteConversation(
@@ -482,6 +601,49 @@ class _MessagePageState extends State<MessagePage> {
     String otherUserId,
   ) async {
     if (!mounted) return;
+
+    final selectedConversation = _allVisibleConversations.firstWhere(
+      (conversation) =>
+          conversation['conversationId']?.toString() == conversationId,
+      orElse: () => {},
+    );
+    if (selectedConversation['isGroup'] == true) {
+      final isMainAdmin = selectedConversation['myGroupRole'] == 'main_admin';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(isMainAdmin ? 'Delete group?' : 'Leave group?'),
+          content: Text(
+            isMainAdmin
+                ? 'This permanently deletes the group and its messages for everyone.'
+                : 'You will leave this group and stop receiving messages.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(isMainAdmin ? 'Delete' : 'Leave'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      final result = isMainAdmin
+          ? await messageService.deleteGroup(otherUserId)
+          : await messageService.leaveGroup(otherUserId);
+      if (!mounted) return;
+      if (!result.success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result.error ?? 'Unable to update group')),
+        );
+        return;
+      }
+      await _loadConversations();
+      return;
+    }
 
     bool clearMessages = false;
     final result = await showDialog<Map<String, dynamic>>(
@@ -491,15 +653,17 @@ class _MessagePageState extends State<MessagePage> {
         return StatefulBuilder(
           builder: (context, setState) {
             return AlertDialog(
-              backgroundColor: const Color(0xFF111626),
+              backgroundColor: AppColors.socialSurface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(22),
-                side: const BorderSide(color: Color(0xFF2C344C)),
+                side: const BorderSide(
+                  color: AppColors.messageBorderMutedBlueShade2,
+                ),
               ),
               title: const Text(
                 'Delete chat list',
                 style: TextStyle(
-                  color: Color(0xFFF7F7FB),
+                  color: AppColors.socialTextPrimary,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -509,24 +673,27 @@ class _MessagePageState extends State<MessagePage> {
                 children: [
                   const Text(
                     'Choose what to remove from this chat list:',
-                    style: TextStyle(color: Color(0xFF9CA5BA), fontSize: 14),
+                    style: TextStyle(
+                      color: AppColors.socialTextSecondary,
+                      fontSize: 14,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   CheckboxListTile(
                     value: clearMessages,
                     contentPadding: EdgeInsets.zero,
-                    activeColor: const Color(0xFFA78BFA),
-                    checkColor: const Color(0xFFF7F7FB),
+                    activeColor: AppColors.midnightPurpleSoft,
+                    checkColor: AppColors.socialTextPrimary,
                     title: const Text(
                       'Clear all chats',
                       style: TextStyle(
-                        color: Color(0xFFF7F7FB),
+                        color: AppColors.socialTextPrimary,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     subtitle: const Text(
                       'Delete the stored chat history too',
-                      style: TextStyle(color: Color(0xFF9CA5BA)),
+                      style: TextStyle(color: AppColors.socialTextSecondary),
                     ),
                     onChanged: (value) {
                       setState(() {
@@ -543,7 +710,7 @@ class _MessagePageState extends State<MessagePage> {
                   ).pop({'confirm': false, 'clearMessages': false}),
                   child: const Text(
                     'Cancel',
-                    style: TextStyle(color: Color(0xFFA78BFA)),
+                    style: TextStyle(color: AppColors.midnightPurpleSoft),
                   ),
                 ),
                 TextButton(
@@ -552,7 +719,7 @@ class _MessagePageState extends State<MessagePage> {
                   ).pop({'confirm': true, 'clearMessages': clearMessages}),
                   child: const Text(
                     'Delete',
-                    style: TextStyle(color: Color(0xFFFF8A98)),
+                    style: TextStyle(color: AppColors.messageTextRed),
                   ),
                 ),
               ],
@@ -573,7 +740,6 @@ class _MessagePageState extends State<MessagePage> {
     if (response.success) {
       if (deleteAllMessages) {
         setState(() {
-          _hiddenConversationIds.remove(conversationId);
           _pinnedConversationIds.remove(conversationId);
           _importantConversationIds.remove(conversationId);
           conversations.removeWhere(
@@ -587,7 +753,6 @@ class _MessagePageState extends State<MessagePage> {
         });
       } else {
         setState(() {
-          _hiddenConversationIds.remove(conversationId);
           _pinnedConversationIds.remove(conversationId);
           _importantConversationIds.remove(conversationId);
           conversations.removeWhere(
@@ -601,7 +766,6 @@ class _MessagePageState extends State<MessagePage> {
         });
       }
 
-      await _saveHiddenConversationIds();
       await _savePinnedConversationIds();
       await _saveImportantConversationIds();
 
@@ -656,11 +820,11 @@ class _MessagePageState extends State<MessagePage> {
 
     showMenu(
       context: context,
-      color: _surfaceSoft,
+      color: AppColors.socialSurfaceSoft,
       elevation: 14,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: _border),
+        side: const BorderSide(color: AppColors.socialBorder),
       ),
       position: RelativeRect.fromLTRB(
         tapPosition.dx,
@@ -673,9 +837,15 @@ class _MessagePageState extends State<MessagePage> {
           value: 'group',
           child: Row(
             children: [
-              Icon(Icons.group_add_rounded, color: _purpleSoft),
+              Icon(
+                Icons.group_add_rounded,
+                color: AppColors.midnightPurpleSoft,
+              ),
               SizedBox(width: 12),
-              Text('Create Group', style: TextStyle(color: _textPrimary)),
+              Text(
+                'Create Group',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
             ],
           ),
         ),
@@ -683,9 +853,41 @@ class _MessagePageState extends State<MessagePage> {
           value: 'channel',
           child: Row(
             children: [
-              Icon(Icons.campaign_rounded, color: _gold),
+              Icon(Icons.campaign_rounded, color: AppColors.socialGold),
               SizedBox(width: 12),
-              Text('Create Channel', style: TextStyle(color: _textPrimary)),
+              Text(
+                'Create Channel',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'groupInvitations',
+          child: Row(
+            children: [
+              Icon(
+                Icons.mark_email_unread_outlined,
+                color: AppColors.socialGold,
+              ),
+              SizedBox(width: 12),
+              Text(
+                'Group invitations',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'joinGroup',
+          child: Row(
+            children: [
+              Icon(Icons.link_rounded, color: AppColors.midnightPurpleSoft),
+              SizedBox(width: 12),
+              Text(
+                'Join with invite link',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
             ],
           ),
         ),
@@ -693,22 +895,1668 @@ class _MessagePageState extends State<MessagePage> {
           value: 'hiddenChats',
           child: Row(
             children: [
-              Icon(Icons.visibility_off_rounded, color: _gold),
+              Icon(Icons.visibility_off_rounded, color: AppColors.socialGold),
               SizedBox(width: 12),
-              Text('Hidden Chats', style: TextStyle(color: _textPrimary)),
+              Text(
+                'Hidden Chats',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
             ],
           ),
         ),
       ],
     ).then((value) {
       if (value == 'group') {
-        debugPrint('Create Group tapped');
+        _showCreateGroupDialog();
       } else if (value == 'channel') {
         debugPrint('Create Channel tapped');
       } else if (value == 'hiddenChats') {
         _navigateToHiddenChats();
+      } else if (value == 'groupInvitations') {
+        _showGroupInvitations();
+      } else if (value == 'joinGroup') {
+        _showJoinGroupDialog();
       }
     });
+  }
+
+  Widget _connectionTab({
+    required String label,
+    required int count,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            color: active
+                ? AppColors.socialGold.withValues(alpha: 0.13)
+                : AppColors.socialSurfaceSoft,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: active
+                  ? AppColors.socialGold.withValues(alpha: 0.52)
+                  : AppColors.socialBorder,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                label == 'Following'
+                    ? Icons.person_add_alt_1_rounded
+                    : Icons.people_alt_rounded,
+                size: 15,
+                color: active
+                    ? AppColors.socialGold
+                    : AppColors.socialTextSecondary,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  '$label · $count',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: active
+                        ? AppColors.socialGold
+                        : AppColors.socialTextSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCreateGroupDialog() async {
+    await _connectionsLoadFuture;
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    final currentUserId = _currentUserId;
+    final nameController = TextEditingController();
+    final searchController = TextEditingController();
+    final selectedUsers = <String, Map<String, dynamic>>{};
+    List<Map<String, dynamic>> searchResults = [];
+    final followers = List<Map<String, dynamic>>.of(_followerUsers);
+    final following = List<Map<String, dynamic>>.of(_followingUsers);
+    XFile? pickedImage;
+    bool searching = false;
+    bool creating = false;
+    String activeList = 'Following';
+    String? listLoadError;
+    Timer? searchDebounce;
+    var searchRequestId = 0;
+    final searchFocusNode = FocusNode();
+    bool searchExpanded = false;
+    bool searchFocusListenerInstalled = false;
+    bool closing = false;
+    VoidCallback? searchFocusListener;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => _DialogResourceScope(
+        controllers: [nameController, searchController],
+        focusNodes: [searchFocusNode],
+        onDispose: () {
+          searchDebounce?.cancel();
+          final listener = searchFocusListener;
+          if (listener != null) searchFocusNode.removeListener(listener);
+        },
+        child: StatefulBuilder(
+          builder: (context, setDialogState) {
+            void closeDialog() {
+              if (creating || closing) return;
+              closing = true;
+              searchDebounce?.cancel();
+              searchRequestId++;
+              searchFocusNode.unfocus();
+              Navigator.of(dialogContext).pop();
+            }
+
+            if (!searchFocusListenerInstalled) {
+              searchFocusListenerInstalled = true;
+              searchFocusListener = () {
+                if (closing || !context.mounted) return;
+                setDialogState(() => searchExpanded = searchFocusNode.hasFocus);
+              };
+              searchFocusNode.addListener(searchFocusListener!);
+            }
+
+            Future<void> searchUsers(String query) async {
+              searchDebounce?.cancel();
+              final requestId = ++searchRequestId;
+              if (closing) return;
+              if (query.trim().length < 2) {
+                setDialogState(() {
+                  searchResults = [];
+                  searching = false;
+                });
+                return;
+              }
+              searchDebounce = Timer(
+                const Duration(milliseconds: 300),
+                () async {
+                  if (closing ||
+                      !context.mounted ||
+                      ModalRoute.of(dialogContext)?.isCurrent != true) {
+                    return;
+                  }
+                  setDialogState(() => searching = true);
+                  final result = await _userService.searchUsers(query.trim());
+                  if (closing ||
+                      !context.mounted ||
+                      ModalRoute.of(dialogContext)?.isCurrent != true ||
+                      requestId != searchRequestId) {
+                    return;
+                  }
+                  setDialogState(() {
+                    searching = false;
+                    searchResults = result.success ? result.data ?? [] : [];
+                    if (!result.success) listLoadError = result.error;
+                  });
+                },
+              );
+            }
+
+            Future<void> createGroup() async {
+              final name = nameController.text.trim();
+              if (name.isEmpty || creating) return;
+              setDialogState(() => creating = true);
+              String? imageUrl;
+              if (pickedImage != null) {
+                final uploaded = await messageService.uploadChatMedia(
+                  type: 'image',
+                  file: File(pickedImage!.path),
+                );
+                if (!uploaded.success) {
+                  if (!closing &&
+                      context.mounted &&
+                      ModalRoute.of(dialogContext)?.isCurrent == true) {
+                    setDialogState(() => creating = false);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          uploaded.error ?? 'Group photo upload failed',
+                        ),
+                      ),
+                    );
+                  }
+                  return;
+                }
+                if (closing ||
+                    !context.mounted ||
+                    ModalRoute.of(dialogContext)?.isCurrent != true) {
+                  return;
+                }
+                imageUrl = uploaded.data?['url']?.toString();
+              }
+              final created = await messageService.createGroup(
+                groupName: name,
+                memberIds: selectedUsers.keys.toList(),
+                groupImage: imageUrl,
+              );
+              if (closing ||
+                  !context.mounted ||
+                  !mounted ||
+                  ModalRoute.of(dialogContext)?.isCurrent != true) {
+                return;
+              }
+              if (!created.success || created.data?['group'] is! Map) {
+                setDialogState(() => creating = false);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(created.error ?? 'Could not create group'),
+                  ),
+                );
+                return;
+              }
+              final group = Map<String, dynamic>.from(
+                created.data!['group'] as Map,
+              );
+              await _loadConversations();
+              if (closing ||
+                  !context.mounted ||
+                  !mounted ||
+                  ModalRoute.of(dialogContext)?.isCurrent != true) {
+                return;
+              }
+              closing = true;
+              searchDebounce?.cancel();
+              searchFocusNode.unfocus();
+              Navigator.of(dialogContext).pop();
+              await navigator.push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => ChatPage(
+                    userName: name,
+                    otherUserId: group['_id'].toString(),
+                    userImage: imageUrl,
+                    isGroupChat: true,
+                    groupFollowers: _followerUsers,
+                    groupFollowing: _followingUsers,
+                  ),
+                ),
+              );
+              _loadConversations();
+            }
+
+            final query = searchController.text.trim();
+            final usersToShow = query.length >= 2
+                ? searchResults
+                : activeList == 'Followers'
+                ? followers
+                : following;
+            final dialogHeight =
+                (MediaQuery.sizeOf(context).height -
+                        MediaQuery.viewInsetsOf(context).bottom -
+                        32)
+                    .clamp(280.0, MediaQuery.sizeOf(context).height * 0.92)
+                    .toDouble();
+
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 16,
+              ),
+              child: Container(
+                width: 520,
+                constraints: BoxConstraints(maxHeight: dialogHeight),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      AppColors.socialSurfaceSoft,
+                      AppColors.socialSurface,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: AppColors.socialGold.withValues(alpha: 0.38),
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black54,
+                      blurRadius: 32,
+                      offset: Offset(0, 18),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 14, 14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [
+                                  AppColors.socialGold,
+                                  AppColors.darkGoldGold,
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Icon(
+                              Icons.groups_rounded,
+                              color: AppColors.socialSurface,
+                              size: 25,
+                            ),
+                          ),
+                          const SizedBox(width: 13),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Create a group',
+                                  style: TextStyle(
+                                    color: AppColors.socialTextPrimary,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                SizedBox(height: 3),
+                                Text(
+                                  'Bring your people together',
+                                  style: TextStyle(
+                                    color: AppColors.socialTextSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Close',
+                            onPressed: creating ? null : closeDialog,
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: AppColors.socialTextSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: AppColors.socialBorder),
+                    Flexible(
+                      fit: FlexFit.loose,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (!searchExpanded) ...[
+                              Row(
+                                children: [
+                                  GestureDetector(
+                                    onTap: creating
+                                        ? null
+                                        : () async {
+                                            final image = await ImagePicker()
+                                                .pickImage(
+                                                  source: ImageSource.gallery,
+                                                  imageQuality: 85,
+                                                );
+                                            if (image != null &&
+                                                !closing &&
+                                                context.mounted &&
+                                                ModalRoute.of(
+                                                      dialogContext,
+                                                    )?.isCurrent ==
+                                                    true) {
+                                              setDialogState(
+                                                () => pickedImage = image,
+                                              );
+                                            }
+                                          },
+                                    child: Container(
+                                      width: 68,
+                                      height: 68,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.socialSurfaceSoft,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: AppColors.socialGold
+                                              .withValues(alpha: 0.7),
+                                          width: 1.5,
+                                        ),
+                                        image: pickedImage == null
+                                            ? null
+                                            : DecorationImage(
+                                                image: FileImage(
+                                                  File(pickedImage!.path),
+                                                ),
+                                                fit: BoxFit.cover,
+                                              ),
+                                      ),
+                                      child: pickedImage == null
+                                          ? const Icon(
+                                              Icons.add_a_photo_outlined,
+                                              color: AppColors.socialGold,
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: nameController,
+                                      maxLength: 80,
+                                      onChanged: (_) => setDialogState(() {}),
+                                      style: const TextStyle(
+                                        color: AppColors.socialTextPrimary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      decoration: InputDecoration(
+                                        labelText: 'Group name',
+                                        hintText: 'Give your group a name',
+                                        counterText: '',
+                                        filled: true,
+                                        fillColor: AppColors.socialSurfaceSoft,
+                                        prefixIcon: const Icon(
+                                          Icons.edit_rounded,
+                                          color: AppColors.socialGold,
+                                        ),
+                                        border: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          borderSide: const BorderSide(
+                                            color: AppColors.socialBorder,
+                                          ),
+                                        ),
+                                        enabledBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          borderSide: const BorderSide(
+                                            color: AppColors.socialBorder,
+                                          ),
+                                        ),
+                                        focusedBorder: OutlineInputBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          borderSide: const BorderSide(
+                                            color: AppColors.socialGold,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 22),
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text(
+                                      'Add people',
+                                      style: TextStyle(
+                                        color: AppColors.socialTextPrimary,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.socialGold.withValues(
+                                        alpha: 0.12,
+                                      ),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: AppColors.socialGold.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '${selectedUsers.length} selected',
+                                      style: const TextStyle(
+                                        color: AppColors.socialGold,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 9),
+                            ],
+                            TextField(
+                              controller: searchController,
+                              focusNode: searchFocusNode,
+                              onChanged: searchUsers,
+                              style: const TextStyle(
+                                color: AppColors.socialTextPrimary,
+                                fontSize: 13,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: 'Find members by name',
+                                hintStyle: const TextStyle(
+                                  color: AppColors.socialTextSecondary,
+                                ),
+                                prefixIcon: searchExpanded
+                                    ? IconButton(
+                                        tooltip: 'Back to group details',
+                                        onPressed: searchFocusNode.unfocus,
+                                        icon: const Icon(
+                                          Icons.arrow_back_rounded,
+                                          color: AppColors.socialGold,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.search_rounded,
+                                        color: AppColors.socialGold,
+                                      ),
+                                suffixIcon: searching
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(13),
+                                        child: SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: AppColors.socialGold,
+                                          ),
+                                        ),
+                                      )
+                                    : query.isNotEmpty
+                                    ? IconButton(
+                                        tooltip: 'Clear search',
+                                        onPressed: () {
+                                          searchController.clear();
+                                          setDialogState(
+                                            () => searchResults = [],
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.close_rounded,
+                                          color: AppColors.socialTextSecondary,
+                                        ),
+                                      )
+                                    : null,
+                                filled: true,
+                                fillColor: AppColors.socialSurfaceSoft,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: const BorderSide(
+                                    color: AppColors.socialBorder,
+                                  ),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: const BorderSide(
+                                    color: AppColors.socialBorder,
+                                  ),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  borderSide: const BorderSide(
+                                    color: AppColors.socialGold,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (!searchExpanded &&
+                                selectedUsers.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                height: 68,
+                                child: ListView(
+                                  scrollDirection: Axis.horizontal,
+                                  children: selectedUsers.entries.map((entry) {
+                                    final image = entry.value['profilePicture']
+                                        ?.toString();
+                                    return Padding(
+                                      padding: const EdgeInsets.only(right: 12),
+                                      child: Column(
+                                        children: [
+                                          Stack(
+                                            clipBehavior: Clip.none,
+                                            children: [
+                                              CircleAvatar(
+                                                radius: 20,
+                                                backgroundColor:
+                                                    AppColors.socialSurfaceSoft,
+                                                backgroundImage:
+                                                    image != null &&
+                                                        image.isNotEmpty
+                                                    ? NetworkImage(
+                                                        getAbsoluteImageUrl(
+                                                          image,
+                                                        ),
+                                                      )
+                                                    : null,
+                                                child:
+                                                    image == null ||
+                                                        image.isEmpty
+                                                    ? const Icon(
+                                                        Icons.person_outline,
+                                                        color: AppColors
+                                                            .socialTextSecondary,
+                                                        size: 19,
+                                                      )
+                                                    : null,
+                                              ),
+                                              Positioned(
+                                                right: -5,
+                                                top: -5,
+                                                child: GestureDetector(
+                                                  onTap: () => setDialogState(
+                                                    () => selectedUsers.remove(
+                                                      entry.key,
+                                                    ),
+                                                  ),
+                                                  child: const CircleAvatar(
+                                                    radius: 9,
+                                                    backgroundColor:
+                                                        AppColors.socialGold,
+                                                    child: Icon(
+                                                      Icons.close,
+                                                      size: 11,
+                                                      color: AppColors
+                                                          .socialSurface,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          SizedBox(
+                                            width: 58,
+                                            child: Text(
+                                              entry.value['username']
+                                                      ?.toString() ??
+                                                  'Member',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                color: AppColors
+                                                    .socialTextSecondary,
+                                                fontSize: 9,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
+                            ],
+                            if (searchExpanded)
+                              Container(
+                                margin: const EdgeInsets.only(
+                                  top: 8,
+                                  bottom: 4,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.socialGold.withValues(
+                                    alpha: 0.08,
+                                  ),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      query.length >= 2
+                                          ? Icons.search_rounded
+                                          : Icons.person_add_alt_1_rounded,
+                                      color: AppColors.socialGold,
+                                      size: 15,
+                                    ),
+                                    const SizedBox(width: 7),
+                                    Expanded(
+                                      child: Text(
+                                        query.length >= 2
+                                            ? 'Search results'
+                                            : 'Choose people to add',
+                                        style: const TextStyle(
+                                          color: AppColors.socialTextSecondary,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${usersToShow.length}',
+                                      style: const TextStyle(
+                                        color: AppColors.socialGold,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (query.length < 2) ...[
+                              if (!searchExpanded) ...[
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    _connectionTab(
+                                      label: 'Following',
+                                      count: following.length,
+                                      active: activeList == 'Following',
+                                      onTap: () => setDialogState(
+                                        () => activeList = 'Following',
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _connectionTab(
+                                      label: 'Followers',
+                                      count: followers.length,
+                                      active: activeList == 'Followers',
+                                      onTap: () => setDialogState(
+                                        () => activeList = 'Followers',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  activeList == 'Following'
+                                      ? 'People you follow'
+                                      : 'People who follow you',
+                                  style: const TextStyle(
+                                    color: AppColors.socialTextSecondary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ],
+                            const SizedBox(height: 5),
+                            if (listLoadError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 5),
+                                child: Text(
+                                  listLoadError!,
+                                  style: const TextStyle(
+                                    color: Colors.orangeAccent,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                            Expanded(
+                              child: usersToShow.isEmpty
+                                  ? Center(
+                                      child: Text(
+                                        query.length >= 2
+                                            ? searching
+                                                  ? 'Searching members…'
+                                                  : listLoadError != null
+                                                  ? 'Search is unavailable right now.'
+                                                  : 'No users found. Try another name.'
+                                            : activeList == 'Following'
+                                            ? 'You are not following anyone yet.'
+                                            : 'You do not have followers yet.',
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          color: AppColors.socialTextSecondary,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    )
+                                  : ListView.builder(
+                                      itemCount: usersToShow.length,
+                                      itemBuilder: (context, index) {
+                                        final user = usersToShow[index];
+                                        final id =
+                                            user['_id']?.toString() ??
+                                            user['id']?.toString() ??
+                                            user['userId']?.toString() ??
+                                            '';
+                                        if (id.isEmpty || id == currentUserId) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        final selected = selectedUsers
+                                            .containsKey(id);
+                                        final image = user['profilePicture']
+                                            ?.toString();
+                                        return Container(
+                                          margin: const EdgeInsets.only(
+                                            bottom: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: selected
+                                                ? AppColors.socialGold
+                                                      .withValues(alpha: 0.10)
+                                                : AppColors.socialSurfaceSoft
+                                                      .withValues(alpha: 0.72),
+                                            borderRadius: BorderRadius.circular(
+                                              15,
+                                            ),
+                                            border: Border.all(
+                                              color: selected
+                                                  ? AppColors.socialGold
+                                                        .withValues(alpha: 0.55)
+                                                  : AppColors.socialBorder,
+                                            ),
+                                          ),
+                                          child: ListTile(
+                                            dense: true,
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                                  horizontal: 11,
+                                                  vertical: 1,
+                                                ),
+                                            leading: CircleAvatar(
+                                              radius: 21,
+                                              backgroundColor:
+                                                  AppColors.socialSurface,
+                                              backgroundImage:
+                                                  image != null &&
+                                                      image.isNotEmpty
+                                                  ? NetworkImage(
+                                                      getAbsoluteImageUrl(
+                                                        image,
+                                                      ),
+                                                    )
+                                                  : null,
+                                              child:
+                                                  image == null || image.isEmpty
+                                                  ? const Icon(
+                                                      Icons.person_outline,
+                                                      color: AppColors
+                                                          .socialTextSecondary,
+                                                    )
+                                                  : null,
+                                            ),
+                                            title: Text(
+                                              user['username']?.toString() ??
+                                                  'Member',
+                                              style: const TextStyle(
+                                                color:
+                                                    AppColors.socialTextPrimary,
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            subtitle: Text(
+                                              user['fullName']?.toString() ??
+                                                  '',
+                                              style: const TextStyle(
+                                                color: AppColors
+                                                    .socialTextSecondary,
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                            trailing: Icon(
+                                              selected
+                                                  ? Icons.check_circle_rounded
+                                                  : Icons
+                                                        .add_circle_outline_rounded,
+                                              color: selected
+                                                  ? AppColors.socialGold
+                                                  : AppColors
+                                                        .socialTextSecondary,
+                                            ),
+                                            onTap: creating
+                                                ? null
+                                                : () => setDialogState(() {
+                                                    if (selected) {
+                                                      selectedUsers.remove(id);
+                                                    } else {
+                                                      selectedUsers[id] = user;
+                                                    }
+                                                  }),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const Divider(height: 1, color: AppColors.socialBorder),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: creating ? null : closeDialog,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.socialTextSecondary,
+                                side: const BorderSide(
+                                  color: AppColors.socialBorder,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                              ),
+                              child: const Text('Cancel'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton.icon(
+                              onPressed:
+                                  creating || nameController.text.trim().isEmpty
+                                  ? null
+                                  : createGroup,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.socialGold,
+                                foregroundColor: AppColors.socialSurface,
+                                disabledBackgroundColor: AppColors.socialGold
+                                    .withValues(alpha: 0.35),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                              ),
+                              icon: creating
+                                  ? const SizedBox(
+                                      width: 17,
+                                      height: 17,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.socialSurface,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.group_add_rounded,
+                                      size: 18,
+                                    ),
+                              label: Text(
+                                creating ? 'Creating group…' : 'Create group',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    searchDebounce?.cancel();
+  }
+
+  Future<void> _showGroupInvitations() async {
+    final response = await messageService.getGroupInvitations();
+    if (!mounted) return;
+    final rawInvitations = response.data?['invitations'];
+    final invitations = rawInvitations is List
+        ? rawInvitations
+              .whereType<Map>()
+              .map(Map<String, dynamic>.from)
+              .toList()
+        : <Map<String, dynamic>>[];
+    if (!response.success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(response.error ?? 'Unable to load group invitations'),
+        ),
+      );
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 24,
+          ),
+          child: Container(
+            width: 480,
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+            ),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [AppColors.socialSurfaceSoft, AppColors.socialSurface],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: AppColors.socialGold.withValues(alpha: 0.36),
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black54,
+                  blurRadius: 30,
+                  offset: Offset(0, 16),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(19, 18, 12, 16),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: AppColors.socialGold.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: const Icon(
+                          Icons.mark_email_unread_rounded,
+                          color: AppColors.socialGold,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Group invitations',
+                              style: TextStyle(
+                                color: AppColors.socialTextPrimary,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              '${invitations.length} waiting for your response',
+                              style: const TextStyle(
+                                color: AppColors.socialTextSecondary,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: AppColors.socialTextSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: AppColors.socialBorder),
+                Flexible(
+                  child: invitations.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 28,
+                            vertical: 42,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.mark_email_read_outlined,
+                                size: 42,
+                                color: AppColors.socialTextSecondary,
+                              ),
+                              SizedBox(height: 12),
+                              Text(
+                                'All caught up',
+                                style: TextStyle(
+                                  color: AppColors.socialTextPrimary,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              SizedBox(height: 5),
+                              Text(
+                                'New group invitations will appear here.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.socialTextSecondary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.all(16),
+                          itemCount: invitations.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 9),
+                          itemBuilder: (context, index) {
+                            final invitation = invitations[index];
+                            final groupId =
+                                invitation['groupId']?.toString() ?? '';
+                            final groupImage = invitation['groupImage']
+                                ?.toString();
+                            bool responding = false;
+                            return StatefulBuilder(
+                              builder: (context, setCardState) {
+                                Future<void> respond(String action) async {
+                                  if (responding) return;
+                                  setCardState(() => responding = true);
+                                  final result = await messageService
+                                      .respondToGroupInvitation(
+                                        groupId,
+                                        action,
+                                      );
+                                  if (!dialogContext.mounted) return;
+                                  if (!result.success) {
+                                    setCardState(() => responding = false);
+                                    ScaffoldMessenger.of(
+                                      dialogContext,
+                                    ).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          result.error ??
+                                              'Unable to respond to invitation',
+                                        ),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  setDialogState(
+                                    () => invitations.remove(invitation),
+                                  );
+                                  if (action == 'accept') {
+                                    await _loadConversations();
+                                  }
+                                }
+
+                                return Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.socialSurfaceSoft,
+                                    borderRadius: BorderRadius.circular(17),
+                                    border: Border.all(
+                                      color: AppColors.socialBorder,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Container(
+                                            width: 44,
+                                            height: 44,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.socialGold
+                                                  .withValues(alpha: 0.16),
+                                              borderRadius:
+                                                  BorderRadius.circular(15),
+                                              image:
+                                                  groupImage != null &&
+                                                      groupImage.isNotEmpty
+                                                  ? DecorationImage(
+                                                      image: NetworkImage(
+                                                        getAbsoluteImageUrl(
+                                                          groupImage,
+                                                        ),
+                                                      ),
+                                                      fit: BoxFit.cover,
+                                                    )
+                                                  : null,
+                                            ),
+                                            child:
+                                                groupImage == null ||
+                                                    groupImage.isEmpty
+                                                ? const Icon(
+                                                    Icons.groups_rounded,
+                                                    color: AppColors.socialGold,
+                                                  )
+                                                : null,
+                                          ),
+                                          const SizedBox(width: 11),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  invitation['groupName']
+                                                          ?.toString() ??
+                                                      'YaaroX group',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: AppColors
+                                                        .socialTextPrimary,
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 3),
+                                                const Text(
+                                                  'Invited you to join this group',
+                                                  style: TextStyle(
+                                                    color: AppColors
+                                                        .socialTextSecondary,
+                                                    fontSize: 11,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: OutlinedButton(
+                                              onPressed: responding
+                                                  ? null
+                                                  : () => respond('decline'),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: AppColors
+                                                    .socialTextSecondary,
+                                                side: const BorderSide(
+                                                  color: AppColors.socialBorder,
+                                                ),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                              child: const Text('Decline'),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 9),
+                                          Expanded(
+                                            child: FilledButton(
+                                              onPressed: responding
+                                                  ? null
+                                                  : () => respond('accept'),
+                                              style: FilledButton.styleFrom(
+                                                backgroundColor:
+                                                    AppColors.socialGold,
+                                                foregroundColor:
+                                                    AppColors.socialSurface,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                ),
+                                              ),
+                                              child: responding
+                                                  ? const SizedBox(
+                                                      width: 16,
+                                                      height: 16,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                            color: AppColors
+                                                                .socialSurface,
+                                                          ),
+                                                    )
+                                                  : const Text('Accept'),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showJoinGroupDialog() async {
+    final linkController = TextEditingController();
+    bool joining = false;
+    bool closing = false;
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => _DialogResourceScope(
+        controllers: [linkController],
+        child: StatefulBuilder(
+          builder: (context, setDialogState) {
+            void closeDialog() {
+              if (joining || closing) return;
+              closing = true;
+              FocusScope.of(context).unfocus();
+              Navigator.of(dialogContext).pop();
+            }
+
+            final hasLink = linkController.text.trim().isNotEmpty;
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Container(
+                width: 440,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      AppColors.socialSurfaceSoft,
+                      AppColors.socialSurface,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(
+                    color: AppColors.socialGold.withValues(alpha: 0.38),
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black54,
+                      blurRadius: 30,
+                      offset: Offset(0, 16),
+                    ),
+                  ],
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [
+                                  AppColors.socialGold,
+                                  AppColors.darkGoldGold,
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Icon(
+                              Icons.link_rounded,
+                              color: AppColors.socialSurface,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Join a group',
+                                  style: TextStyle(
+                                    color: AppColors.socialTextPrimary,
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                SizedBox(height: 3),
+                                Text(
+                                  'Use an invite link to connect',
+                                  style: TextStyle(
+                                    color: AppColors.socialTextSecondary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: joining ? null : closeDialog,
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: AppColors.socialTextSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      Container(
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(
+                          color: AppColors.socialGold.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(
+                            color: AppColors.socialGold.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 18,
+                              color: AppColors.socialGold,
+                            ),
+                            SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'Private groups may ask an admin to approve your request before you can join.',
+                                style: TextStyle(
+                                  color: AppColors.socialTextSecondary,
+                                  fontSize: 11,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: linkController,
+                        onChanged: (_) => setDialogState(() {}),
+                        keyboardType: TextInputType.url,
+                        textInputAction: TextInputAction.done,
+                        style: const TextStyle(
+                          color: AppColors.socialTextPrimary,
+                          fontSize: 13,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Invite link',
+                          hintText: 'Paste your group link here',
+                          prefixIcon: const Icon(
+                            Icons.link_rounded,
+                            color: AppColors.socialGold,
+                          ),
+                          suffixIcon: IconButton(
+                            tooltip: 'Paste from clipboard',
+                            onPressed: joining
+                                ? null
+                                : () async {
+                                    final clipboard = await Clipboard.getData(
+                                      'text/plain',
+                                    );
+                                    if (!dialogContext.mounted ||
+                                        closing ||
+                                        ModalRoute.of(
+                                              dialogContext,
+                                            )?.isCurrent !=
+                                            true ||
+                                        clipboard?.text == null) {
+                                      return;
+                                    }
+                                    linkController.text = clipboard!.text!
+                                        .trim();
+                                    setDialogState(() {});
+                                  },
+                            icon: const Icon(
+                              Icons.content_paste_rounded,
+                              color: AppColors.socialTextSecondary,
+                            ),
+                          ),
+                          filled: true,
+                          fillColor: AppColors.socialSurfaceSoft,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(15),
+                            borderSide: const BorderSide(
+                              color: AppColors.socialBorder,
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(15),
+                            borderSide: const BorderSide(
+                              color: AppColors.socialBorder,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(15),
+                            borderSide: const BorderSide(
+                              color: AppColors.socialGold,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: joining ? null : closeDialog,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.socialTextSecondary,
+                                side: const BorderSide(
+                                  color: AppColors.socialBorder,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              child: const Text('Cancel'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton.icon(
+                              onPressed: !hasLink || joining
+                                  ? null
+                                  : () async {
+                                      setDialogState(() => joining = true);
+                                      final rawLink = linkController.text
+                                          .trim();
+                                      final withoutQueryOrFragment = rawLink
+                                          .split(RegExp(r'[?#]'))
+                                          .first;
+                                      final normalizedLink =
+                                          withoutQueryOrFragment.replaceAll(
+                                            RegExp(r'/+$'),
+                                            '',
+                                          );
+                                      final token = normalizedLink
+                                          .split('/')
+                                          .last
+                                          .trim();
+                                      if (token.isEmpty) {
+                                        setDialogState(() => joining = false);
+                                        return;
+                                      }
+                                      try {
+                                        final result = await messageService
+                                            .joinGroupByInviteLink(token);
+                                        if (closing ||
+                                            !context.mounted ||
+                                            ModalRoute.of(
+                                                  dialogContext,
+                                                )?.isCurrent !=
+                                                true) {
+                                          return;
+                                        }
+                                        if (!result.success) {
+                                          setDialogState(() => joining = false);
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                result.error ??
+                                                    'Unable to join group',
+                                              ),
+                                            ),
+                                          );
+                                          return;
+                                        }
+                                        await _loadConversations();
+                                        if (closing ||
+                                            !context.mounted ||
+                                            !mounted ||
+                                            ModalRoute.of(
+                                                  dialogContext,
+                                                )?.isCurrent !=
+                                                true) {
+                                          return;
+                                        }
+                                        closing = true;
+                                        FocusScope.of(context).unfocus();
+                                        Navigator.of(dialogContext).pop();
+                                        scaffoldMessenger.showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              result.data?['requestPending'] ==
+                                                      true
+                                                  ? 'Join request sent'
+                                                  : 'Joined group',
+                                            ),
+                                          ),
+                                        );
+                                      } catch (error) {
+                                        if (closing ||
+                                            !context.mounted ||
+                                            ModalRoute.of(
+                                                  dialogContext,
+                                                )?.isCurrent !=
+                                                true) {
+                                          return;
+                                        }
+                                        setDialogState(() => joining = false);
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'Could not join this group: $error',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.socialGold,
+                                foregroundColor: AppColors.socialSurface,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              icon: joining
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.socialSurface,
+                                      ),
+                                    )
+                                  : const Icon(Icons.login_rounded, size: 18),
+                              label: Text(joining ? 'Joining…' : 'Join group'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   Widget _buildHeader() {
@@ -730,7 +2578,7 @@ class _MessagePageState extends State<MessagePage> {
                 Text(
                   'Messages',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.socialTextPrimary,
                     fontSize: 24,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
@@ -740,7 +2588,7 @@ class _MessagePageState extends State<MessagePage> {
                 Text(
                   'Stay connected with your people',
                   style: TextStyle(
-                    color: _textSecondary,
+                    color: AppColors.socialTextSecondary,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,
                   ),
@@ -760,12 +2608,15 @@ class _MessagePageState extends State<MessagePage> {
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF7C3AED), Color(0xFF9D5CFF)],
+                  colors: [
+                    AppColors.messageGradientIndigoShade1,
+                    AppColors.messageGradientIndigoShade2,
+                  ],
                 ),
                 borderRadius: BorderRadius.circular(18),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x557C3AED),
+                    color: AppColors.messageBorderOverlayIndigo,
                     blurRadius: 18,
                     offset: Offset(0, 7),
                   ),
@@ -807,9 +2658,9 @@ class _MessagePageState extends State<MessagePage> {
       margin: const EdgeInsets.fromLTRB(14, 6, 14, 6),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF111626),
+        color: AppColors.socialSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _border),
+        border: Border.all(color: AppColors.socialBorder),
       ),
       child: Row(
         children: [
@@ -817,7 +2668,7 @@ class _MessagePageState extends State<MessagePage> {
             child: Text(
               '${_selectedConversationIds.length} selected',
               style: const TextStyle(
-                color: _textPrimary,
+                color: AppColors.socialTextPrimary,
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
               ),
@@ -826,13 +2677,16 @@ class _MessagePageState extends State<MessagePage> {
           IconButton(
             padding: EdgeInsets.zero,
             onPressed: _batchTogglePinSelected,
-            icon: const Icon(Icons.push_pin_rounded, color: _purpleSoft),
+            icon: const Icon(
+              Icons.push_pin_rounded,
+              color: AppColors.midnightPurpleSoft,
+            ),
             tooltip: 'Pin/Unpin selected',
           ),
           IconButton(
             padding: EdgeInsets.zero,
             onPressed: _batchToggleImportantSelected,
-            icon: const Icon(Icons.star_rounded, color: _gold),
+            icon: const Icon(Icons.star_rounded, color: AppColors.socialGold),
             tooltip: 'Mark/Unmark important',
           ),
           IconButton(
@@ -842,7 +2696,7 @@ class _MessagePageState extends State<MessagePage> {
             },
             icon: const Icon(
               Icons.visibility_off_rounded,
-              color: _textSecondary,
+              color: AppColors.socialTextSecondary,
             ),
             tooltip: 'Hide selected',
           ),
@@ -860,7 +2714,10 @@ class _MessagePageState extends State<MessagePage> {
           IconButton(
             padding: EdgeInsets.zero,
             onPressed: _clearSelection,
-            icon: const Icon(Icons.clear_rounded, color: _textSecondary),
+            icon: const Icon(
+              Icons.clear_rounded,
+              color: AppColors.socialTextSecondary,
+            ),
             tooltip: 'Clear selection',
           ),
         ],
@@ -874,12 +2731,12 @@ class _MessagePageState extends State<MessagePage> {
       child: Container(
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
-          color: _surface,
+          color: AppColors.socialSurface,
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: _border),
+          border: Border.all(color: AppColors.socialBorder),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x42000000),
+              color: AppColors.messageBorderOverlayBlackShade2,
               blurRadius: 24,
               offset: Offset(0, 10),
             ),
@@ -890,22 +2747,22 @@ class _MessagePageState extends State<MessagePage> {
             Expanded(
               child: TextField(
                 controller: _searchController,
-                cursorColor: _purpleSoft,
+                cursorColor: AppColors.midnightPurpleSoft,
                 style: const TextStyle(
-                  color: _textPrimary,
+                  color: AppColors.socialTextPrimary,
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                 ),
                 decoration: const InputDecoration(
                   hintText: 'Search messages...',
                   hintStyle: TextStyle(
-                    color: _textSecondary,
+                    color: AppColors.socialTextSecondary,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w500,
                   ),
                   prefixIcon: Icon(
                     Icons.search_rounded,
-                    color: _textSecondary,
+                    color: AppColors.socialTextSecondary,
                     size: 21,
                   ),
                   border: InputBorder.none,
@@ -930,7 +2787,10 @@ class _MessagePageState extends State<MessagePage> {
                 ),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [Color(0xFF7C3AED), Color(0xFF6D28D9)],
+                    colors: [
+                      AppColors.messageGradientIndigoShade1,
+                      AppColors.messageGradientMutedIndigo,
+                    ],
                   ),
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -961,9 +2821,9 @@ class _MessagePageState extends State<MessagePage> {
           return Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: _surface,
+              color: AppColors.socialSurface,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: _border),
+              border: Border.all(color: AppColors.socialBorder),
             ),
             child: Row(
               children: const [
@@ -1004,13 +2864,16 @@ class _MessagePageState extends State<MessagePage> {
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Color(0xFF21183B), Color(0xFF111626)],
+                  colors: [
+                    AppColors.messageSurfaceDarkIndigo,
+                    AppColors.socialSurface,
+                  ],
                 ),
-                border: Border.all(color: const Color(0xFF3B2D65)),
+                border: Border.all(color: AppColors.messageBorderMutedIndigo),
               ),
               child: const Icon(
                 Icons.forum_outlined,
-                color: _purpleSoft,
+                color: AppColors.midnightPurpleSoft,
                 size: 36,
               ),
             ),
@@ -1018,7 +2881,7 @@ class _MessagePageState extends State<MessagePage> {
             const Text(
               'No conversations yet',
               style: TextStyle(
-                color: _textPrimary,
+                color: AppColors.socialTextPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
               ),
@@ -1028,7 +2891,7 @@ class _MessagePageState extends State<MessagePage> {
               'Your conversations will appear here once you start chatting.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: _textSecondary,
+                color: AppColors.socialTextSecondary,
                 fontSize: 13,
                 height: 1.45,
               ),
@@ -1052,7 +2915,7 @@ class _MessagePageState extends State<MessagePage> {
             final userImage = getAbsoluteImageUrl(
               conversation['profilePicture'] as String?,
             );
-            final conversationUpdated = await Navigator.push<bool>(
+            await Navigator.push<bool>(
               context,
               MaterialPageRoute(
                 builder: (context) => ChatPage(
@@ -1060,12 +2923,13 @@ class _MessagePageState extends State<MessagePage> {
                   otherUserId: userId,
                   userImage: userImage.isNotEmpty ? userImage : null,
                   isVerified: _isUserVerified(conversation),
+                  isGroupChat: conversation['isGroup'] == true,
+                  groupFollowers: _followerUsers,
+                  groupFollowing: _followingUsers,
                 ),
               ),
             );
-            if (conversationUpdated == true) {
-              _loadConversations();
-            }
+            _loadConversations();
           },
         ),
       ),
@@ -1077,8 +2941,8 @@ class _MessagePageState extends State<MessagePage> {
       behavior: const _NoStretchScrollBehavior(),
       child: RefreshIndicator(
         onRefresh: _loadConversations,
-        color: _purple,
-        backgroundColor: _surfaceSoft,
+        color: AppColors.luxuryPurple,
+        backgroundColor: AppColors.socialSurfaceSoft,
         displacement: 34,
         edgeOffset: 4,
         child: ListView.separated(
@@ -1092,15 +2956,29 @@ class _MessagePageState extends State<MessagePage> {
             final conversation = conversations[index];
             final userName = conversation['username'] ?? 'Unknown User';
             final userId = conversation['userId'] ?? '';
-            final lastMessage =
-                conversation['lastMessage'] ?? 'No messages yet';
+            final incomingHideRequest =
+                conversation['canRespondToSharedHideRequest'] == true;
+            final lastMessage = incomingHideRequest
+                ? 'Shared hide request — tap to review'
+                : _conversationPreview(conversation);
             final timestamp = conversation['lastMessageTime'] ?? '';
             final userImage = getAbsoluteImageUrl(
               conversation['profilePicture'] as String?,
             );
+            final isGroup = conversation['isGroup'] == true;
+            final unreadCount =
+                (conversation['unreadCount'] as num?)?.toInt() ?? 0;
             final bool remoteSeenStatusEnabled =
                 conversation['chatSeenStatus'] ?? true;
             final String? lastSeenAt = conversation['lastSeenAt']?.toString();
+            final String? lastMessageStatus = incomingHideRequest
+                ? null
+                : conversation['lastMessageStatus']?.toString() ??
+                      (lastSeenAt != null && lastSeenAt.isNotEmpty
+                          ? 'seen'
+                          : null);
+            final String? lastMessageStatusAt =
+                conversation['lastMessageStatusAt']?.toString() ?? lastSeenAt;
 
             return ChatUserTile(
               userName: userName,
@@ -1108,10 +2986,13 @@ class _MessagePageState extends State<MessagePage> {
               conversationId: conversation['conversationId']?.toString() ?? '',
               lastMessage: lastMessage,
               timestamp: timestamp,
+              unreadCount: unreadCount,
               userImage: userImage.isNotEmpty ? userImage : null,
               seenStatusEnabled: remoteSeenStatusEnabled,
-              lastSeenAt: lastSeenAt,
+              lastMessageStatus: lastMessageStatus,
+              lastMessageStatusAt: lastMessageStatusAt,
               isVerified: _isUserVerified(conversation),
+              isGroup: isGroup,
               isPinned: _pinnedConversationIds.contains(
                 conversation['conversationId']?.toString() ?? '',
               ),
@@ -1125,7 +3006,7 @@ class _MessagePageState extends State<MessagePage> {
                   _toggleConversationSelection(conversationId);
                   return;
                 }
-                final conversationUpdated = await Navigator.push<bool>(
+                await Navigator.push<bool>(
                   context,
                   MaterialPageRoute(
                     builder: (context) => ChatPage(
@@ -1133,12 +3014,13 @@ class _MessagePageState extends State<MessagePage> {
                       otherUserId: userId,
                       userImage: userImage,
                       isVerified: _isUserVerified(conversation),
+                      isGroupChat: isGroup,
+                      groupFollowers: _followerUsers,
+                      groupFollowing: _followingUsers,
                     ),
                   ),
                 );
-                if (conversationUpdated == true) {
-                  _loadConversations();
-                }
+                _loadConversations();
               },
               onLongPress: () {
                 _toggleConversationSelection(
@@ -1178,15 +3060,18 @@ class _MessagePageState extends State<MessagePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: AppColors.socialBackground,
       extendBody: true,
       body: DecoratedBox(
         decoration: const BoxDecoration(
-          color: _background,
+          color: AppColors.socialBackground,
           gradient: RadialGradient(
             center: Alignment.topRight,
             radius: 1.2,
-            colors: [Color(0x302C1958), _background],
+            colors: [
+              AppColors.messageBackgroundOverlayIndigo,
+              AppColors.socialBackground,
+            ],
             stops: [0, 0.66],
           ),
         ),
@@ -1208,21 +3093,25 @@ class _MessagePageState extends State<MessagePage> {
                   child: Container(
                     padding: const EdgeInsets.all(13),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF172A46),
+                      color: AppColors.messageAccentDarkBlue,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF274F80)),
+                      border: Border.all(
+                        color: AppColors.messageBorderMutedBlueShade1,
+                      ),
                     ),
                     child: const Row(
                       children: [
                         Icon(
                           Icons.info_outline_rounded,
-                          color: Color(0xFF7DB7FF),
+                          color: AppColors.messageIconBlue,
                         ),
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'You have new message requests',
-                            style: TextStyle(color: _textPrimary),
+                            style: TextStyle(
+                              color: AppColors.socialTextPrimary,
+                            ),
                           ),
                         ),
                       ],
@@ -1253,12 +3142,15 @@ class ChatUserTile extends StatelessWidget {
   final String? userImage;
   final String lastMessage;
   final String timestamp;
+  final int unreadCount;
   final bool seenStatusEnabled;
-  final String? lastSeenAt;
+  final String? lastMessageStatus;
+  final String? lastMessageStatusAt;
   final bool isPinned;
   final bool isImportant;
   final bool isSelected;
   final bool isVerified;
+  final bool isGroup;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final VoidCallback onPin;
@@ -1273,12 +3165,15 @@ class ChatUserTile extends StatelessWidget {
     required this.conversationId,
     this.userImage,
     this.isVerified = false,
+    this.isGroup = false,
     required this.onTap,
     this.onLongPress,
     required this.lastMessage,
     required this.timestamp,
+    this.unreadCount = 0,
     this.seenStatusEnabled = true,
-    this.lastSeenAt,
+    this.lastMessageStatus,
+    this.lastMessageStatusAt,
     this.isPinned = false,
     this.isImportant = false,
     this.isSelected = false,
@@ -1291,7 +3186,7 @@ class ChatUserTile extends StatelessWidget {
   String _formatTimestamp(String dateString) {
     if (dateString.isEmpty) return '';
     try {
-      final date = DateTime.parse(dateString);
+      final date = DateTime.parse(dateString).toLocal();
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       final yesterday = today.subtract(const Duration(days: 1));
@@ -1311,6 +3206,13 @@ class ChatUserTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLastMessageSeen = lastMessageStatus == 'seen' && seenStatusEnabled;
+    final showLastMessageStatus =
+        lastMessageStatus == 'sent' || lastMessageStatus == 'seen';
+    final statusTimestamp = isLastMessageSeen || lastMessageStatus == 'sent'
+        ? lastMessageStatusAt ?? timestamp
+        : timestamp;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1321,19 +3223,19 @@ class ChatUserTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(13, 13, 7, 13),
           decoration: BoxDecoration(
             color: isSelected
-                ? const Color(0xFF1F1640)
-                : const Color(0xFF111626),
+                ? AppColors.messageAccentDarkIndigo
+                : AppColors.socialSurface,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
               color: isSelected
-                  ? const Color(0xFFA78BFA)
+                  ? AppColors.midnightPurpleSoft
                   : isPinned || isImportant
-                  ? const Color(0xFF49367A)
-                  : const Color(0xFF252C42),
+                  ? AppColors.messageAccentMutedIndigoShade1
+                  : AppColors.socialBorder,
             ),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x33000000),
+                color: AppColors.messageBorderOverlayBlackShade1,
                 blurRadius: 18,
                 offset: Offset(0, 7),
               ),
@@ -1341,37 +3243,68 @@ class ChatUserTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 54,
-                height: 54,
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: isImportant
-                        ? const [Color(0xFFF6C76B), Color(0xFFD6923D)]
-                        : const [Color(0xFF8B5CF6), Color(0xFF5B35B5)],
-                  ),
-                ),
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF111626),
-                    shape: BoxShape.circle,
-                  ),
-                  child: userImage != null
-                      ? CircleAvatar(backgroundImage: NetworkImage(userImage!))
-                      : CircleAvatar(
-                          backgroundColor: const Color(0xFF211A38),
-                          child: Text(
-                            userName.isEmpty ? '?' : userName[0].toUpperCase(),
-                            style: const TextStyle(
-                              color: Color(0xFFD8CBFF),
-                              fontWeight: FontWeight.w800,
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 54,
+                    height: 54,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: isImportant
+                            ? const [
+                                AppColors.socialGold,
+                                AppColors.messageAccentOrange,
+                              ]
+                            : const [
+                                AppColors.luxuryPurple,
+                                AppColors.messageAccentMutedIndigoShade2,
+                              ],
+                      ),
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(
+                        color: AppColors.socialSurface,
+                        shape: BoxShape.circle,
+                      ),
+                      child: userImage != null
+                          ? CircleAvatar(
+                              backgroundImage: NetworkImage(userImage!),
+                            )
+                          : CircleAvatar(
+                              backgroundColor:
+                                  AppColors.messageBackgroundDarkIndigo,
+                              child: isGroup
+                                  ? const Icon(
+                                      Icons.groups_rounded,
+                                      color: AppColors.messageTextLightIndigo,
+                                    )
+                                  : Text(
+                                      userName.isEmpty
+                                          ? '?'
+                                          : userName[0].toUpperCase(),
+                                      style: const TextStyle(
+                                        color: AppColors.messageTextLightIndigo,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
                             ),
-                          ),
-                        ),
-                ),
+                    ),
+                  ),
+                  if (unreadCount > 0)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: UnreadMessageIndicator(
+                        isVisible: true,
+                        size: 11,
+                        borderColor: AppColors.socialSurface,
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1389,7 +3322,7 @@ class ChatUserTile extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Color(0xFFF7F7FB),
+                                    color: AppColors.socialTextPrimary,
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -1406,7 +3339,7 @@ class ChatUserTile extends StatelessWidget {
                           _formatTimestamp(timestamp),
                           style: const TextStyle(
                             fontSize: 11.5,
-                            color: Color(0xFF858EA4),
+                            color: AppColors.messageTextBlue,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -1422,13 +3355,13 @@ class ChatUserTile extends StatelessWidget {
                             const _StatusPill(
                               icon: Icons.push_pin_rounded,
                               label: 'Pinned',
-                              color: Color(0xFFA78BFA),
+                              color: AppColors.midnightPurpleSoft,
                             ),
                           if (isImportant)
                             const _StatusPill(
                               icon: Icons.star_rounded,
                               label: 'Important',
-                              color: Color(0xFFF6C76B),
+                              color: AppColors.socialGold,
                             ),
                         ],
                       ),
@@ -1438,37 +3371,46 @@ class ChatUserTile extends StatelessWidget {
                       lastMessage,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF9CA5BA),
+                      style: TextStyle(
+                        color: unreadCount > 0
+                            ? AppColors.socialTextPrimary
+                            : AppColors.socialTextSecondary,
                         fontSize: 13,
                         height: 1.2,
+                        fontWeight: unreadCount > 0
+                            ? FontWeight.w600
+                            : FontWeight.normal,
                       ),
                     ),
-                    if (seenStatusEnabled &&
-                        lastSeenAt != null &&
-                        lastSeenAt!.isNotEmpty) ...[
+                    if (showLastMessageStatus) ...[
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          const Icon(
-                            Icons.done_all_rounded,
-                            color: Color(0xFFF6C76B),
+                          Icon(
+                            isLastMessageSeen
+                                ? Icons.done_all_rounded
+                                : Icons.done_rounded,
+                            color: isLastMessageSeen
+                                ? AppColors.chatAccentGreen
+                                : AppColors.darkGoldBlue,
                             size: 13,
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            'Seen',
-                            style: const TextStyle(
-                              color: Color(0xFFF6C76B),
+                            isLastMessageSeen ? 'Seen' : 'Sent',
+                            style: TextStyle(
+                              color: isLastMessageSeen
+                                  ? AppColors.chatAccentGreen
+                                  : AppColors.darkGoldBlue,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            _formatTimestamp(lastSeenAt!),
+                            _formatTimestamp(statusTimestamp),
                             style: const TextStyle(
-                              color: Color(0xFF858EA4),
+                              color: AppColors.messageTextBlue,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                             ),
@@ -1482,11 +3424,13 @@ class ChatUserTile extends StatelessWidget {
               Theme(
                 data: Theme.of(context).copyWith(
                   popupMenuTheme: PopupMenuThemeData(
-                    color: const Color(0xFF171D31),
+                    color: AppColors.socialSurfaceSoft,
                     elevation: 16,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(18),
-                      side: const BorderSide(color: Color(0xFF2C344C)),
+                      side: const BorderSide(
+                        color: AppColors.messageBorderMutedBlueShade2,
+                      ),
                     ),
                   ),
                 ),
@@ -1495,7 +3439,7 @@ class ChatUserTile extends StatelessWidget {
                   icon: const Icon(
                     Icons.more_vert_rounded,
                     size: 20,
-                    color: Color(0xFF858EA4),
+                    color: AppColors.messageTextBlue,
                   ),
                   onSelected: (value) {
                     if (value == 'pin') {
@@ -1517,13 +3461,15 @@ class ChatUserTile extends StatelessWidget {
                             isPinned
                                 ? Icons.push_pin_outlined
                                 : Icons.push_pin_rounded,
-                            color: const Color(0xFFA78BFA),
+                            color: AppColors.midnightPurpleSoft,
                             size: 18,
                           ),
                           const SizedBox(width: 10),
                           Text(
                             isPinned ? 'Unpin chat' : 'Pin chat',
-                            style: const TextStyle(color: Color(0xFFF7F7FB)),
+                            style: const TextStyle(
+                              color: AppColors.socialTextPrimary,
+                            ),
                           ),
                         ],
                       ),
@@ -1536,13 +3482,15 @@ class ChatUserTile extends StatelessWidget {
                             isImportant
                                 ? Icons.star_border_rounded
                                 : Icons.star_rounded,
-                            color: const Color(0xFFF6C76B),
+                            color: AppColors.socialGold,
                             size: 18,
                           ),
                           const SizedBox(width: 10),
                           Text(
                             isImportant ? 'Unmark important' : 'Mark important',
-                            style: const TextStyle(color: Color(0xFFF7F7FB)),
+                            style: const TextStyle(
+                              color: AppColors.socialTextPrimary,
+                            ),
                           ),
                         ],
                       ),
@@ -1553,13 +3501,15 @@ class ChatUserTile extends StatelessWidget {
                         children: [
                           Icon(
                             Icons.visibility_off_rounded,
-                            color: Color(0xFF9CA5BA),
+                            color: AppColors.socialTextSecondary,
                             size: 18,
                           ),
                           SizedBox(width: 10),
                           Text(
                             'Hide chat',
-                            style: TextStyle(color: Color(0xFFF7F7FB)),
+                            style: TextStyle(
+                              color: AppColors.socialTextPrimary,
+                            ),
                           ),
                         ],
                       ),
@@ -1570,13 +3520,13 @@ class ChatUserTile extends StatelessWidget {
                         children: [
                           Icon(
                             Icons.delete_outline_rounded,
-                            color: Color(0xFFFF6B7D),
+                            color: AppColors.messageIconRed,
                             size: 18,
                           ),
                           SizedBox(width: 10),
                           Text(
                             'Delete chat list',
-                            style: TextStyle(color: Color(0xFFFF8A98)),
+                            style: TextStyle(color: AppColors.messageTextRed),
                           ),
                         ],
                       ),
@@ -1617,11 +3567,11 @@ class _FilterSectionState extends State<FilterSection> {
 
     final selected = await showMenu<String>(
       context: context,
-      color: const Color(0xFF171D31),
+      color: AppColors.socialSurfaceSoft,
       elevation: 16,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFF2C344C)),
+        side: const BorderSide(color: AppColors.messageBorderMutedBlueShade2),
       ),
       position: RelativeRect.fromRect(
         Rect.fromPoints(tapPosition, tapPosition),
@@ -1635,10 +3585,13 @@ class _FilterSectionState extends State<FilterSection> {
               Icon(
                 Icons.calendar_today_outlined,
                 size: 19,
-                color: Color(0xFFA78BFA),
+                color: AppColors.midnightPurpleSoft,
               ),
               SizedBox(width: 10),
-              Text('Date', style: TextStyle(color: Color(0xFFF7F7FB))),
+              Text(
+                'Date',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
             ],
           ),
         ),
@@ -1649,10 +3602,13 @@ class _FilterSectionState extends State<FilterSection> {
               Icon(
                 Icons.person_off_outlined,
                 size: 19,
-                color: Color(0xFF9CA5BA),
+                color: AppColors.socialTextSecondary,
               ),
               SizedBox(width: 10),
-              Text('Non follower', style: TextStyle(color: Color(0xFFF7F7FB))),
+              Text(
+                'Non follower',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
             ],
           ),
         ),
@@ -1663,10 +3619,13 @@ class _FilterSectionState extends State<FilterSection> {
               Icon(
                 Icons.people_alt_outlined,
                 size: 19,
-                color: Color(0xFF7EE2B8),
+                color: AppColors.messageIconLightGreen,
               ),
               SizedBox(width: 10),
-              Text('Following', style: TextStyle(color: Color(0xFFF7F7FB))),
+              Text(
+                'Following',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
             ],
           ),
         ),
@@ -1677,10 +3636,13 @@ class _FilterSectionState extends State<FilterSection> {
               Icon(
                 Icons.visibility_off_outlined,
                 size: 19,
-                color: Color(0xFFF6C76B),
+                color: AppColors.socialGold,
               ),
               SizedBox(width: 10),
-              Text('Unseen', style: TextStyle(color: Color(0xFFF7F7FB))),
+              Text(
+                'Unseen',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
             ],
           ),
         ),
@@ -1688,9 +3650,16 @@ class _FilterSectionState extends State<FilterSection> {
           value: 'Clear',
           child: Row(
             children: [
-              Icon(Icons.clear_all_rounded, size: 19, color: Color(0xFF9CA5BA)),
+              Icon(
+                Icons.clear_all_rounded,
+                size: 19,
+                color: AppColors.socialTextSecondary,
+              ),
               SizedBox(width: 10),
-              Text('Clear Filter', style: TextStyle(color: Color(0xFFF7F7FB))),
+              Text(
+                'Clear Filter',
+                style: TextStyle(color: AppColors.socialTextPrimary),
+              ),
             ],
           ),
         ),
@@ -1716,7 +3685,7 @@ class _FilterSectionState extends State<FilterSection> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF111626),
+      backgroundColor: AppColors.socialSurface,
       barrierColor: Colors.black.withValues(alpha: 0.72),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -1735,7 +3704,7 @@ class _FilterSectionState extends State<FilterSection> {
                   width: 42,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF3A4259),
+                    color: AppColors.messageAccentMutedBlue,
                     borderRadius: BorderRadius.circular(999),
                   ),
                 ),
@@ -1745,13 +3714,13 @@ class _FilterSectionState extends State<FilterSection> {
                     children: [
                       Icon(
                         Icons.calendar_month_rounded,
-                        color: Color(0xFFA78BFA),
+                        color: AppColors.midnightPurpleSoft,
                       ),
                       SizedBox(width: 10),
                       Text(
                         'Select Date',
                         style: TextStyle(
-                          color: Color(0xFFF7F7FB),
+                          color: AppColors.socialTextPrimary,
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
                         ),
@@ -1759,15 +3728,15 @@ class _FilterSectionState extends State<FilterSection> {
                     ],
                   ),
                 ),
-                const Divider(height: 1, color: Color(0xFF252C42)),
+                const Divider(height: 1, color: AppColors.socialBorder),
                 Flexible(
                   child: Theme(
                     data: Theme.of(context).copyWith(
                       colorScheme: const ColorScheme.dark(
-                        primary: Color(0xFF9D6BFF),
+                        primary: AppColors.messageAccentIndigo,
                         onPrimary: Colors.white,
-                        surface: Color(0xFF111626),
-                        onSurface: Color(0xFFF7F7FB),
+                        surface: AppColors.socialSurface,
+                        onSurface: AppColors.socialTextPrimary,
                       ),
                     ),
                     child: CalendarDatePicker(
@@ -1811,9 +3780,9 @@ class _FilterSectionState extends State<FilterSection> {
                     vertical: 9,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF111626),
+                    color: AppColors.socialSurface,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF252C42)),
+                    border: Border.all(color: AppColors.socialBorder),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1821,7 +3790,7 @@ class _FilterSectionState extends State<FilterSection> {
                       Icon(
                         Icons.tune_rounded,
                         size: 17,
-                        color: Color(0xFFA78BFA),
+                        color: AppColors.midnightPurpleSoft,
                       ),
                       SizedBox(width: 7),
                       Text(
@@ -1829,14 +3798,14 @@ class _FilterSectionState extends State<FilterSection> {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFFF7F7FB),
+                          color: AppColors.socialTextPrimary,
                         ),
                       ),
                       SizedBox(width: 3),
                       Icon(
                         Icons.keyboard_arrow_down_rounded,
                         size: 18,
-                        color: Color(0xFF858EA4),
+                        color: AppColors.messageTextBlue,
                       ),
                     ],
                   ),
@@ -1851,9 +3820,11 @@ class _FilterSectionState extends State<FilterSection> {
                       vertical: 9,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF211A38),
+                      color: AppColors.messageBackgroundDarkIndigo,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFF49367A)),
+                      border: Border.all(
+                        color: AppColors.messageAccentMutedIndigoShade1,
+                      ),
                     ),
                     child: Row(
                       children: [
@@ -1866,7 +3837,7 @@ class _FilterSectionState extends State<FilterSection> {
                               ? Icons.person_off_rounded
                               : Icons.visibility_off_rounded,
                           size: 16,
-                          color: const Color(0xFFD0C1FF),
+                          color: AppColors.messageIconLightIndigo,
                         ),
                         const SizedBox(width: 7),
                         Expanded(
@@ -1884,7 +3855,7 @@ class _FilterSectionState extends State<FilterSection> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 12,
-                              color: Color(0xFFD8CBFF),
+                              color: AppColors.messageTextLightIndigo,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -1899,6 +3870,40 @@ class _FilterSectionState extends State<FilterSection> {
         ],
       ),
     );
+  }
+}
+
+class _DialogResourceScope extends StatefulWidget {
+  const _DialogResourceScope({
+    required this.child,
+    this.controllers = const [],
+    this.focusNodes = const [],
+    this.onDispose,
+  });
+
+  final Widget child;
+  final List<TextEditingController> controllers;
+  final List<FocusNode> focusNodes;
+  final VoidCallback? onDispose;
+
+  @override
+  State<_DialogResourceScope> createState() => _DialogResourceScopeState();
+}
+
+class _DialogResourceScopeState extends State<_DialogResourceScope> {
+  @override
+  Widget build(BuildContext context) => widget.child;
+
+  @override
+  void dispose() {
+    widget.onDispose?.call();
+    for (final focusNode in widget.focusNodes) {
+      focusNode.dispose();
+    }
+    for (final controller in widget.controllers) {
+      controller.dispose();
+    }
+    super.dispose();
   }
 }
 
@@ -1919,11 +3924,11 @@ class _LuxuryIconButton extends StatelessWidget {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: const Color(0xFF111626),
+            color: AppColors.socialSurface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFF252C42)),
+            border: Border.all(color: AppColors.socialBorder),
           ),
-          child: Icon(icon, color: const Color(0xFFE7E9F2), size: 20),
+          child: Icon(icon, color: AppColors.messageBorderPaleWhite, size: 20),
         ),
       ),
     );
@@ -1987,9 +3992,9 @@ class _NoStretchScrollBehavior extends MaterialScrollBehavior {
   }
 }
 
-class HiddenChatsPage extends StatelessWidget {
+class HiddenChatsPage extends StatefulWidget {
   final List<Map<String, dynamic>> hiddenConversations;
-  final ValueChanged<String> onUnhide;
+  final Future<bool> Function(String) onUnhide;
   final Future<void> Function(Map<String, dynamic>) onOpenChat;
 
   const HiddenChatsPage({
@@ -1998,6 +4003,333 @@ class HiddenChatsPage extends StatelessWidget {
     required this.onUnhide,
     required this.onOpenChat,
   });
+
+  @override
+  State<HiddenChatsPage> createState() => _HiddenChatsPageState();
+}
+
+class _HiddenChatsPageState extends State<HiddenChatsPage> {
+  late List<Map<String, dynamic>> _hiddenConversations;
+  String? _unhidingConversationId;
+
+  @override
+  void initState() {
+    super.initState();
+    _hiddenConversations = List<Map<String, dynamic>>.of(
+      widget.hiddenConversations,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant HiddenChatsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.hiddenConversations, widget.hiddenConversations)) {
+      _hiddenConversations = List<Map<String, dynamic>>.of(
+        widget.hiddenConversations,
+      );
+    }
+  }
+
+  Future<void> _confirmUnhide(Map<String, dynamic> conversation) async {
+    final conversationId = conversation['conversationId']?.toString() ?? '';
+    if (conversationId.isEmpty || conversation['canUnhide'] == false) return;
+
+    final sharedHide = conversation['isSharedHidden'] == true;
+    final pendingRequest = conversation['sharedHideRequestStatus'] == 'pending';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.socialSurfaceSoft,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: AppColors.socialBorder),
+        ),
+        title: Text(
+          sharedHide ? 'Restore chat for both?' : 'Unhide this chat?',
+          style: const TextStyle(
+            color: AppColors.socialTextPrimary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Text(
+          sharedHide
+              ? "This will restore the conversation to both users' chat lists."
+              : pendingRequest
+              ? 'This will restore the chat for you and cancel your pending request.'
+              : "This conversation will return to your chat list. The other user's chat list will not change.",
+          style: const TextStyle(
+            color: AppColors.socialTextSecondary,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Unhide'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _unhidingConversationId = conversationId);
+    var succeeded = false;
+    try {
+      succeeded = await widget.onUnhide(conversationId);
+    } finally {
+      if (mounted) {
+        setState(() => _unhidingConversationId = null);
+      }
+    }
+    if (!mounted || !succeeded) return;
+
+    setState(() {
+      _hiddenConversations.removeWhere(
+        (item) => item['conversationId']?.toString() == conversationId,
+      );
+    });
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(26, 28, 26, 30),
+          decoration: BoxDecoration(
+            color: AppColors.socialSurface.withValues(alpha: 0.84),
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: AppColors.socialBorder),
+          ),
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.visibility_off_rounded,
+                color: AppColors.midnightPurpleSoft,
+                size: 42,
+              ),
+              SizedBox(height: 14),
+              Text(
+                'No hidden chats',
+                style: TextStyle(
+                  color: AppColors.socialTextPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              SizedBox(height: 7),
+              Text(
+                'Chats you hide for yourself will appear here.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.socialTextSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHiddenConversationCard(Map<String, dynamic> conversation) {
+    final userName = conversation['username']?.toString() ?? 'Unknown User';
+    final conversationId = conversation['conversationId']?.toString() ?? '';
+    final timestamp = conversation['lastMessageTime']?.toString() ?? '';
+    final imageUrl = getAbsoluteImageUrl(
+      conversation['profilePicture']?.toString(),
+    );
+    final status =
+        conversation['sharedHideRequestStatus']?.toString() ?? 'none';
+    final canUnhide = conversation['canUnhide'] != false;
+    final isUnhiding = _unhidingConversationId == conversationId;
+    final statusLabel = status == 'pending'
+        ? 'Waiting for approval'
+        : status == 'approved'
+        ? 'Hidden for both'
+        : status == 'rejected'
+        ? 'Request declined'
+        : 'Hidden for you';
+    final statusColor = status == 'approved'
+        ? AppColors.chatAccentGreen
+        : status == 'pending'
+        ? AppColors.darkGoldBlue
+        : AppColors.midnightPurpleSoft;
+    final statusIcon = status == 'approved'
+        ? Icons.lock_rounded
+        : status == 'pending'
+        ? Icons.hourglass_top_rounded
+        : Icons.visibility_off_rounded;
+
+    return Material(
+      color: AppColors.socialSurface,
+      elevation: 2,
+      shadowColor: Colors.black.withValues(alpha: 0.22),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: statusColor.withValues(alpha: 0.24)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => widget.onOpenChat(conversation),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                padding: const EdgeInsets.all(1.5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: statusColor.withValues(alpha: 0.64),
+                  ),
+                  color: AppColors.messageBackgroundDarkIndigo,
+                ),
+                child: ClipOval(
+                  child: imageUrl.isNotEmpty
+                      ? Image.network(
+                          imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              _avatarFallback(userName),
+                        )
+                      : _avatarFallback(userName),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            userName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.socialTextPrimary,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (_isUserVerified(conversation)) ...[
+                          const SizedBox(width: 5),
+                          const VerifiedBadge(size: 15),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      _formatTimestamp(timestamp),
+                      style: const TextStyle(
+                        color: AppColors.messageTextBlue,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _conversationPreview(conversation),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.socialTextSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(statusIcon, color: statusColor, size: 12),
+                          const SizedBox(width: 5),
+                          Text(
+                            statusLabel,
+                            style: TextStyle(
+                              color: statusColor,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              if (canUnhide)
+                IconButton(
+                  tooltip: 'Unhide chat',
+                  onPressed: isUnhiding
+                      ? null
+                      : () => _confirmUnhide(conversation),
+                  icon: isUnhiding
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(
+                          Icons.visibility_rounded,
+                          color: AppColors.chatAccentGreen,
+                          size: 21,
+                        ),
+                )
+              else
+                const Tooltip(
+                  message: 'Only the requester can restore this shared hide',
+                  child: Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Icon(
+                      Icons.lock_outline_rounded,
+                      color: AppColors.socialTextSecondary,
+                      size: 20,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _avatarFallback(String userName) {
+    return ColoredBox(
+      color: AppColors.messageBackgroundDarkIndigo,
+      child: Center(
+        child: Text(
+          userName.isEmpty ? '?' : userName[0].toUpperCase(),
+          style: const TextStyle(
+            color: AppColors.messageTextLightIndigo,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
 
   bool _isUserVerified(Map<dynamic, dynamic>? user) {
     if (user == null) return false;
@@ -2011,7 +4343,7 @@ class HiddenChatsPage extends StatelessWidget {
   String _formatTimestamp(String dateString) {
     if (dateString.isEmpty) return '';
     try {
-      final date = DateTime.parse(dateString);
+      final date = DateTime.parse(dateString).toLocal();
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       final yesterday = today.subtract(const Duration(days: 1));
@@ -2032,154 +4364,127 @@ class HiddenChatsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF080B16),
+      backgroundColor: AppColors.socialBackground,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF111626),
+        automaticallyImplyLeading: false,
+        backgroundColor: AppColors.socialSurface,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
-          'Hidden Chats',
-          style: TextStyle(color: Colors.white),
+        leadingWidth: 58,
+        leading: IconButton(
+          tooltip: 'Back',
+          onPressed: () => Navigator.maybePop(context),
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: AppColors.socialTextPrimary,
+            size: 23,
+          ),
         ),
-      ),
-      body: hiddenConversations.isEmpty
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 28),
-                child: Text(
-                  'No hidden chats yet. Hidden conversations will appear here until you unhide them.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFF9CA5BA), fontSize: 14),
-                ),
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Hidden Chats',
+              style: TextStyle(
+                color: AppColors.socialTextPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
               ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
-              itemCount: hiddenConversations.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final conversation = hiddenConversations[index];
-                final userName = conversation['username'] ?? 'Unknown User';
-                final lastMessage =
-                    conversation['lastMessage'] ?? 'No messages yet';
-                final timestamp = conversation['lastMessageTime'] ?? '';
-                final userImage = getAbsoluteImageUrl(
-                  conversation['profilePicture'] as String?,
-                );
-
-                return Material(
-                  color: const Color(0xFF111626),
-                  borderRadius: BorderRadius.circular(22),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(22),
-                    onTap: () => onOpenChat(conversation),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 50,
-                            height: 50,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: const Color(0xFF211A38),
-                            ),
-                            child: userImage.isNotEmpty
-                                ? CircleAvatar(
-                                    backgroundImage: NetworkImage(userImage),
-                                  )
-                                : Center(
-                                    child: Text(
-                                      userName.isEmpty
-                                          ? '?'
-                                          : userName[0].toUpperCase(),
-                                      style: const TextStyle(
-                                        color: Color(0xFFD8CBFF),
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              userName,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: Color(0xFFF7F7FB),
-                                                fontSize: 15.5,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ),
-                                          if (_isUserVerified(
-                                            conversation,
-                                          )) ...[
-                                            const SizedBox(width: 5),
-                                            const VerifiedBadge(size: 15),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      _formatTimestamp(timestamp),
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: Color(0xFF858EA4),
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 7),
-                                Text(
-                                  lastMessage,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFF9CA5BA),
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () {
-                              final conversationId =
-                                  conversation['conversationId']?.toString() ??
-                                  '';
-                              if (conversationId.isNotEmpty) {
-                                onUnhide(conversationId);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Chat unhidden'),
-                                  ),
-                                );
-                              }
-                            },
-                            icon: const Icon(
-                              Icons.visibility,
-                              color: Color(0xFF7EE2B8),
-                            ),
-                          ),
-                        ],
-                      ),
+            ),
+            SizedBox(height: 2),
+            Text(
+              'Your private conversations',
+              style: TextStyle(
+                color: AppColors.socialTextSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          if (_hiddenConversations.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.messageAccentDarkIndigo,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.socialBorder),
+                  ),
+                  child: Text(
+                    '${_hiddenConversations.length}',
+                    style: const TextStyle(
+                      color: AppColors.socialTextPrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                );
-              },
+                ),
+              ),
             ),
+        ],
+      ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              AppColors.socialBackground,
+              AppColors.messageBackgroundDarkIndigo,
+            ],
+          ),
+        ),
+        child: Column(
+          children: [
+            if (_hiddenConversations.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.lock_outline_rounded,
+                      color: AppColors.midnightPurpleSoft,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Hidden chats are visible only to you unless shared hiding was approved.',
+                        style: TextStyle(
+                          color: AppColors.socialTextSecondary.withValues(
+                            alpha: 0.9,
+                          ),
+                          fontSize: 11.5,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: _hiddenConversations.isEmpty
+                  ? _buildEmptyState()
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+                      itemCount: _hiddenConversations.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final conversation = _hiddenConversations[index];
+                        return _buildHiddenConversationCard(conversation);
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

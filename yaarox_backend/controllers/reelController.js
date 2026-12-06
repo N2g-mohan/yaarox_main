@@ -219,6 +219,19 @@ const normalizeReel = (reel) => {
     reelObj.userId.profilePicture = normalizeImageUrl(reelObj.userId.profilePicture);
   }
 
+  if (Array.isArray(reelObj.comments)) {
+    reelObj.comments = reelObj.comments.filter(
+      (comment) =>
+        comment.isAuthorDeactivated !== true && comment.userId != null,
+    );
+    reelObj.comments.forEach((comment) => {
+      delete comment.isAuthorDeactivated;
+    });
+    reelObj.commentsCount = reelObj.comments.length;
+  }
+  delete reelObj.isAuthorDeactivated;
+  delete reelObj.deactivatedLikes;
+
   if (!reelObj.description && reelObj.caption) {
     reelObj.description = reelObj.caption;
   }

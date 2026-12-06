@@ -20,7 +20,7 @@ const getJwtSecret = () => {
   return jwtSecret;
 };
 
-export const protect = async (req, res, next) => {
+const authenticateUser = (allowDeactivated) => async (req, res, next) => {
   let token;
 
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
@@ -33,22 +33,39 @@ export const protect = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, getJwtSecret());
-    const user = await User.findById(decoded.id).select('-password');
+    const user = await User.findById(decoded.id)
+      .setOptions({ includeDeactivatedAccounts: true })
+      .select('-password +authVersion');
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'User no longer exists' });
+    }
+
+    if ((decoded.authVersion ?? 0) !== (user.authVersion ?? 0)) {
+      return res.status(401).json({ success: false, message: 'Session has expired. Please sign in again.' });
     }
 
     if (user.status === 'banned' || user.status === 'suspended') {
       return res.status(403).json({ success: false, message: `Account is ${user.status}. Please contact support.` });
     }
 
+    if (!allowDeactivated && user.accountStatus === 'deactivated') {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_DEACTIVATED',
+        message: 'This account is deactivated. Reactivate it to continue.',
+      });
+    }
+
     req.user = user;
-    next();
+    return next();
   } catch (error) {
     return res.status(401).json({ success: false, message: 'Token is not valid' });
   }
 };
+
+export const protect = authenticateUser(false);
+export const protectLifecycle = authenticateUser(true);
 
 export const attachUser = async (req, res, next) => {
   let token;
@@ -63,8 +80,15 @@ export const attachUser = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, getJwtSecret());
-    const user = await User.findById(decoded.id).select('-password');
-    if (user && user.status === 'active') {
+    const user = await User.findById(decoded.id)
+      .setOptions({ includeDeactivatedAccounts: true })
+      .select('-password +authVersion');
+    if (
+      user &&
+      user.status === 'active' &&
+      user.accountStatus !== 'deactivated' &&
+      (decoded.authVersion ?? 0) === (user.authVersion ?? 0)
+    ) {
       req.user = user;
     }
   } catch (error) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import '../Api_services/user_service.dart';
 import '../Api_services/post_service.dart';
 import '../Api_services/reel_service.dart';
@@ -26,15 +27,6 @@ class _SearchPageState extends State<SearchPage> {
   List<Map<String, dynamic>> searchResults = [];
 
   bool isSearching = false;
-
-  static const Color _background = Color(0xFF07090F);
-  static const Color _surface = Color(0xFF11141D);
-  static const Color _surfaceLight = Color(0xFF181C27);
-  static const Color _luxuryGold = Color(0xFFD9B66F);
-  static const Color _lightGold = Color(0xFFF4D99B);
-  static const Color _textPrimary = Color(0xFFF7F4EE);
-  static const Color _textSecondary = Color(0xFFA9ADBA);
-  static const Color _borderColor = Color(0xFF292E3A);
 
   final List<String> menuOptions = ['Accounts', 'Posts', 'Reels'];
 
@@ -122,7 +114,7 @@ class _SearchPageState extends State<SearchPage> {
       onTap: _onSearchUnfocus,
       child: Scaffold(
         resizeToAvoidBottomInset: true,
-        backgroundColor: _background,
+        backgroundColor: AppColors.darkGoldBackground,
         body: Stack(
           children: [
             const Positioned.fill(child: _SearchLuxuryBackground()),
@@ -156,7 +148,7 @@ class _SearchPageState extends State<SearchPage> {
                 Text(
                   'DISCOVER',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.8,
@@ -179,13 +171,13 @@ class _SearchPageState extends State<SearchPage> {
                     width: 45,
                     height: 45,
                     decoration: BoxDecoration(
-                      color: _surface.withValues(alpha: 0.78),
+                      color: AppColors.darkGoldSurface.withValues(alpha: 0.78),
                       borderRadius: BorderRadius.circular(17),
-                      border: Border.all(color: _borderColor),
+                      border: Border.all(color: AppColors.darkGoldBorder),
                     ),
                     child: const Icon(
                       Icons.arrow_back_rounded,
-                      color: _luxuryGold,
+                      color: AppColors.darkGoldGold,
                       size: 21,
                     ),
                   ),
@@ -196,13 +188,15 @@ class _SearchPageState extends State<SearchPage> {
               alignment: Alignment.centerRight,
               child: PopupMenuButton<String>(
                 tooltip: 'Search type',
-                color: _surfaceLight,
+                color: AppColors.darkGoldSurfaceLight,
                 elevation: 18,
                 position: PopupMenuPosition.under,
                 onSelected: _onMenuSelected,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(color: _luxuryGold.withValues(alpha: 0.16)),
+                  side: BorderSide(
+                    color: AppColors.darkGoldGold.withValues(alpha: 0.16),
+                  ),
                 ),
                 itemBuilder: (BuildContext context) {
                   return menuOptions.map((String choice) {
@@ -216,9 +210,9 @@ class _SearchPageState extends State<SearchPage> {
                   width: 45,
                   height: 45,
                   decoration: BoxDecoration(
-                    color: _surface.withValues(alpha: 0.88),
+                    color: AppColors.darkGoldSurface.withValues(alpha: 0.88),
                     borderRadius: BorderRadius.circular(17),
-                    border: Border.all(color: _borderColor),
+                    border: Border.all(color: AppColors.darkGoldBorder),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.22),
@@ -229,7 +223,7 @@ class _SearchPageState extends State<SearchPage> {
                   ),
                   child: const Icon(
                     Icons.tune_rounded,
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimary,
                     size: 20,
                   ),
                 ),
@@ -251,13 +245,15 @@ class _SearchPageState extends State<SearchPage> {
           height: 36,
           decoration: BoxDecoration(
             color: isSelected
-                ? _luxuryGold.withValues(alpha: 0.13)
-                : _background.withValues(alpha: 0.42),
+                ? AppColors.darkGoldGold.withValues(alpha: 0.13)
+                : AppColors.darkGoldBackground.withValues(alpha: 0.42),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
             _getSearchTypeIcon(choice),
-            color: isSelected ? _luxuryGold : _textSecondary,
+            color: isSelected
+                ? AppColors.darkGoldGold
+                : AppColors.darkGoldTextSecondary,
             size: 18,
           ),
         ),
@@ -266,14 +262,20 @@ class _SearchPageState extends State<SearchPage> {
           child: Text(
             choice,
             style: TextStyle(
-              color: isSelected ? _textPrimary : _textSecondary,
+              color: isSelected
+                  ? AppColors.darkGoldTextPrimary
+                  : AppColors.darkGoldTextSecondary,
               fontSize: 13,
               fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
         ),
         if (isSelected)
-          const Icon(Icons.check_circle_rounded, color: _luxuryGold, size: 18),
+          const Icon(
+            Icons.check_circle_rounded,
+            color: AppColors.darkGoldGold,
+            size: 18,
+          ),
       ],
     );
   }
@@ -291,15 +293,15 @@ class _SearchPageState extends State<SearchPage> {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      _surfaceLight.withValues(alpha: 0.98),
-                      _surface.withValues(alpha: 0.95),
+                      AppColors.darkGoldSurfaceLight.withValues(alpha: 0.98),
+                      AppColors.darkGoldSurface.withValues(alpha: 0.95),
                     ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: _luxuryGold.withValues(alpha: 0.16),
+                    color: AppColors.darkGoldGold.withValues(alpha: 0.16),
                   ),
                   boxShadow: [
                     BoxShadow(
@@ -315,22 +317,24 @@ class _SearchPageState extends State<SearchPage> {
                   onChanged: (value) {
                     _performSearch(value);
                   },
-                  cursorColor: _luxuryGold,
+                  cursorColor: AppColors.darkGoldGold,
                   textInputAction: TextInputAction.search,
                   style: const TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimary,
                     fontSize: 14.5,
                     fontWeight: FontWeight.w500,
                   ),
                   decoration: InputDecoration(
                     hintText: 'Search $searchType...',
                     hintStyle: TextStyle(
-                      color: _textSecondary.withValues(alpha: 0.64),
+                      color: AppColors.darkGoldTextSecondary.withValues(
+                        alpha: 0.64,
+                      ),
                       fontSize: 14,
                     ),
                     prefixIcon: const Icon(
                       Icons.search_rounded,
-                      color: _luxuryGold,
+                      color: AppColors.darkGoldGold,
                       size: 22,
                     ),
                     suffixIcon: _searchController.text.isNotEmpty
@@ -347,19 +351,23 @@ class _SearchPageState extends State<SearchPage> {
                               width: 28,
                               height: 28,
                               decoration: BoxDecoration(
-                                color: _background.withValues(alpha: 0.48),
+                                color: AppColors.darkGoldBackground.withValues(
+                                  alpha: 0.48,
+                                ),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Icon(
                                 Icons.close_rounded,
-                                color: _textSecondary,
+                                color: AppColors.darkGoldTextSecondary,
                                 size: 17,
                               ),
                             ),
                           )
                         : null,
                     filled: true,
-                    fillColor: _background.withValues(alpha: 0.52),
+                    fillColor: AppColors.darkGoldBackground.withValues(
+                      alpha: 0.52,
+                    ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 16,
@@ -375,7 +383,7 @@ class _SearchPageState extends State<SearchPage> {
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(20),
                       borderSide: BorderSide(
-                        color: _luxuryGold.withValues(alpha: 0.52),
+                        color: AppColors.darkGoldGold.withValues(alpha: 0.52),
                         width: 1,
                       ),
                     ),
@@ -396,9 +404,11 @@ class _SearchPageState extends State<SearchPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: _surface.withValues(alpha: 0.88),
+        color: AppColors.darkGoldSurface.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _borderColor.withValues(alpha: 0.86)),
+        border: Border.all(
+          color: AppColors.darkGoldBorder.withValues(alpha: 0.86),
+        ),
       ),
       child: Row(
         children: menuOptions.map((option) {
@@ -424,7 +434,10 @@ class _SearchPageState extends State<SearchPage> {
                     decoration: BoxDecoration(
                       gradient: isSelected
                           ? const LinearGradient(
-                              colors: [_luxuryGold, _lightGold],
+                              colors: [
+                                AppColors.darkGoldGold,
+                                AppColors.darkGoldGoldLight,
+                              ],
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             )
@@ -433,7 +446,9 @@ class _SearchPageState extends State<SearchPage> {
                       boxShadow: isSelected
                           ? [
                               BoxShadow(
-                                color: _luxuryGold.withValues(alpha: 0.20),
+                                color: AppColors.darkGoldGold.withValues(
+                                  alpha: 0.20,
+                                ),
                                 blurRadius: 15,
                                 offset: const Offset(0, 7),
                               ),
@@ -447,8 +462,8 @@ class _SearchPageState extends State<SearchPage> {
                           _getSearchTypeIcon(option),
                           size: 17,
                           color: isSelected
-                              ? const Color(0xFF19140B)
-                              : _textSecondary,
+                              ? AppColors.chatAccentDeepCharcoal
+                              : AppColors.darkGoldTextSecondary,
                         ),
                         const SizedBox(width: 7),
                         Flexible(
@@ -458,8 +473,8 @@ class _SearchPageState extends State<SearchPage> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: isSelected
-                                  ? const Color(0xFF19140B)
-                                  : _textSecondary,
+                                  ? AppColors.chatAccentDeepCharcoal
+                                  : AppColors.darkGoldTextSecondary,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -511,9 +526,11 @@ class _SearchPageState extends State<SearchPage> {
         width: 92,
         height: 92,
         decoration: BoxDecoration(
-          color: _surface.withValues(alpha: 0.92),
+          color: AppColors.darkGoldSurface.withValues(alpha: 0.92),
           borderRadius: BorderRadius.circular(29),
-          border: Border.all(color: _luxuryGold.withValues(alpha: 0.15)),
+          border: Border.all(
+            color: AppColors.darkGoldGold.withValues(alpha: 0.15),
+          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.25),
@@ -528,7 +545,7 @@ class _SearchPageState extends State<SearchPage> {
             height: 31,
             child: CircularProgressIndicator(
               strokeWidth: 2.5,
-              color: _luxuryGold,
+              color: AppColors.darkGoldGold,
             ),
           ),
         ),
@@ -547,14 +564,14 @@ class _SearchPageState extends State<SearchPage> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                _surfaceLight.withValues(alpha: 0.96),
-                _surface.withValues(alpha: 0.94),
+                AppColors.darkGoldSurfaceLight.withValues(alpha: 0.96),
+                AppColors.darkGoldSurface.withValues(alpha: 0.94),
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: _borderColor),
+            border: Border.all(color: AppColors.darkGoldBorder),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.26),
@@ -572,18 +589,18 @@ class _SearchPageState extends State<SearchPage> {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      _luxuryGold.withValues(alpha: 0.20),
-                      _luxuryGold.withValues(alpha: 0.06),
+                      AppColors.darkGoldGold.withValues(alpha: 0.20),
+                      AppColors.darkGoldGold.withValues(alpha: 0.06),
                     ],
                   ),
                   borderRadius: BorderRadius.circular(27),
                   border: Border.all(
-                    color: _luxuryGold.withValues(alpha: 0.18),
+                    color: AppColors.darkGoldGold.withValues(alpha: 0.18),
                   ),
                 ),
                 child: const Icon(
                   Icons.manage_search_rounded,
-                  color: _luxuryGold,
+                  color: AppColors.darkGoldGold,
                   size: 38,
                 ),
               ),
@@ -592,7 +609,7 @@ class _SearchPageState extends State<SearchPage> {
                 'Discover something new',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: _textPrimary,
+                  color: AppColors.darkGoldTextPrimary,
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                   height: 1.25,
@@ -603,7 +620,9 @@ class _SearchPageState extends State<SearchPage> {
                 'Search for accounts, posts and reels from one place.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: _textSecondary.withValues(alpha: 0.86),
+                  color: AppColors.darkGoldTextSecondary.withValues(
+                    alpha: 0.86,
+                  ),
                   fontSize: 13,
                   height: 1.55,
                 ),
@@ -615,10 +634,10 @@ class _SearchPageState extends State<SearchPage> {
                   vertical: 9,
                 ),
                 decoration: BoxDecoration(
-                  color: _luxuryGold.withValues(alpha: 0.09),
+                  color: AppColors.darkGoldGold.withValues(alpha: 0.09),
                   borderRadius: BorderRadius.circular(100),
                   border: Border.all(
-                    color: _luxuryGold.withValues(alpha: 0.17),
+                    color: AppColors.darkGoldGold.withValues(alpha: 0.17),
                   ),
                 ),
                 child: Row(
@@ -626,14 +645,14 @@ class _SearchPageState extends State<SearchPage> {
                   children: [
                     Icon(
                       _getSearchTypeIcon(searchType),
-                      color: _luxuryGold,
+                      color: AppColors.darkGoldGold,
                       size: 16,
                     ),
                     const SizedBox(width: 7),
                     Text(
                       'Searching $searchType',
                       style: const TextStyle(
-                        color: _luxuryGold,
+                        color: AppColors.darkGoldGold,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                       ),
@@ -657,9 +676,9 @@ class _SearchPageState extends State<SearchPage> {
           constraints: const BoxConstraints(maxWidth: 360),
           padding: const EdgeInsets.all(27),
           decoration: BoxDecoration(
-            color: _surface.withValues(alpha: 0.93),
+            color: AppColors.darkGoldSurface.withValues(alpha: 0.93),
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: _borderColor),
+            border: Border.all(color: AppColors.darkGoldBorder),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -668,12 +687,14 @@ class _SearchPageState extends State<SearchPage> {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: _textSecondary.withValues(alpha: 0.08),
+                  color: AppColors.darkGoldTextSecondary.withValues(
+                    alpha: 0.08,
+                  ),
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: const Icon(
                   Icons.search_off_rounded,
-                  color: _textSecondary,
+                  color: AppColors.darkGoldTextSecondary,
                   size: 34,
                 ),
               ),
@@ -681,7 +702,7 @@ class _SearchPageState extends State<SearchPage> {
               const Text(
                 'No results found',
                 style: TextStyle(
-                  color: _textPrimary,
+                  color: AppColors.darkGoldTextPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
                 ),
@@ -691,7 +712,7 @@ class _SearchPageState extends State<SearchPage> {
                 'We could not find any $searchType matching your search.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: _textSecondary,
+                  color: AppColors.darkGoldTextSecondary,
                   fontSize: 12.5,
                   height: 1.5,
                 ),
@@ -734,14 +755,14 @@ class _SearchPageState extends State<SearchPage> {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  _surfaceLight.withValues(alpha: 0.95),
-                  _surface.withValues(alpha: 0.94),
+                  AppColors.darkGoldSurfaceLight.withValues(alpha: 0.95),
+                  AppColors.darkGoldSurface.withValues(alpha: 0.94),
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(23),
-              border: Border.all(color: _borderColor),
+              border: Border.all(color: AppColors.darkGoldBorder),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.19),
@@ -778,12 +799,15 @@ class _SearchPageState extends State<SearchPage> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: const LinearGradient(
-                            colors: [_luxuryGold, _lightGold],
+                            colors: [
+                              AppColors.darkGoldGold,
+                              AppColors.darkGoldGoldLight,
+                            ],
                           ),
                         ),
                         child: CircleAvatar(
                           radius: 25,
-                          backgroundColor: _surfaceLight,
+                          backgroundColor: AppColors.darkGoldSurfaceLight,
                           backgroundImage: hasProfilePicture
                               ? NetworkImage(
                                   getAbsoluteImageUrl(profilePicture),
@@ -792,7 +816,7 @@ class _SearchPageState extends State<SearchPage> {
                           child: !hasProfilePicture
                               ? const Icon(
                                   Icons.person_rounded,
-                                  color: _textSecondary,
+                                  color: AppColors.darkGoldTextSecondary,
                                   size: 24,
                                 )
                               : null,
@@ -811,7 +835,7 @@ class _SearchPageState extends State<SearchPage> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      color: _textPrimary,
+                                      color: AppColors.darkGoldTextPrimary,
                                       fontSize: 15,
                                       fontWeight: FontWeight.w800,
                                     ),
@@ -829,7 +853,8 @@ class _SearchPageState extends State<SearchPage> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: _textSecondary.withValues(alpha: 0.80),
+                                color: AppColors.darkGoldTextSecondary
+                                    .withValues(alpha: 0.80),
                                 fontSize: 12,
                               ),
                             ),
@@ -843,10 +868,12 @@ class _SearchPageState extends State<SearchPage> {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: _luxuryGold.withValues(alpha: 0.09),
+                          color: AppColors.darkGoldGold.withValues(alpha: 0.09),
                           borderRadius: BorderRadius.circular(13),
                           border: Border.all(
-                            color: _luxuryGold.withValues(alpha: 0.15),
+                            color: AppColors.darkGoldGold.withValues(
+                              alpha: 0.15,
+                            ),
                           ),
                         ),
                         child: Column(
@@ -854,7 +881,7 @@ class _SearchPageState extends State<SearchPage> {
                             Text(
                               '${user['followers'] ?? 0}',
                               style: const TextStyle(
-                                color: _luxuryGold,
+                                color: AppColors.darkGoldGold,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -863,7 +890,7 @@ class _SearchPageState extends State<SearchPage> {
                             const Text(
                               'Followers',
                               style: TextStyle(
-                                color: _textSecondary,
+                                color: AppColors.darkGoldTextSecondary,
                                 fontSize: 8.5,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -874,7 +901,7 @@ class _SearchPageState extends State<SearchPage> {
                       const SizedBox(width: 8),
                       const Icon(
                         Icons.arrow_forward_ios_rounded,
-                        color: _textSecondary,
+                        color: AppColors.darkGoldTextSecondary,
                         size: 15,
                       ),
                     ],
@@ -939,9 +966,9 @@ class _SearchPageState extends State<SearchPage> {
             },
             child: Container(
               decoration: BoxDecoration(
-                color: _surface,
+                color: AppColors.darkGoldSurface,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: _borderColor),
+                border: Border.all(color: AppColors.darkGoldBorder),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.18),
@@ -963,14 +990,14 @@ class _SearchPageState extends State<SearchPage> {
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) return child;
                           return Container(
-                            color: _surfaceLight,
+                            color: AppColors.darkGoldSurfaceLight,
                             child: const Center(
                               child: SizedBox(
                                 width: 24,
                                 height: 24,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2.2,
-                                  color: _luxuryGold,
+                                  color: AppColors.darkGoldGold,
                                 ),
                               ),
                             ),
@@ -1101,9 +1128,9 @@ class _SearchPageState extends State<SearchPage> {
             },
             child: Container(
               decoration: BoxDecoration(
-                color: _surface,
+                color: AppColors.darkGoldSurface,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: _borderColor),
+                border: Border.all(color: AppColors.darkGoldBorder),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.22),
@@ -1125,14 +1152,14 @@ class _SearchPageState extends State<SearchPage> {
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) return child;
                           return Container(
-                            color: _surfaceLight,
+                            color: AppColors.darkGoldSurfaceLight,
                             child: const Center(
                               child: SizedBox(
                                 width: 26,
                                 height: 26,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2.2,
-                                  color: _luxuryGold,
+                                  color: AppColors.darkGoldGold,
                                 ),
                               ),
                             ),
@@ -1224,17 +1251,17 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget _buildMediaFallback({required IconData icon}) {
     return Container(
-      color: _surfaceLight,
+      color: AppColors.darkGoldSurfaceLight,
       child: Center(
         child: Container(
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: _background.withValues(alpha: 0.52),
+            color: AppColors.darkGoldBackground.withValues(alpha: 0.52),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _borderColor),
+            border: Border.all(color: AppColors.darkGoldBorder),
           ),
-          child: Icon(icon, color: _textSecondary, size: 24),
+          child: Icon(icon, color: AppColors.darkGoldTextSecondary, size: 24),
         ),
       ),
     );
@@ -1251,7 +1278,11 @@ class _SearchLuxuryBackground extends StatelessWidget {
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [Color(0xFF07090F), Color(0xFF0C1018), Color(0xFF07090F)],
+              colors: [
+                AppColors.darkGoldBackground,
+                AppColors.chatBackgroundDeepCharcoal,
+                AppColors.darkGoldBackground,
+              ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -1268,7 +1299,7 @@ class _SearchLuxuryBackground extends StatelessWidget {
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 colors: [
-                  const Color(0xFFD9B66F).withValues(alpha: 0.11),
+                  AppColors.darkGoldGold.withValues(alpha: 0.11),
                   Colors.transparent,
                 ],
               ),
@@ -1285,7 +1316,7 @@ class _SearchLuxuryBackground extends StatelessWidget {
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 colors: [
-                  const Color(0xFF6C63FF).withValues(alpha: 0.065),
+                  AppColors.chatAccentBlue.withValues(alpha: 0.065),
                   Colors.transparent,
                 ],
               ),
@@ -1307,12 +1338,12 @@ class _GoldHeaderIndicator extends StatelessWidget {
       height: 3,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFFD9B66F), Color(0xFFF4D99B)],
+          colors: [AppColors.darkGoldGold, AppColors.darkGoldGoldLight],
         ),
         borderRadius: BorderRadius.circular(100),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFD9B66F).withValues(alpha: 0.35),
+            color: AppColors.darkGoldGold.withValues(alpha: 0.35),
             blurRadius: 8,
           ),
         ],

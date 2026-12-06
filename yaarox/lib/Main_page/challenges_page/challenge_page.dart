@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import '../../Api_services/challenge_service.dart';
 import '../../Api_services/challenge_category_service.dart';
 import '../../Models/challenge_models.dart';
@@ -133,7 +134,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF090A10),
+      backgroundColor: AppColors.homeLuxuryBackground,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -157,8 +158,8 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                     ? _buildChallengeLoadingState()
                     : RefreshIndicator(
                         onRefresh: _loadAllData,
-                        color: const Color(0xFF7557F6),
-                        backgroundColor: const Color(0xFF12141E),
+                        color: AppColors.homeLuxuryPurple,
+                        backgroundColor: AppColors.homeLuxuryCard,
                         child: SingleChildScrollView(
                           physics: const AlwaysScrollableScrollPhysics(
                             parent: BouncingScrollPhysics(),
@@ -212,7 +213,8 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                                           child: const Text(
                                             'Retry',
                                             style: TextStyle(
-                                              color: Color(0xFFA58DFF),
+                                              color: AppColors
+                                                  .homeLuxuryPurpleLight,
                                             ),
                                           ),
                                         ),
@@ -418,7 +420,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                 item['asset'] as String,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => Container(
-                  color: const Color(0xFF1B1D28),
+                  color: AppColors.challengeTextDarkCharcoal,
                   child: const Center(
                     child: Icon(
                       Icons.image_not_supported_outlined,
@@ -568,7 +570,9 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
           width: isActive ? 22 : 6,
           height: 6,
           decoration: BoxDecoration(
-            color: isActive ? const Color(0xFF7557F6) : const Color(0xFF282A3A),
+            color: isActive
+                ? AppColors.homeLuxuryPurple
+                : AppColors.challengeAccentDarkBlue,
             borderRadius: BorderRadius.circular(4),
           ),
         );
@@ -600,7 +604,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
               child: Text(
                 actionText,
                 style: const TextStyle(
-                  color: Color(0xFFA58DFF),
+                  color: AppColors.homeLuxuryPurpleLight,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -706,13 +710,13 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [Color(0xFF2D1B69), Color(0xFF3D2085)],
+                    colors: [AppColors.challengeGradientDarkIndigo, AppColors.challengeGradientMutedIndigo],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: const Color(0xFF5B38C0),
+                    color: AppColors.challengeBorderMutedIndigo,
                     width: 1.2,
                   ),
                 ),
@@ -725,7 +729,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF4A2EA0),
+                        color: AppColors.challengeAccentMutedIndigo,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Text(
@@ -750,7 +754,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                     const Text(
                       'Win 7-Day ROX & XP ⚡',
                       style: TextStyle(
-                        color: Color(0xFFB39DDB),
+                        color: AppColors.challengeTextIndigo,
                         fontSize: 10.5,
                       ),
                     ),
@@ -777,13 +781,13 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [Color(0xFF3B2400), Color(0xFF5C3800)],
+                    colors: [AppColors.challengeGradientDarkOrange, AppColors.challengeGradientMutedOrange],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: const Color(0xFF8B6520),
+                    color: AppColors.challengeBorderOrange,
                     width: 1.2,
                   ),
                 ),
@@ -796,7 +800,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF6B4A10),
+                        color: AppColors.challengeAccentMutedOrange,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Text(
@@ -821,7 +825,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                     const Text(
                       'Earn Champion Crown 👑',
                       style: TextStyle(
-                        color: Color(0xFFD4A853),
+                        color: AppColors.challengeTextOrange,
                         fontSize: 10.5,
                       ),
                     ),
@@ -859,9 +863,9 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                 margin: const EdgeInsets.only(right: 12),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF12141E),
+                  color: AppColors.homeLuxuryCard,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF1A1D2A)),
+                  border: Border.all(color: AppColors.homeLuxuryCardLight),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -885,7 +889,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                         if (m.isCompleted)
                           const Icon(
                             Icons.check_circle_rounded,
-                            color: Color(0xFF57D9A3),
+                            color: AppColors.homeLuxuryGreen,
                             size: 18,
                           ),
                       ],
@@ -897,7 +901,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFF9C9EAC),
+                        color: AppColors.homeLuxuryTextSecondary,
                         fontSize: 11,
                       ),
                     ),
@@ -908,14 +912,14 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                           children: [
                             const Icon(
                               Icons.stars_rounded,
-                              color: Color(0xFFFFC95C),
+                              color: AppColors.homeLuxuryGold,
                               size: 14,
                             ),
                             const SizedBox(width: 3),
                             Text(
                               '+${m.roxReward} ROX',
                               style: const TextStyle(
-                                color: Color(0xFFFFC95C),
+                                color: AppColors.homeLuxuryGold,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -926,8 +930,8 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                           '${m.currentProgress}/${m.target}',
                           style: TextStyle(
                             color: m.isCompleted
-                                ? const Color(0xFF57D9A3)
-                                : const Color(0xFFA58DFF),
+                                ? AppColors.homeLuxuryGreen
+                                : AppColors.homeLuxuryPurpleLight,
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                           ),
@@ -983,9 +987,9 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFF12141E),
+          color: AppColors.homeLuxuryCard,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFF1A1D2A)),
+          border: Border.all(color: AppColors.homeLuxuryCardLight),
         ),
         child: Row(
           children: [
@@ -993,15 +997,15 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
               width: 46,
               height: 46,
               decoration: BoxDecoration(
-                color: const Color(0xFF7557F6).withValues(alpha: 0.15),
+                color: AppColors.homeLuxuryPurple.withValues(alpha: 0.15),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: const Color(0xFF7557F6).withValues(alpha: 0.3),
+                  color: AppColors.homeLuxuryPurple.withValues(alpha: 0.3),
                 ),
               ),
               child: const Icon(
                 Icons.bolt_rounded,
-                color: Color(0xFFA58DFF),
+                color: AppColors.homeLuxuryPurpleLight,
                 size: 24,
               ),
             ),
@@ -1039,7 +1043,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                           child: const Text(
                             'JOINED',
                             style: TextStyle(
-                              color: Color(0xFF57D9A3),
+                              color: AppColors.homeLuxuryGreen,
                               fontSize: 9,
                               fontWeight: FontWeight.w800,
                             ),
@@ -1054,7 +1058,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFF9C9EAC),
+                        color: AppColors.homeLuxuryTextSecondary,
                         fontSize: 11,
                       ),
                     ),
@@ -1063,14 +1067,14 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                     children: [
                       const Icon(
                         Icons.stars_rounded,
-                        color: Color(0xFFFFC95C),
+                        color: AppColors.homeLuxuryGold,
                         size: 14,
                       ),
                       const SizedBox(width: 3),
                       Text(
                         '${c.totalRoxReward} ROX',
                         style: const TextStyle(
-                          color: Color(0xFFFFC95C),
+                          color: AppColors.homeLuxuryGold,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -1078,14 +1082,14 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                       const SizedBox(width: 8),
                       const Icon(
                         Icons.bolt_rounded,
-                        color: Color(0xFFA58DFF),
+                        color: AppColors.homeLuxuryPurpleLight,
                         size: 14,
                       ),
                       const SizedBox(width: 2),
                       Text(
                         '${c.totalXpReward} XP',
                         style: const TextStyle(
-                          color: Color(0xFFA58DFF),
+                          color: AppColors.homeLuxuryPurpleLight,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -1094,7 +1098,7 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                       Text(
                         '${c.duration} ${c.durationUnit}',
                         style: const TextStyle(
-                          color: Color(0xFF9C9EAC),
+                          color: AppColors.homeLuxuryTextSecondary,
                           fontSize: 10.5,
                         ),
                       ),
@@ -1124,8 +1128,10 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
         decoration: const BoxDecoration(
-          color: Color(0xFF10121B),
-          border: Border(top: BorderSide(color: Color(0xFF1A1D2A), width: 1)),
+          color: AppColors.homeLuxuryBackgroundAlt,
+          border: Border(
+            top: BorderSide(color: AppColors.homeLuxuryCardLight, width: 1),
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -1166,8 +1172,8 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                   Icon(
                     items[i]['icon'] as IconData,
                     color: isActive
-                        ? const Color(0xFF7557F6)
-                        : const Color(0xFF5C5F6F),
+                        ? AppColors.homeLuxuryPurple
+                        : AppColors.homeLuxuryTextMuted,
                     size: 22,
                   ),
                   const SizedBox(height: 3),
@@ -1175,8 +1181,8 @@ class _AdventureChallengePageState extends State<AdventureChallengePage> {
                     items[i]['label'] as String,
                     style: TextStyle(
                       color: isActive
-                          ? const Color(0xFF7557F6)
-                          : const Color(0xFF5C5F6F),
+                          ? AppColors.homeLuxuryPurple
+                          : AppColors.homeLuxuryTextMuted,
                       fontSize: 9.5,
                       fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
                     ),

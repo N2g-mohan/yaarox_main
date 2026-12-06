@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
 import '../Repositories/user_cache.dart';
+import '../Repositories/feed_cache.dart';
 
 /// 📌 Authentication Service (Singleton)
 class AuthService {
@@ -21,6 +22,7 @@ class AuthService {
   AuthService._internal();
 
   final String _baseUrl = '$baseUrl/auth';
+  final String _accountLifecycleUrl = '$baseUrl/account';
 
   String _mapAuthError(String? error) {
     final message = (error ?? '').trim();
@@ -274,6 +276,8 @@ class AuthService {
         await prefs.remove(key);
       }
 
+      await UserCache().invalidate();
+      await FeedCache.clearAllCaches();
       await prefs.setBool('isLoggedIn', false);
       onSessionExpired?.call();
 
@@ -303,6 +307,137 @@ class AuthService {
   Future<String?> getUserId() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString('userId');
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> getAccountLifecycleStatus() async {
+    try {
+      final token = await getToken();
+      if (token == null || token.isEmpty) {
+        return ApiResponse(success: false, error: 'Authentication required.');
+      }
+
+      final response = await http.get(
+        Uri.parse('$_accountLifecycleUrl/status'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final body = Map<String, dynamic>.from(jsonDecode(response.body));
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: body);
+      }
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.getAccountLifecycleStatus',
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: body['message']?.toString() ?? 'Unable to load account status.',
+      );
+    } catch (error) {
+      return ApiResponse(
+        success: false,
+        error: 'Unable to load account status: $error',
+      );
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> deactivateAccount({
+    required String reason,
+    String? customReason,
+    String? password,
+    String? googleIdToken,
+  }) async {
+    try {
+      final token = await getToken();
+      if (token == null || token.isEmpty) {
+        return ApiResponse(success: false, error: 'Authentication required.');
+      }
+
+      final response = await http.post(
+        Uri.parse('$_accountLifecycleUrl/deactivate'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'reason': reason,
+          if (customReason != null) 'customReason': customReason,
+          if (password != null) 'password': password,
+          if (googleIdToken != null) 'googleIdToken': googleIdToken,
+        }),
+      );
+      final body = Map<String, dynamic>.from(jsonDecode(response.body));
+      if (response.statusCode == 200) {
+        return ApiResponse(success: true, data: body);
+      }
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.deactivateAccount',
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: body['message']?.toString() ?? 'Unable to deactivate account.',
+        data: body,
+        statusCode: response.statusCode,
+      );
+    } catch (error) {
+      return ApiResponse(
+        success: false,
+        error: 'Unable to deactivate account: $error',
+      );
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> reactivateAccount() async {
+    try {
+      final token = await getToken();
+      if (token == null || token.isEmpty) {
+        return ApiResponse(success: false, error: 'Authentication required.');
+      }
+
+      final response = await http.post(
+        Uri.parse('$_accountLifecycleUrl/reactivate'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+      final body = Map<String, dynamic>.from(jsonDecode(response.body));
+      if (response.statusCode == 200) {
+        final replacementToken = body['token']?.toString();
+        if (replacementToken == null || replacementToken.isEmpty) {
+          return ApiResponse(
+            success: false,
+            error: 'Account was reactivated but the session could not be renewed.',
+          );
+        }
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('token', replacementToken);
+        await UserCache().invalidate();
+        await FeedCache.clearAllCaches();
+        return ApiResponse(success: true, data: body);
+      }
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.reactivateAccount',
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: body['message']?.toString() ?? 'Unable to reactivate account.',
+        data: body,
+        statusCode: response.statusCode,
+      );
+    } catch (error) {
+      return ApiResponse(
+        success: false,
+        error: 'Unable to reactivate account: $error',
+      );
+    }
   }
 
   /// ✅ UPDATE CHAT SECURITY SETTINGS (Protected)

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../Api_services/auth_service.dart';
 import '../Main_page/home_page.dart';
@@ -7,6 +8,7 @@ import 'forgot_password_page.dart';
 import 'package:provider/provider.dart';
 import '../Providers/language_provider.dart';
 import '../l10n/app_localizations.dart';
+import '../Screens/account_lifecycle_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -16,15 +18,6 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  static const Color _background = Color(0xFF070A13);
-  static const Color _surface = Color(0xFF111625);
-  static const Color _surfaceSoft = Color(0xFF171D30);
-  static const Color _purple = Color(0xFF8B5CF6);
-  static const Color _purpleSoft = Color(0xFFA78BFA);
-  static const Color _gold = Color(0xFFF4C86A);
-  static const Color _textPrimary = Color(0xFFF8F8FC);
-  static const Color _textSecondary = Color(0xFFA7AEC0);
-  static const Color _border = Color(0xFF283046);
 
   final TextEditingController userIdController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
@@ -44,6 +37,17 @@ class _LoginPageState extends State<LoginPage> {
     userIdController.dispose();
     passwordController.dispose();
     super.dispose();
+  }
+
+  void _continueAfterLogin({bool isDeactivated = false}) {
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            isDeactivated ? const AccountReactivationPage() : const HomePage(),
+      ),
+      (route) => false,
+    );
   }
 
   /// Existing login API logic
@@ -79,10 +83,8 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
 
       if (response.success) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => const HomePage()),
-          (route) => false,
+        _continueAfterLogin(
+          isDeactivated: response.data?['accountStatus'] == 'deactivated',
         );
       } else {
         if (response.error != null &&
@@ -137,15 +139,17 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
 
       if (response.success) {
-        if (response.data != null &&
+        final responseUser = response.data?['user'];
+        final accountStatus = responseUser is Map
+            ? responseUser['accountStatus']?.toString()
+            : null;
+        if (accountStatus == 'deactivated') {
+          _continueAfterLogin(isDeactivated: true);
+        } else if (response.data != null &&
             response.data!['offerPasswordSetup'] == true) {
           _showPasswordSetupDialog(context);
         } else {
-          Navigator.pushAndRemoveUntil(
-            context,
-            MaterialPageRoute(builder: (context) => const HomePage()),
-            (route) => false,
-          );
+          _continueAfterLogin();
         }
       } else if (response.data != null &&
           response.data!['requiresLinking'] == true) {
@@ -176,30 +180,36 @@ class _LoginPageState extends State<LoginPage> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: _surfaceSoft,
+        backgroundColor: AppColors.midnightSurfaceSoft,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: _border),
+          side: const BorderSide(color: AppColors.midnightBorder),
         ),
         title: const Text(
           'Account Already Exists',
-          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            color: AppColors.midnightTextPrimary,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         content: Text(
           'An account already exists with $email. Would you like to link your Google account for faster login?',
-          style: const TextStyle(color: _textSecondary, height: 1.45),
+          style: const TextStyle(
+            color: AppColors.midnightTextSecondary,
+            height: 1.45,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text(
               'Cancel',
-              style: TextStyle(color: _textSecondary),
+              style: TextStyle(color: AppColors.midnightTextSecondary),
             ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: _purple,
+              backgroundColor: AppColors.luxuryPurple,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -247,14 +257,17 @@ class _LoginPageState extends State<LoginPage> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: _surfaceSoft,
+          backgroundColor: AppColors.midnightSurfaceSoft,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
-            side: const BorderSide(color: _border),
+            side: const BorderSide(color: AppColors.midnightBorder),
           ),
           title: const Text(
             'Your YaaroX account is ready',
-            style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              color: AppColors.midnightTextPrimary,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -262,16 +275,21 @@ class _LoginPageState extends State<LoginPage> {
             children: [
               const Text(
                 'Would you like to set a password for backup login?',
-                style: TextStyle(color: _textSecondary, height: 1.4),
+                style: TextStyle(
+                  color: AppColors.midnightTextSecondary,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: pwdController,
                 obscureText: true,
-                style: const TextStyle(color: _textPrimary),
+                style: const TextStyle(color: AppColors.midnightTextPrimary),
                 decoration: InputDecoration(
                   labelText: 'New Password',
-                  labelStyle: const TextStyle(color: _textSecondary),
+                  labelStyle: const TextStyle(
+                    color: AppColors.midnightTextSecondary,
+                  ),
                   errorText: pwdError,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -292,12 +310,12 @@ class _LoginPageState extends State<LoginPage> {
               },
               child: const Text(
                 'Skip for Now',
-                style: TextStyle(color: _textSecondary),
+                style: TextStyle(color: AppColors.midnightTextSecondary),
               ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: _purple,
+                backgroundColor: AppColors.luxuryPurple,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -342,18 +360,24 @@ class _LoginPageState extends State<LoginPage> {
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: _surfaceSoft,
+        backgroundColor: AppColors.midnightSurfaceSoft,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: _border),
+          side: const BorderSide(color: AppColors.midnightBorder),
         ),
         title: const Text(
           'Google-Only Account',
-          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            color: AppColors.midnightTextPrimary,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         content: Text(
           message,
-          style: const TextStyle(color: _textSecondary, height: 1.45),
+          style: const TextStyle(
+            color: AppColors.midnightTextSecondary,
+            height: 1.45,
+          ),
         ),
         actions: [
           TextButton(
@@ -368,12 +392,12 @@ class _LoginPageState extends State<LoginPage> {
             },
             child: const Text(
               'Forgot Password',
-              style: TextStyle(color: _textSecondary),
+              style: TextStyle(color: AppColors.midnightTextSecondary),
             ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: _purple,
+              backgroundColor: AppColors.luxuryPurple,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -410,7 +434,7 @@ class _LoginPageState extends State<LoginPage> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: _surfaceSoft,
+      backgroundColor: AppColors.midnightSurfaceSoft,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -426,7 +450,7 @@ class _LoginPageState extends State<LoginPage> {
                 const Text(
                   'Language',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.midnightTextPrimary,
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
                   ),
@@ -439,14 +463,14 @@ class _LoginPageState extends State<LoginPage> {
                   title: const Text(
                     'English',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.midnightTextPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   trailing: currentLocale.languageCode == 'en'
                       ? const Icon(
                           Icons.check_circle_rounded,
-                          color: _purpleSoft,
+                          color: AppColors.midnightPurpleSoft,
                         )
                       : null,
                   onTap: () async {
@@ -463,7 +487,7 @@ class _LoginPageState extends State<LoginPage> {
                   title: const Text(
                     'हिन्दी',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.midnightTextPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -472,7 +496,7 @@ class _LoginPageState extends State<LoginPage> {
                           currentLocale.scriptCode != 'Latn'
                       ? const Icon(
                           Icons.check_circle_rounded,
-                          color: _purpleSoft,
+                          color: AppColors.midnightPurpleSoft,
                         )
                       : null,
                   onTap: () async {
@@ -489,20 +513,23 @@ class _LoginPageState extends State<LoginPage> {
                   title: const Text(
                     'Hinglish',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.midnightTextPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   subtitle: const Text(
                     'Hindi in English letters',
-                    style: TextStyle(color: _textSecondary, fontSize: 12),
+                    style: TextStyle(
+                      color: AppColors.midnightTextSecondary,
+                      fontSize: 12,
+                    ),
                   ),
                   trailing:
                       currentLocale.languageCode == 'hi' &&
                           currentLocale.scriptCode == 'Latn'
                       ? const Icon(
                           Icons.check_circle_rounded,
-                          color: _purpleSoft,
+                          color: AppColors.midnightPurpleSoft,
                         )
                       : null,
                   onTap: () async {
@@ -531,9 +558,9 @@ class _LoginPageState extends State<LoginPage> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: _surface,
+        color: AppColors.midnightSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _border),
+        border: Border.all(color: AppColors.midnightBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.24),
@@ -547,20 +574,27 @@ class _LoginPageState extends State<LoginPage> {
         obscureText: obscureText,
         keyboardType: keyboardType,
         style: const TextStyle(
-          color: _textPrimary,
+          color: AppColors.midnightTextPrimary,
           fontSize: 14,
           fontWeight: FontWeight.w600,
         ),
-        cursorColor: _purpleSoft,
+        cursorColor: AppColors.midnightPurpleSoft,
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: const TextStyle(color: _textSecondary, fontSize: 13),
+          labelStyle: const TextStyle(
+            color: AppColors.midnightTextSecondary,
+            fontSize: 13,
+          ),
           floatingLabelStyle: const TextStyle(
-            color: _purpleSoft,
+            color: AppColors.midnightPurpleSoft,
             fontSize: 13,
             fontWeight: FontWeight.w700,
           ),
-          prefixIcon: Icon(prefixIcon, color: _purpleSoft, size: 21),
+          prefixIcon: Icon(
+            prefixIcon,
+            color: AppColors.midnightPurpleSoft,
+            size: 21,
+          ),
           suffixIcon: suffixIcon,
           filled: true,
           fillColor: Colors.transparent,
@@ -574,7 +608,10 @@ class _LoginPageState extends State<LoginPage> {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(18),
-            borderSide: const BorderSide(color: _purple, width: 1.3),
+            borderSide: const BorderSide(
+              color: AppColors.luxuryPurple,
+              width: 1.3,
+            ),
           ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(18),
@@ -593,7 +630,7 @@ class _LoginPageState extends State<LoginPage> {
   }) {
     return Expanded(
       child: Material(
-        color: _surface,
+        color: AppColors.midnightSurface,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: loading ? null : onTap,
@@ -603,7 +640,7 @@ class _LoginPageState extends State<LoginPage> {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _border),
+              border: Border.all(color: AppColors.midnightBorder),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.20),
@@ -621,7 +658,7 @@ class _LoginPageState extends State<LoginPage> {
                     height: 22,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.3,
-                      color: _purpleSoft,
+                      color: AppColors.midnightPurpleSoft,
                     ),
                   )
                 else
@@ -632,7 +669,7 @@ class _LoginPageState extends State<LoginPage> {
                     title,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.midnightTextPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                     ),
@@ -650,28 +687,34 @@ class _LoginPageState extends State<LoginPage> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: _surfaceSoft,
+        backgroundColor: AppColors.midnightSurfaceSoft,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: _border),
+          side: const BorderSide(color: AppColors.midnightBorder),
         ),
         title: Text(
           title,
           style: const TextStyle(
-            color: _textPrimary,
+            color: AppColors.midnightTextPrimary,
             fontWeight: FontWeight.w800,
           ),
         ),
         content: Text(
           message,
-          style: const TextStyle(color: _textSecondary, height: 1.45),
+          style: const TextStyle(
+            color: AppColors.midnightTextSecondary,
+            height: 1.45,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(
               AppLocalizations.of(context)!.ok,
-              style: TextStyle(color: _purpleSoft, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: AppColors.midnightPurpleSoft,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -685,18 +728,18 @@ class _LoginPageState extends State<LoginPage> {
     return ScrollConfiguration(
       behavior: const _NoStretchScrollBehavior(),
       child: Scaffold(
-        backgroundColor: _background,
+        backgroundColor: AppColors.midnightBackground,
         body: Stack(
           children: [
             const Positioned(
               top: -110,
               right: -90,
-              child: _GlowOrb(size: 260, color: Color(0x338B5CF6)),
+              child: _GlowOrb(size: 260, color: AppColors.loginAccentOverlayIndigo),
             ),
             const Positioned(
               bottom: 90,
               left: -120,
-              child: _GlowOrb(size: 250, color: Color(0x22F4C86A)),
+              child: _GlowOrb(size: 250, color: AppColors.loginGlowOverlayGold),
             ),
             SafeArea(
               child: Column(
@@ -706,7 +749,7 @@ class _LoginPageState extends State<LoginPage> {
                     child: Row(
                       children: [
                         Material(
-                          color: _surface,
+                          color: AppColors.midnightSurface,
                           borderRadius: BorderRadius.circular(15),
                           child: InkWell(
                             onTap: () {
@@ -720,11 +763,13 @@ class _LoginPageState extends State<LoginPage> {
                               height: 44,
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(15),
-                                border: Border.all(color: _border),
+                                border: Border.all(
+                                  color: AppColors.midnightBorder,
+                                ),
                               ),
                               child: const Icon(
                                 Icons.arrow_back_ios_new_rounded,
-                                color: _textPrimary,
+                                color: AppColors.midnightTextPrimary,
                                 size: 19,
                               ),
                             ),
@@ -734,7 +779,7 @@ class _LoginPageState extends State<LoginPage> {
                         Text(
                           l10n.login,
                           style: const TextStyle(
-                            color: _textPrimary,
+                            color: AppColors.midnightTextPrimary,
                             fontSize: 21,
                             fontWeight: FontWeight.w800,
                           ),
@@ -762,14 +807,16 @@ class _LoginPageState extends State<LoginPage> {
                                     height: 58,
                                     decoration: BoxDecoration(
                                       gradient: const LinearGradient(
-                                        colors: [_purple, _purpleSoft],
+                                        colors: [
+                                          AppColors.luxuryPurple,
+                                          AppColors.midnightPurpleSoft,
+                                        ],
                                       ),
                                       borderRadius: BorderRadius.circular(19),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: _purple.withValues(
-                                            alpha: 0.35,
-                                          ),
+                                          color: AppColors.luxuryPurple
+                                              .withValues(alpha: 0.35),
                                           blurRadius: 24,
                                           offset: const Offset(0, 10),
                                         ),
@@ -783,7 +830,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ),
 
                                   Material(
-                                    color: _surface,
+                                    color: AppColors.midnightSurface,
                                     borderRadius: BorderRadius.circular(15),
                                     child: InkWell(
                                       onTap: _showLanguageSelector,
@@ -797,14 +844,17 @@ class _LoginPageState extends State<LoginPage> {
                                           borderRadius: BorderRadius.circular(
                                             15,
                                           ),
-                                          border: Border.all(color: _border),
+                                          border: Border.all(
+                                            color: AppColors.midnightBorder,
+                                          ),
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             const Icon(
                                               Icons.language_rounded,
-                                              color: _purpleSoft,
+                                              color:
+                                                  AppColors.midnightPurpleSoft,
                                               size: 20,
                                             ),
                                             const SizedBox(width: 7),
@@ -829,7 +879,8 @@ class _LoginPageState extends State<LoginPage> {
                                                 return 'English';
                                               }(),
                                               style: const TextStyle(
-                                                color: _textPrimary,
+                                                color: AppColors
+                                                    .midnightTextPrimary,
                                                 fontSize: 12.5,
                                                 fontWeight: FontWeight.w700,
                                               ),
@@ -837,7 +888,8 @@ class _LoginPageState extends State<LoginPage> {
                                             const SizedBox(width: 4),
                                             const Icon(
                                               Icons.keyboard_arrow_down_rounded,
-                                              color: _textSecondary,
+                                              color: AppColors
+                                                  .midnightTextSecondary,
                                               size: 18,
                                             ),
                                           ],
@@ -851,7 +903,7 @@ class _LoginPageState extends State<LoginPage> {
                               Text(
                                 l10n.welcomeBack,
                                 style: const TextStyle(
-                                  color: _textPrimary,
+                                  color: AppColors.midnightTextPrimary,
                                   fontSize: 30,
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: -0.8,
@@ -861,7 +913,7 @@ class _LoginPageState extends State<LoginPage> {
                               Text(
                                 l10n.signInToContinue,
                                 style: const TextStyle(
-                                  color: _textSecondary,
+                                  color: AppColors.midnightTextSecondary,
                                   fontSize: 13.5,
                                   height: 1.5,
                                 ),
@@ -871,9 +923,13 @@ class _LoginPageState extends State<LoginPage> {
                               Container(
                                 padding: const EdgeInsets.all(18),
                                 decoration: BoxDecoration(
-                                  color: _surface.withValues(alpha: 0.90),
+                                  color: AppColors.midnightSurface.withValues(
+                                    alpha: 0.90,
+                                  ),
                                   borderRadius: BorderRadius.circular(26),
-                                  border: Border.all(color: _border),
+                                  border: Border.all(
+                                    color: AppColors.midnightBorder,
+                                  ),
                                   boxShadow: [
                                     BoxShadow(
                                       color: Colors.black.withValues(
@@ -907,7 +963,8 @@ class _LoginPageState extends State<LoginPage> {
                                           isPasswordVisible
                                               ? Icons.visibility_rounded
                                               : Icons.visibility_off_rounded,
-                                          color: _textSecondary,
+                                          color:
+                                              AppColors.midnightTextSecondary,
                                           size: 21,
                                         ),
                                         onPressed: () {
@@ -934,7 +991,7 @@ class _LoginPageState extends State<LoginPage> {
                                         child: Text(
                                           l10n.forgotPassword,
                                           style: TextStyle(
-                                            color: _purpleSoft,
+                                            color: AppColors.midnightPurpleSoft,
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w700,
                                           ),
@@ -947,18 +1004,21 @@ class _LoginPageState extends State<LoginPage> {
                                         vertical: 6,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: _surfaceSoft,
+                                        color: AppColors.midnightSurfaceSoft,
                                         borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(color: _border),
+                                        border: Border.all(
+                                          color: AppColors.midnightBorder,
+                                        ),
                                       ),
                                       child: Row(
                                         children: [
                                           Checkbox(
                                             value: isNotRobot,
-                                            activeColor: _purple,
+                                            activeColor: AppColors.luxuryPurple,
                                             checkColor: Colors.white,
                                             side: const BorderSide(
-                                              color: _textSecondary,
+                                              color: AppColors
+                                                  .midnightTextSecondary,
                                             ),
                                             shape: RoundedRectangleBorder(
                                               borderRadius:
@@ -974,7 +1034,8 @@ class _LoginPageState extends State<LoginPage> {
                                             child: Text(
                                               l10n.iAmNotRobot,
                                               style: TextStyle(
-                                                color: _textPrimary,
+                                                color: AppColors
+                                                    .midnightTextPrimary,
                                                 fontSize: 13,
                                                 fontWeight: FontWeight.w600,
                                               ),
@@ -982,7 +1043,7 @@ class _LoginPageState extends State<LoginPage> {
                                           ),
                                           const Icon(
                                             Icons.verified_user_outlined,
-                                            color: _gold,
+                                            color: AppColors.midnightGold,
                                             size: 22,
                                           ),
                                         ],
@@ -995,16 +1056,18 @@ class _LoginPageState extends State<LoginPage> {
                                       child: DecoratedBox(
                                         decoration: BoxDecoration(
                                           gradient: const LinearGradient(
-                                            colors: [_purple, _purpleSoft],
+                                            colors: [
+                                              AppColors.luxuryPurple,
+                                              AppColors.midnightPurpleSoft,
+                                            ],
                                           ),
                                           borderRadius: BorderRadius.circular(
                                             17,
                                           ),
                                           boxShadow: [
                                             BoxShadow(
-                                              color: _purple.withValues(
-                                                alpha: 0.30,
-                                              ),
+                                              color: AppColors.luxuryPurple
+                                                  .withValues(alpha: 0.30),
                                               blurRadius: 20,
                                               offset: const Offset(0, 9),
                                             ),
@@ -1062,9 +1125,10 @@ class _LoginPageState extends State<LoginPage> {
                                           );
                                         },
                                         style: OutlinedButton.styleFrom(
-                                          foregroundColor: _textPrimary,
+                                          foregroundColor:
+                                              AppColors.midnightTextPrimary,
                                           side: const BorderSide(
-                                            color: _border,
+                                            color: AppColors.midnightBorder,
                                           ),
                                           shape: RoundedRectangleBorder(
                                             borderRadius: BorderRadius.circular(
@@ -1088,7 +1152,11 @@ class _LoginPageState extends State<LoginPage> {
                               const SizedBox(height: 24),
                               Row(
                                 children: [
-                                  Expanded(child: Divider(color: _border)),
+                                  Expanded(
+                                    child: Divider(
+                                      color: AppColors.midnightBorder,
+                                    ),
+                                  ),
                                   Padding(
                                     padding: EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -1096,13 +1164,17 @@ class _LoginPageState extends State<LoginPage> {
                                     child: Text(
                                       l10n.google,
                                       style: TextStyle(
-                                        color: _textSecondary,
+                                        color: AppColors.midnightTextSecondary,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),
-                                  Expanded(child: Divider(color: _border)),
+                                  Expanded(
+                                    child: Divider(
+                                      color: AppColors.midnightBorder,
+                                    ),
+                                  ),
                                 ],
                               ),
                               const SizedBox(height: 18),
@@ -1131,7 +1203,7 @@ class _LoginPageState extends State<LoginPage> {
                                       child: const Text(
                                         'Z',
                                         style: TextStyle(
-                                          color: Color(0xFFE53935),
+                                          color: AppColors.loginTextRed,
                                           fontSize: 18,
                                           fontWeight: FontWeight.w900,
                                         ),
@@ -1149,7 +1221,7 @@ class _LoginPageState extends State<LoginPage> {
                                     child: Text(
                                       l10n.dontHaveAccount,
                                       style: TextStyle(
-                                        color: _textSecondary,
+                                        color: AppColors.midnightTextSecondary,
                                         fontSize: 13,
                                       ),
                                     ),
@@ -1168,7 +1240,7 @@ class _LoginPageState extends State<LoginPage> {
                                       l10n.registerNow,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w800,
-                                        color: _purpleSoft,
+                                        color: AppColors.midnightPurpleSoft,
                                         fontSize: 13.5,
                                       ),
                                     ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class CameraControls extends StatefulWidget {
   const CameraControls({
@@ -49,11 +50,6 @@ class CameraControls extends StatefulWidget {
 
 class _CameraControlsState extends State<CameraControls>
     with SingleTickerProviderStateMixin {
-  static const Color _luxuryGold = Color(0xFFD9B56D);
-  static const Color _softGold = Color(0xFFF4D89B);
-  static const Color _deepBlack = Color(0xFF080A0D);
-  static const Color _surfaceBlack = Color(0xFF12151B);
-  static const Color _recordingRed = Color(0xFFFF4D58);
 
   late final AnimationController _recordingPulseController;
 
@@ -305,12 +301,12 @@ class _CameraControlsState extends State<CameraControls>
                 height: 50,
                 decoration: BoxDecoration(
                   color: isActive
-                      ? _luxuryGold.withValues(alpha: 0.17)
-                      : _surfaceBlack.withValues(alpha: 0.58),
+                      ? AppColors.cameraGold.withValues(alpha: 0.17)
+                      : AppColors.cameraSurfaceBlack.withValues(alpha: 0.58),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
                     color: isActive
-                        ? _luxuryGold.withValues(alpha: 0.42)
+                        ? AppColors.cameraGold.withValues(alpha: 0.42)
                         : Colors.white.withValues(alpha: 0.10),
                   ),
                   boxShadow: [
@@ -323,7 +319,7 @@ class _CameraControlsState extends State<CameraControls>
                 ),
                 child: Icon(
                   icon,
-                  color: isActive ? _softGold : Colors.white,
+                  color: isActive ? AppColors.cameraGoldSoft : Colors.white,
                   size: 23,
                 ),
               ),
@@ -353,10 +349,10 @@ class _CameraControlsState extends State<CameraControls>
                   vertical: 11,
                 ),
                 decoration: BoxDecoration(
-                  color: _surfaceBlack.withValues(alpha: 0.60),
+                  color: AppColors.cameraSurfaceBlack.withValues(alpha: 0.60),
                   borderRadius: BorderRadius.circular(100),
                   border: Border.all(
-                    color: _luxuryGold.withValues(alpha: 0.20),
+                    color: AppColors.cameraGold.withValues(alpha: 0.20),
                   ),
                   boxShadow: [
                     BoxShadow(
@@ -372,7 +368,7 @@ class _CameraControlsState extends State<CameraControls>
                   children: [
                     const Icon(
                       Icons.aspect_ratio_rounded,
-                      color: _softGold,
+                      color: AppColors.cameraGoldSoft,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
@@ -421,9 +417,11 @@ class _CameraControlsState extends State<CameraControls>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
         decoration: BoxDecoration(
-          color: _surfaceBlack.withValues(alpha: 0.78),
+          color: AppColors.cameraSurfaceBlack.withValues(alpha: 0.78),
           borderRadius: BorderRadius.circular(100),
-          border: Border.all(color: _recordingRed.withValues(alpha: 0.35)),
+          border: Border.all(
+            color: AppColors.cameraRecordingRed.withValues(alpha: 0.35),
+          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.24),
@@ -441,7 +439,7 @@ class _CameraControlsState extends State<CameraControls>
                 width: 9,
                 height: 9,
                 decoration: const BoxDecoration(
-                  color: _recordingRed,
+                  color: AppColors.cameraRecordingRed,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -483,14 +481,20 @@ class _CameraControlsState extends State<CameraControls>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         decoration: BoxDecoration(
-          color: _surfaceBlack.withValues(alpha: 0.76),
+          color: AppColors.cameraSurfaceBlack.withValues(alpha: 0.76),
           borderRadius: BorderRadius.circular(100),
-          border: Border.all(color: _luxuryGold.withValues(alpha: 0.24)),
+          border: Border.all(
+            color: AppColors.cameraGold.withValues(alpha: 0.24),
+          ),
         ),
         child: const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.check_circle_rounded, color: _softGold, size: 18),
+            Icon(
+              Icons.check_circle_rounded,
+              color: AppColors.cameraGoldSoft,
+              size: 18,
+            ),
             SizedBox(width: 8),
             Text(
               'Photo captured',
@@ -512,7 +516,7 @@ class _CameraControlsState extends State<CameraControls>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
         decoration: BoxDecoration(
-          color: _surfaceBlack.withValues(alpha: 0.62),
+          color: AppColors.cameraSurfaceBlack.withValues(alpha: 0.62),
           borderRadius: BorderRadius.circular(100),
           border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
           boxShadow: [
@@ -526,7 +530,11 @@ class _CameraControlsState extends State<CameraControls>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.touch_app_rounded, color: _softGold, size: 17),
+            const Icon(
+              Icons.touch_app_rounded,
+              color: AppColors.cameraGoldSoft,
+              size: 17,
+            ),
 
             const SizedBox(width: 8),
 
@@ -566,7 +574,7 @@ class _CameraControlsState extends State<CameraControls>
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFFF0D391), Color(0xFFD2A957)],
+                    colors: [AppColors.cameraControlsGradientLightGold, AppColors.cameraControlsGradientGold],
                   ),
                   borderRadius: BorderRadius.circular(100),
                   border: Border.all(
@@ -574,7 +582,7 @@ class _CameraControlsState extends State<CameraControls>
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: _luxuryGold.withValues(alpha: 0.28),
+                      color: AppColors.cameraGold.withValues(alpha: 0.28),
                       blurRadius: 22,
                       offset: const Offset(0, 10),
                     ),
@@ -586,7 +594,7 @@ class _CameraControlsState extends State<CameraControls>
                     Text(
                       'Next',
                       style: TextStyle(
-                        color: Color(0xFF19140B),
+                        color: AppColors.chatAccentDeepCharcoal,
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.1,
@@ -597,7 +605,7 @@ class _CameraControlsState extends State<CameraControls>
 
                     Icon(
                       Icons.arrow_forward_rounded,
-                      color: Color(0xFF19140B),
+                      color: AppColors.chatAccentDeepCharcoal,
                       size: 19,
                     ),
                   ],
@@ -623,9 +631,9 @@ class _CameraControlsState extends State<CameraControls>
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
               colors: [
-                _deepBlack.withValues(alpha: 0.98),
-                _deepBlack.withValues(alpha: 0.84),
-                _deepBlack.withValues(alpha: 0.24),
+                AppColors.cameraDeepBlack.withValues(alpha: 0.98),
+                AppColors.cameraDeepBlack.withValues(alpha: 0.84),
+                AppColors.cameraDeepBlack.withValues(alpha: 0.24),
                 Colors.transparent,
               ],
               stops: const [0, 0.46, 0.82, 1],
@@ -774,17 +782,17 @@ class _CameraControlsState extends State<CameraControls>
           color: Colors.transparent,
           border: Border.all(
             color: isRecordingState
-                ? _recordingRed
+                ? AppColors.cameraRecordingRed
                 : widget.isPhotoTaken
-                ? _luxuryGold
+                ? AppColors.cameraGold
                 : Colors.white,
             width: isRecordingState ? 4.5 : 4,
           ),
           boxShadow: [
             BoxShadow(
               color: isRecordingState
-                  ? _recordingRed.withValues(alpha: 0.34)
-                  : _luxuryGold.withValues(alpha: 0.13),
+                  ? AppColors.cameraRecordingRed.withValues(alpha: 0.34)
+                  : AppColors.cameraGold.withValues(alpha: 0.13),
               blurRadius: isRecordingState ? 28 : 20,
               spreadRadius: isRecordingState ? 3 : 0,
             ),
@@ -795,9 +803,9 @@ class _CameraControlsState extends State<CameraControls>
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             color: isRecordingState
-                ? _recordingRed
+                ? AppColors.cameraRecordingRed
                 : widget.isPhotoTaken
-                ? _luxuryGold
+                ? AppColors.cameraGold
                 : Colors.white,
             shape: isRecordingState ? BoxShape.rectangle : BoxShape.circle,
             borderRadius: isRecordingState ? BorderRadius.circular(19) : null,
@@ -808,7 +816,7 @@ class _CameraControlsState extends State<CameraControls>
                 ? const Icon(
                     Icons.refresh_rounded,
                     key: ValueKey('retake'),
-                    color: Color(0xFF17130B),
+                    color: AppColors.cameraControlsIconDeepBlack,
                     size: 31,
                   )
                 : isRecordingState
@@ -901,12 +909,12 @@ class _CameraControlsState extends State<CameraControls>
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: isSelected
-                ? _luxuryGold.withValues(alpha: 0.16)
+                ? AppColors.cameraGold.withValues(alpha: 0.16)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(100),
             border: Border.all(
               color: isSelected
-                  ? _luxuryGold.withValues(alpha: 0.24)
+                  ? AppColors.cameraGold.withValues(alpha: 0.24)
                   : Colors.transparent,
             ),
           ),
@@ -919,7 +927,7 @@ class _CameraControlsState extends State<CameraControls>
                 height: isSelected ? 5 : 0,
                 margin: EdgeInsets.only(right: isSelected ? 7 : 0),
                 decoration: const BoxDecoration(
-                  color: _softGold,
+                  color: AppColors.cameraGoldSoft,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -928,7 +936,7 @@ class _CameraControlsState extends State<CameraControls>
                 label,
                 style: TextStyle(
                   color: isSelected
-                      ? _softGold
+                      ? AppColors.cameraGoldSoft
                       : Colors.white.withValues(alpha: 0.56),
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
@@ -951,9 +959,11 @@ class _CameraControlsState extends State<CameraControls>
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 13),
             decoration: BoxDecoration(
-              color: _surfaceBlack.withValues(alpha: 0.90),
+              color: AppColors.cameraSurfaceBlack.withValues(alpha: 0.90),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _luxuryGold.withValues(alpha: 0.20)),
+              border: Border.all(
+                color: AppColors.cameraGold.withValues(alpha: 0.20),
+              ),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.34),
@@ -970,8 +980,8 @@ class _CameraControlsState extends State<CameraControls>
                   height: 19,
                   child: CircularProgressIndicator(
                     strokeWidth: 2.1,
-                    color: _luxuryGold,
-                    backgroundColor: Color(0x22FFFFFF),
+                    color: AppColors.cameraGold,
+                    backgroundColor: AppColors.cameraControlsBackgroundOverlayWhite,
                   ),
                 ),
 

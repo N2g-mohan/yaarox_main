@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'challenge_category_detail_screen.dart';
 import '../../../Api_services/challenge_category_service.dart';
 import '../widgets/user_header_widget.dart';
@@ -45,7 +46,7 @@ class _AllChallengeCategoriesPageState
     }).toList();
 
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0E),
+      backgroundColor: AppColors.storyViewerAccentDeepBlack,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -63,13 +64,13 @@ class _AllChallengeCategoriesPageState
               child: _isLoading
                   ? const Center(
                       child: CircularProgressIndicator(
-                        color: Color(0xFF7C4DFF),
+                        color: AppColors.challengeAccentPurple,
                       ),
                     )
                   : RefreshIndicator(
                       onRefresh: _loadCategories,
-                      color: const Color(0xFF7C4DFF),
-                      backgroundColor: const Color(0xFF14161F),
+                      color: AppColors.challengeAccentPurple,
+                      backgroundColor: AppColors.challengeCategoriesBackgroundDeepCharcoal,
                       child: SingleChildScrollView(
                         physics: const AlwaysScrollableScrollPhysics(
                           parent: BouncingScrollPhysics(),
@@ -134,10 +135,10 @@ class _AllChallengeCategoriesPageState
                   width: 38,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF14161F),
+                    color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: const Color(0xFF232636),
+                      color: AppColors.challengeCategoriesBorderDarkBlueShade3,
                       width: 1,
                     ),
                   ),
@@ -173,15 +174,15 @@ class _AllChallengeCategoriesPageState
         height: 46,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: const Color(0xFF12141D),
+          color: AppColors.challengeCategoriesAccentDeepCharcoalShade2,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFF1E2232), width: 1),
+          border: Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade2, width: 1),
         ),
         child: Row(
           children: [
             const Icon(
               Icons.search_rounded,
-              color: Color(0xFF727485),
+              color: AppColors.challengeCategoriesIconBlue,
               size: 20,
             ),
             const SizedBox(width: 10),
@@ -190,7 +191,7 @@ class _AllChallengeCategoriesPageState
                 style: const TextStyle(color: Colors.white, fontSize: 13),
                 decoration: const InputDecoration(
                   hintText: 'Search categories or challenges...',
-                  hintStyle: TextStyle(color: Color(0xFF55576A), fontSize: 13),
+                  hintStyle: TextStyle(color: AppColors.challengeCategoriesTextBlue, fontSize: 13),
                   border: InputBorder.none,
                   isDense: true,
                 ),
@@ -206,7 +207,7 @@ class _AllChallengeCategoriesPageState
                 onTap: () => setState(() => _searchQuery = ''),
                 child: const Icon(
                   Icons.close_rounded,
-                  color: Color(0xFF727485),
+                  color: AppColors.challengeCategoriesIconBlue,
                   size: 18,
                 ),
               ),
@@ -234,7 +235,7 @@ class _AllChallengeCategoriesPageState
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: const Color(0xFF12141D),
+          color: AppColors.challengeCategoriesAccentDeepCharcoalShade2,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: cat.primaryColor.withValues(alpha: 0.3),
@@ -273,14 +274,14 @@ class _AllChallengeCategoriesPageState
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF1B1D2C),
+                    color: AppColors.challengeCategoriesAccentDarkCharcoal,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
                     children: [
                       const Icon(
                         Icons.star_rounded,
-                        color: Color(0xFFFFD54F),
+                        color: AppColors.challengeCategoriesIconLightGold,
                         size: 13,
                       ),
                       const SizedBox(width: 3),
@@ -382,8 +383,8 @@ class _AllChallengeCategoriesPageState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: const BoxDecoration(
-        color: Color(0xFF10111A),
-        border: Border(top: BorderSide(color: Color(0xFF1E2030), width: 1)),
+        color: AppColors.challengeCategoriesAccentDeepCharcoalShade1,
+        border: Border(top: BorderSide(color: AppColors.challengeCategoriesBorderDarkBlueShade1, width: 1)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -406,8 +407,8 @@ class _AllChallengeCategoriesPageState
                 Icon(
                   items[i]['icon'] as IconData,
                   color: isActive
-                      ? const Color(0xFF7C4DFF)
-                      : const Color(0xFF444466),
+                      ? AppColors.challengeAccentPurple
+                      : AppColors.challengeCategoriesAccentMutedBlue,
                   size: 22,
                 ),
                 const SizedBox(height: 3),
@@ -415,8 +416,8 @@ class _AllChallengeCategoriesPageState
                   items[i]['label'] as String,
                   style: TextStyle(
                     color: isActive
-                        ? const Color(0xFF7C4DFF)
-                        : const Color(0xFF444466),
+                        ? AppColors.challengeAccentPurple
+                        : AppColors.challengeCategoriesAccentMutedBlue,
                     fontSize: 9.5,
                     fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
                   ),

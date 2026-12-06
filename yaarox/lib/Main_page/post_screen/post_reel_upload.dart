@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../Repositories/story_local_store.dart';
 
@@ -26,11 +27,6 @@ class _PostPageState extends State<PostPage>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final CameraManager _cameraManager;
   late final AnimationController _recordingAnimationController;
-
-  static const Color _luxuryGold = Color(0xFFD9B56D);
-  static const Color _softGold = Color(0xFFF4D89B);
-  static const Color _deepBlack = Color(0xFF080A0D);
-  static const Color _surfaceBlack = Color(0xFF12151B);
 
   @override
   void initState() {
@@ -252,9 +248,9 @@ class _PostPageState extends State<PostPage>
       builder: (sheetContext) {
         return Container(
           decoration: const BoxDecoration(
-            color: _surfaceBlack,
+            color: AppColors.cameraSurfaceBlack,
             borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-            border: Border(top: BorderSide(color: Color(0x33D9B56D))),
+            border: Border(top: BorderSide(color: AppColors.postUploadBorderOverlayGold)),
           ),
           child: SafeArea(
             top: false,
@@ -312,9 +308,9 @@ class _PostPageState extends State<PostPage>
     bool isDestructive = false,
   }) {
     final itemColor = isDestructive
-        ? const Color(0xFFFF7676)
+        ? AppColors.postUploadAccentRed
         : isActive
-        ? _softGold
+        ? AppColors.cameraGoldSoft
         : Colors.white;
 
     return Material(
@@ -329,7 +325,7 @@ class _PostPageState extends State<PostPage>
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: isActive
-                  ? _luxuryGold.withValues(alpha: 0.30)
+                  ? AppColors.cameraGold.withValues(alpha: 0.30)
                   : Colors.white.withValues(alpha: 0.07),
             ),
           ),
@@ -340,9 +336,9 @@ class _PostPageState extends State<PostPage>
                 height: 46,
                 decoration: BoxDecoration(
                   color: isDestructive
-                      ? const Color(0xFFFF7676).withValues(alpha: 0.10)
+                      ? AppColors.postUploadAccentRed.withValues(alpha: 0.10)
                       : isActive
-                      ? _luxuryGold.withValues(alpha: 0.15)
+                      ? AppColors.cameraGold.withValues(alpha: 0.15)
                       : Colors.white.withValues(alpha: 0.055),
                   borderRadius: BorderRadius.circular(15),
                 ),
@@ -367,7 +363,7 @@ class _PostPageState extends State<PostPage>
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        color: Color(0xFF858B96),
+                        color: AppColors.postUploadTextGrayShade1,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w400,
                       ),
@@ -386,19 +382,21 @@ class _PostPageState extends State<PostPage>
                   ),
                   decoration: BoxDecoration(
                     color: isActive
-                        ? _luxuryGold.withValues(alpha: 0.14)
+                        ? AppColors.cameraGold.withValues(alpha: 0.14)
                         : Colors.white.withValues(alpha: 0.055),
                     borderRadius: BorderRadius.circular(100),
                     border: Border.all(
                       color: isActive
-                          ? _luxuryGold.withValues(alpha: 0.23)
+                          ? AppColors.cameraGold.withValues(alpha: 0.23)
                           : Colors.white.withValues(alpha: 0.06),
                     ),
                   ),
                   child: Text(
                     trailingText,
                     style: TextStyle(
-                      color: isActive ? _softGold : const Color(0xFFC8CBD1),
+                      color: isActive
+                          ? AppColors.cameraGoldSoft
+                          : AppColors.postUploadAccentLightGray,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.6,
@@ -408,7 +406,7 @@ class _PostPageState extends State<PostPage>
               else
                 const Icon(
                   Icons.chevron_right_rounded,
-                  color: Color(0xFF666C77),
+                  color: AppColors.postUploadIconGray,
                   size: 24,
                 ),
             ],
@@ -441,7 +439,7 @@ class _PostPageState extends State<PostPage>
         if (manager.isCameraSwitching ||
             controller == null ||
             !controller.value.isInitialized) {
-          return const ColoredBox(color: _deepBlack);
+          return const ColoredBox(color: AppColors.cameraDeepBlack);
         }
 
         return CameraPreviewWidget(
@@ -542,10 +540,10 @@ class _PostPageState extends State<PostPage>
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             decoration: BoxDecoration(
-              color: const Color(0xFF121317).withValues(alpha: 0.82),
+              color: AppColors.postUploadAccentDeepBlack.withValues(alpha: 0.82),
               borderRadius: BorderRadius.circular(100),
               border: Border.all(
-                color: const Color(0xFFFF5454).withValues(alpha: 0.35),
+                color: AppColors.postUploadBorderRed.withValues(alpha: 0.35),
               ),
               boxShadow: [
                 BoxShadow(
@@ -564,7 +562,7 @@ class _PostPageState extends State<PostPage>
                     width: 8,
                     height: 8,
                     decoration: const BoxDecoration(
-                      color: Color(0xFFFF5454),
+                      color: AppColors.postUploadBorderRed,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -601,15 +599,17 @@ class _PostPageState extends State<PostPage>
     return Positioned.fill(
       child: IgnorePointer(
         child: ColoredBox(
-          color: _deepBlack,
+          color: AppColors.cameraDeepBlack,
           child: Center(
             child: Container(
               width: 86,
               height: 86,
               decoration: BoxDecoration(
-                color: _surfaceBlack,
+                color: AppColors.cameraSurfaceBlack,
                 borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: _luxuryGold.withValues(alpha: 0.20)),
+                border: Border.all(
+                  color: AppColors.cameraGold.withValues(alpha: 0.20),
+                ),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.38),
@@ -622,8 +622,8 @@ class _PostPageState extends State<PostPage>
                 padding: EdgeInsets.all(28),
                 child: CircularProgressIndicator(
                   strokeWidth: 2.2,
-                  color: _luxuryGold,
-                  backgroundColor: Color(0x22FFFFFF),
+                  color: AppColors.cameraGold,
+                  backgroundColor: AppColors.cameraControlsBackgroundOverlayWhite,
                 ),
               ),
             ),
@@ -640,14 +640,14 @@ class _PostPageState extends State<PostPage>
 
     return Positioned.fill(
       child: Container(
-        color: _deepBlack.withValues(alpha: 0.92),
+        color: AppColors.cameraDeepBlack.withValues(alpha: 0.92),
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 28),
         child: Container(
           constraints: const BoxConstraints(maxWidth: 380),
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: _surfaceBlack,
+            color: AppColors.cameraSurfaceBlack,
             borderRadius: BorderRadius.circular(28),
             border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
             boxShadow: [
@@ -665,15 +665,15 @@ class _PostPageState extends State<PostPage>
                 width: 66,
                 height: 66,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF7676).withValues(alpha: 0.10),
+                  color: AppColors.postUploadAccentRed.withValues(alpha: 0.10),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: const Color(0xFFFF7676).withValues(alpha: 0.18),
+                    color: AppColors.postUploadAccentRed.withValues(alpha: 0.18),
                   ),
                 ),
                 child: const Icon(
                   Icons.camera_alt_outlined,
-                  color: Color(0xFFFF8A8A),
+                  color: AppColors.postUploadIconRed,
                   size: 29,
                 ),
               ),
@@ -697,7 +697,7 @@ class _PostPageState extends State<PostPage>
                 manager.errorMessage!,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Color(0xFF969CA7),
+                  color: AppColors.postUploadTextGrayShade2,
                   fontSize: 13.5,
                   height: 1.5,
                 ),
@@ -714,8 +714,8 @@ class _PostPageState extends State<PostPage>
                   label: const Text('Try Again'),
                   style: ElevatedButton.styleFrom(
                     elevation: 0,
-                    backgroundColor: _luxuryGold,
-                    foregroundColor: const Color(0xFF18130A),
+                    backgroundColor: AppColors.cameraGold,
+                    foregroundColor: AppColors.postUploadForegroundDeepCharcoal,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
@@ -738,7 +738,7 @@ class _PostPageState extends State<PostPage>
     final manager = _cameraManager;
 
     return Scaffold(
-      backgroundColor: _deepBlack,
+      backgroundColor: AppColors.cameraDeepBlack,
       body: ClipRect(
         child: Stack(
           fit: StackFit.expand,

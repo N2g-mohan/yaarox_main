@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import '../../../Api_services/challenge_category_service.dart';
 import '../../../Api_services/challenge_service.dart';
 import '../widgets/user_header_widget.dart';
@@ -70,8 +71,12 @@ class _ChallengeCategoryDetailScreenState
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(res.data?['alreadyJoined'] == true ? 'Already participating in ${c.title}' : 'Joined: ${c.title} 🎉'),
-          backgroundColor: const Color(0xFF1E1F2E),
+          content: Text(
+            res.data?['alreadyJoined'] == true
+                ? 'Already participating in ${c.title}'
+                : 'Joined: ${c.title} 🎉',
+          ),
+          backgroundColor: AppColors.challengeCategoryDetailBackgroundDarkCharcoal,
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),
@@ -81,7 +86,7 @@ class _ChallengeCategoryDetailScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(res.error ?? 'Failed to join challenge'),
-          backgroundColor: const Color(0xFFE53935),
+          backgroundColor: AppColors.loginTextRed,
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),
@@ -93,29 +98,32 @@ class _ChallengeCategoryDetailScreenState
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        backgroundColor: Color(0xFF090A0E),
+        backgroundColor: AppColors.storyViewerAccentDeepBlack,
         body: Center(
-          child: CircularProgressIndicator(color: Color(0xFF7C4DFF)),
+          child: CircularProgressIndicator(color: AppColors.challengeAccentPurple),
         ),
       );
     }
 
     if (_error != null || _result == null) {
       return Scaffold(
-        backgroundColor: const Color(0xFF090A0E),
+        backgroundColor: AppColors.storyViewerAccentDeepBlack,
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(
                 Icons.wifi_off_rounded,
-                color: Color(0xFF444466),
+                color: AppColors.challengeCategoriesAccentMutedBlue,
                 size: 52,
               ),
               const SizedBox(height: 14),
               Text(
                 _error ?? 'Something went wrong',
-                style: const TextStyle(color: Color(0xFF888AAA), fontSize: 14),
+                style: const TextStyle(
+                  color: AppColors.challengeCategoryDetailTextBlueShade2,
+                  fontSize: 14,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
@@ -124,7 +132,7 @@ class _ChallengeCategoryDetailScreenState
                 icon: const Icon(Icons.refresh_rounded),
                 label: const Text('Retry'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF7C4DFF),
+                  backgroundColor: AppColors.challengeAccentPurple,
                 ),
               ),
             ],
@@ -138,7 +146,7 @@ class _ChallengeCategoryDetailScreenState
     final ongoing = _result!.ongoingChallenges;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0E),
+      backgroundColor: AppColors.storyViewerAccentDeepBlack,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -151,7 +159,7 @@ class _ChallengeCategoryDetailScreenState
               child: RefreshIndicator(
                 onRefresh: _fetchData,
                 color: data.primaryColor,
-                backgroundColor: const Color(0xFF14161F),
+                backgroundColor: AppColors.challengeCategoriesBackgroundDeepCharcoal,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(
                     parent: BouncingScrollPhysics(),
@@ -219,9 +227,9 @@ class _ChallengeCategoryDetailScreenState
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: const Color(0xFF14161F),
+                color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF232636), width: 1),
+                border: Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade3, width: 1),
               ),
               child: const Icon(
                 Icons.arrow_back_ios_new_rounded,
@@ -342,14 +350,14 @@ class _ChallengeCategoryDetailScreenState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: const Color(0xFF14161F),
+        color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF232636), width: 1),
+        border: Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade3, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: const Color(0xFF7C4DFF), size: 13),
+          Icon(icon, color: AppColors.challengeAccentPurple, size: 13),
           const SizedBox(width: 5),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -364,7 +372,10 @@ class _ChallengeCategoryDetailScreenState
               ),
               Text(
                 label,
-                style: const TextStyle(color: Color(0xFF666888), fontSize: 9),
+                style: const TextStyle(
+                  color: AppColors.challengeCategoryDetailTextBlueShade1,
+                  fontSize: 9,
+                ),
               ),
             ],
           ),
@@ -440,12 +451,12 @@ class _ChallengeCategoryDetailScreenState
               margin: const EdgeInsets.only(right: 12),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFF10111A),
+                color: AppColors.challengeCategoriesAccentDeepCharcoalShade1,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: isJoined
                       ? data.primaryColor.withValues(alpha: 0.6)
-                      : const Color(0xFF1E2030),
+                      : AppColors.challengeCategoriesBorderDarkBlueShade1,
                   width: 1.2,
                 ),
                 boxShadow: isJoined
@@ -490,14 +501,14 @@ class _ChallengeCategoryDetailScreenState
                     children: [
                       const Icon(
                         Icons.stars_rounded,
-                        color: Color(0xFFFFD54F),
+                        color: AppColors.challengeCategoriesIconLightGold,
                         size: 12,
                       ),
                       const SizedBox(width: 3),
                       Text(
                         '${c.tokenReward} ROX',
                         style: const TextStyle(
-                          color: Color(0xFFFFD54F),
+                          color: AppColors.challengeCategoriesIconLightGold,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -564,12 +575,12 @@ class _ChallengeCategoryDetailScreenState
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFF10111A),
+                color: AppColors.challengeCategoriesAccentDeepCharcoalShade1,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: isJoined
                       ? data.primaryColor.withValues(alpha: 0.5)
-                      : const Color(0xFF1E2030),
+                      : AppColors.challengeCategoriesBorderDarkBlueShade1,
                   width: 1,
                 ),
               ),
@@ -586,7 +597,11 @@ class _ChallengeCategoryDetailScreenState
                         width: 1,
                       ),
                     ),
-                    child: Icon(c.iconData, color: data.secondaryColor, size: 22),
+                    child: Icon(
+                      c.iconData,
+                      color: data.secondaryColor,
+                      size: 22,
+                    ),
                   ),
                   const SizedBox(width: 12),
 
@@ -608,21 +623,24 @@ class _ChallengeCategoryDetailScreenState
                             c.description,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Color(0xFF888AAA), fontSize: 11),
+                            style: const TextStyle(
+                              color: AppColors.challengeCategoryDetailTextBlueShade2,
+                              fontSize: 11,
+                            ),
                           ),
                         const SizedBox(height: 4),
                         Row(
                           children: [
                             const Icon(
                               Icons.stars_rounded,
-                              color: Color(0xFFFFD54F),
+                              color: AppColors.challengeCategoriesIconLightGold,
                               size: 12,
                             ),
                             const SizedBox(width: 3),
                             Text(
                               '${c.tokenReward} ROX',
                               style: const TextStyle(
-                                color: Color(0xFFFFD54F),
+                                color: AppColors.challengeCategoriesIconLightGold,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -630,14 +648,14 @@ class _ChallengeCategoryDetailScreenState
                             const SizedBox(width: 6),
                             const Icon(
                               Icons.bolt_rounded,
-                              color: Color(0xFFA58DFF),
+                              color: AppColors.homeLuxuryPurpleLight,
                               size: 12,
                             ),
                             const SizedBox(width: 2),
                             Text(
                               '${c.xpReward} XP',
                               style: const TextStyle(
-                                color: Color(0xFFA58DFF),
+                                color: AppColors.homeLuxuryPurpleLight,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -664,7 +682,7 @@ class _ChallengeCategoryDetailScreenState
                               : Icons.bookmark_border_rounded,
                           color: isBookmarked
                               ? data.primaryColor
-                              : const Color(0xFF444466),
+                              : AppColors.challengeCategoriesAccentMutedBlue,
                           size: 20,
                         ),
                       ),
@@ -685,7 +703,9 @@ class _ChallengeCategoryDetailScreenState
                           child: Text(
                             isJoined ? 'Joined' : 'Join',
                             style: TextStyle(
-                              color: isJoined ? Colors.white : data.primaryColor,
+                              color: isJoined
+                                  ? Colors.white
+                                  : data.primaryColor,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                             ),
@@ -705,12 +725,12 @@ class _ChallengeCategoryDetailScreenState
 
   Widget _buildDifficultyChip(String difficulty) {
     final colors = {
-      'easy': const Color(0xFF4CAF50),
-      'medium': const Color(0xFFFF9800),
-      'hard': const Color(0xFFFF5252),
-      'expert': const Color(0xFFF05AB9),
+      'easy': AppColors.challengeCategoryDetailAccentGreen,
+      'medium': AppColors.socialCategoryPrimaryOrange,
+      'hard': AppColors.socialSpreadPositivityPopularAccentRed,
+      'expert': AppColors.homeLuxuryPink,
     };
-    final c = colors[difficulty.toLowerCase()] ?? const Color(0xFF888AAA);
+    final c = colors[difficulty.toLowerCase()] ?? AppColors.challengeCategoryDetailTextBlueShade2;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
@@ -738,8 +758,10 @@ class _ChallengeCategoryDetailScreenState
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: const BoxDecoration(
-        color: Color(0xFF10111A),
-        border: Border(top: BorderSide(color: Color(0xFF1E2030), width: 1)),
+        color: AppColors.challengeCategoriesAccentDeepCharcoalShade1,
+        border: Border(
+          top: BorderSide(color: AppColors.challengeCategoriesBorderDarkBlueShade1, width: 1),
+        ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -762,8 +784,8 @@ class _ChallengeCategoryDetailScreenState
                 Icon(
                   items[i]['icon'] as IconData,
                   color: isActive
-                      ? const Color(0xFF7C4DFF)
-                      : const Color(0xFF444466),
+                      ? AppColors.challengeAccentPurple
+                      : AppColors.challengeCategoriesAccentMutedBlue,
                   size: 22,
                 ),
                 const SizedBox(height: 3),
@@ -771,8 +793,8 @@ class _ChallengeCategoryDetailScreenState
                   items[i]['label'] as String,
                   style: TextStyle(
                     color: isActive
-                        ? const Color(0xFF7C4DFF)
-                        : const Color(0xFF444466),
+                        ? AppColors.challengeAccentPurple
+                        : AppColors.challengeCategoriesAccentMutedBlue,
                     fontSize: 9.5,
                     fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
                   ),

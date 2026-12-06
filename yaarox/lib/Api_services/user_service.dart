@@ -17,6 +17,18 @@ class UserService {
 
   final String _baseUrl = '$baseUrl/auth';
 
+  String _responseError(http.Response response, String fallback) {
+    try {
+      final data = jsonDecode(response.body);
+      if (data is Map && data['error'] != null) {
+        return data['error'].toString();
+      }
+    } on FormatException {
+      // Use the status-aware fallback when the server does not return JSON.
+    }
+    return '$fallback (${response.statusCode})';
+  }
+
   /// ✅ GET USER BY ID
   Future<ApiResponse<Map<String, dynamic>>> getUserById(
     String userId, {
@@ -182,7 +194,9 @@ class UserService {
       }
 
       final response = await http.get(
-        Uri.parse('$_baseUrl/search/users?query=$query'),
+        Uri.parse(
+          '$_baseUrl/search/users',
+        ).replace(queryParameters: {'query': query.trim()}),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
@@ -205,7 +219,11 @@ class UserService {
         final users = List<Map<String, dynamic>>.from(data['users'] ?? []);
         return ApiResponse(success: true, data: users);
       } else {
-        return ApiResponse(success: false, error: 'Search failed');
+        return ApiResponse(
+          success: false,
+          error: _responseError(response, 'Search failed'),
+          statusCode: response.statusCode,
+        );
       }
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
@@ -229,7 +247,11 @@ class UserService {
         );
         return ApiResponse(success: true, data: followers);
       } else {
-        return ApiResponse(success: false, error: 'Failed to fetch followers');
+        return ApiResponse(
+          success: false,
+          error: _responseError(response, 'Failed to fetch followers'),
+          statusCode: response.statusCode,
+        );
       }
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
@@ -253,7 +275,11 @@ class UserService {
         );
         return ApiResponse(success: true, data: following);
       } else {
-        return ApiResponse(success: false, error: 'Failed to fetch following');
+        return ApiResponse(
+          success: false,
+          error: _responseError(response, 'Failed to fetch following'),
+          statusCode: response.statusCode,
+        );
       }
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');

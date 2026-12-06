@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:http/http.dart' as http;
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -152,10 +153,10 @@ class _LegalPageState extends State<LegalPage> {
         if (!didPop) await _handleBack();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF090A0D),
+        backgroundColor: AppColors.charcoalBackground,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF121318),
-          foregroundColor: const Color(0xFFF6F2E8),
+          backgroundColor: AppColors.charcoalSurface,
+          foregroundColor: AppColors.charcoalTextPrimary,
           title: Text(widget.document.title),
         ),
         body: Stack(
@@ -167,8 +168,8 @@ class _LegalPageState extends State<LegalPage> {
                 alignment: Alignment.topCenter,
                 child: LinearProgressIndicator(
                   value: _progress == 0 ? null : _progress / 100,
-                  color: const Color(0xFFD7B46A),
-                  backgroundColor: const Color(0xFF181A20),
+                  color: AppColors.charcoalGold,
+                  backgroundColor: AppColors.charcoalSurfaceSoft,
                 ),
               ),
             if (_error case final error?)
@@ -181,7 +182,9 @@ class _LegalPageState extends State<LegalPage> {
                       Text(
                         error,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Color(0xFFF6F2E8)),
+                        style: const TextStyle(
+                          color: AppColors.charcoalTextPrimary,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       OutlinedButton(

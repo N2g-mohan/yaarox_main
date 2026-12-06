@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:video_player/video_player.dart';
 import '../../Api_services/reel_service.dart';
 import 'reel_edit_page.dart';
@@ -266,7 +267,7 @@ class _ReelDetailPageState extends State<ReelDetailPage> {
                               ),
                               label: const Text('Cut Reel'),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF4F8CFF),
+                                backgroundColor: AppColors.luxuryBlue,
                                 foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),

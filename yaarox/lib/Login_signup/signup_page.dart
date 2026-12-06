@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:flutter/gestures.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../Api_services/auth_service.dart';
@@ -12,15 +13,6 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
-  static const Color _background = Color(0xFF070A13);
-  static const Color _surface = Color(0xFF111625);
-  static const Color _surfaceSoft = Color(0xFF171D30);
-  static const Color _purple = Color(0xFF8B5CF6);
-  static const Color _purpleSoft = Color(0xFFA78BFA);
-  // static const Color _gold = Color(0xFFF4C86A);
-  static const Color _textPrimary = Color(0xFFF8F8FC);
-  static const Color _textSecondary = Color(0xFFA7AEC0);
-  static const Color _border = Color(0xFF283046);
 
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
@@ -150,10 +142,12 @@ class _RegisterPageState extends State<RegisterPage> {
       children: [
         Container(
           decoration: BoxDecoration(
-            color: _surface,
+            color: AppColors.midnightSurface,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: errorText != null ? Colors.redAccent : _border,
+              color: errorText != null
+                  ? Colors.redAccent
+                  : AppColors.midnightBorder,
             ),
             boxShadow: [
               BoxShadow(
@@ -170,20 +164,27 @@ class _RegisterPageState extends State<RegisterPage> {
             obscureText: obscureText,
             keyboardType: keyboardType,
             style: const TextStyle(
-              color: _textPrimary,
+              color: AppColors.midnightTextPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
-            cursorColor: _purpleSoft,
+            cursorColor: AppColors.midnightPurpleSoft,
             decoration: InputDecoration(
               labelText: label,
-              labelStyle: const TextStyle(color: _textSecondary, fontSize: 13),
+              labelStyle: const TextStyle(
+                color: AppColors.midnightTextSecondary,
+                fontSize: 13,
+              ),
               floatingLabelStyle: const TextStyle(
-                color: _purpleSoft,
+                color: AppColors.midnightPurpleSoft,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
-              prefixIcon: Icon(prefixIcon, color: _purpleSoft, size: 21),
+              prefixIcon: Icon(
+                prefixIcon,
+                color: AppColors.midnightPurpleSoft,
+                size: 21,
+              ),
               suffixIcon: suffixIcon,
               filled: true,
               fillColor: Colors.transparent,
@@ -198,7 +199,9 @@ class _RegisterPageState extends State<RegisterPage> {
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(18),
                 borderSide: BorderSide(
-                  color: errorText != null ? Colors.redAccent : _purple,
+                  color: errorText != null
+                      ? Colors.redAccent
+                      : AppColors.luxuryPurple,
                   width: 1.3,
                 ),
               ),
@@ -304,9 +307,12 @@ class _RegisterPageState extends State<RegisterPage> {
       margin: const EdgeInsets.only(top: 8, bottom: 4),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: _surfaceSoft,
+        color: AppColors.midnightSurfaceSoft,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _purple.withValues(alpha: 0.4), width: 1.2),
+        border: Border.all(
+          color: AppColors.luxuryPurple.withValues(alpha: 0.4),
+          width: 1.2,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.25),
@@ -320,12 +326,16 @@ class _RegisterPageState extends State<RegisterPage> {
         children: [
           const Row(
             children: [
-              Icon(Icons.shield_outlined, color: _purpleSoft, size: 16),
+              Icon(
+                Icons.shield_outlined,
+                color: AppColors.midnightPurpleSoft,
+                size: 16,
+              ),
               SizedBox(width: 6),
               Text(
                 'Password Rules / Niyam:',
                 style: TextStyle(
-                  color: _purpleSoft,
+                  color: AppColors.midnightPurpleSoft,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -357,7 +367,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 : Icons.radio_button_unchecked_rounded,
             color: isSatisfied
                 ? Colors.greenAccent
-                : _textSecondary.withValues(alpha: 0.6),
+                : AppColors.midnightTextSecondary.withValues(alpha: 0.6),
             size: 14,
           ),
           const SizedBox(width: 7),
@@ -365,7 +375,9 @@ class _RegisterPageState extends State<RegisterPage> {
             child: Text(
               label,
               style: TextStyle(
-                color: isSatisfied ? Colors.greenAccent : _textSecondary,
+                color: isSatisfied
+                    ? Colors.greenAccent
+                    : AppColors.midnightTextSecondary,
                 fontSize: 11.5,
                 fontWeight: isSatisfied ? FontWeight.w600 : FontWeight.w400,
               ),
@@ -421,7 +433,7 @@ class _RegisterPageState extends State<RegisterPage> {
           SnackBar(
             content: const Text("Registration successful!"),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: _surfaceSoft,
+            backgroundColor: AppColors.midnightSurfaceSoft,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
@@ -440,7 +452,7 @@ class _RegisterPageState extends State<RegisterPage> {
               "Yeh password allowed nahi hai. Kripya aisa ya is se milta-julta password use na karein.\n($serverErr)",
             ),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: _surfaceSoft,
+            backgroundColor: AppColors.midnightSurfaceSoft,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
@@ -453,7 +465,7 @@ class _RegisterPageState extends State<RegisterPage> {
         SnackBar(
           content: const Text("Internet connection not available."),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: _surfaceSoft,
+          backgroundColor: AppColors.midnightSurfaceSoft,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -523,30 +535,36 @@ class _RegisterPageState extends State<RegisterPage> {
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: _surfaceSoft,
+        backgroundColor: AppColors.midnightSurfaceSoft,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: _border),
+          side: const BorderSide(color: AppColors.midnightBorder),
         ),
         title: const Text(
           'Account Already Exists',
-          style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+          style: TextStyle(
+            color: AppColors.midnightTextPrimary,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         content: Text(
           'An account already exists with $email. Would you like to link your Google account for faster login?',
-          style: const TextStyle(color: _textSecondary, height: 1.45),
+          style: const TextStyle(
+            color: AppColors.midnightTextSecondary,
+            height: 1.45,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: const Text(
               'Cancel',
-              style: TextStyle(color: _textSecondary),
+              style: TextStyle(color: AppColors.midnightTextSecondary),
             ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: _purple,
+              backgroundColor: AppColors.luxuryPurple,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -592,14 +610,17 @@ class _RegisterPageState extends State<RegisterPage> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: _surfaceSoft,
+          backgroundColor: AppColors.midnightSurfaceSoft,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
-            side: const BorderSide(color: _border),
+            side: const BorderSide(color: AppColors.midnightBorder),
           ),
           title: const Text(
             'Your YaaroX account is ready',
-            style: TextStyle(color: _textPrimary, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              color: AppColors.midnightTextPrimary,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -607,16 +628,21 @@ class _RegisterPageState extends State<RegisterPage> {
             children: [
               const Text(
                 'Would you like to set a password for backup login?',
-                style: TextStyle(color: _textSecondary, height: 1.4),
+                style: TextStyle(
+                  color: AppColors.midnightTextSecondary,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: pwdController,
                 obscureText: true,
-                style: const TextStyle(color: _textPrimary),
+                style: const TextStyle(color: AppColors.midnightTextPrimary),
                 decoration: InputDecoration(
                   labelText: 'New Password',
-                  labelStyle: const TextStyle(color: _textSecondary),
+                  labelStyle: const TextStyle(
+                    color: AppColors.midnightTextSecondary,
+                  ),
                   errorText: pwdError,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -637,12 +663,12 @@ class _RegisterPageState extends State<RegisterPage> {
               },
               child: const Text(
                 'Skip for Now',
-                style: TextStyle(color: _textSecondary),
+                style: TextStyle(color: AppColors.midnightTextSecondary),
               ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: _purple,
+                backgroundColor: AppColors.luxuryPurple,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -694,7 +720,7 @@ class _RegisterPageState extends State<RegisterPage> {
   }) {
     return Expanded(
       child: Material(
-        color: _surface,
+        color: AppColors.midnightSurface,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: loading ? null : onTap,
@@ -704,7 +730,7 @@ class _RegisterPageState extends State<RegisterPage> {
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _border),
+              border: Border.all(color: AppColors.midnightBorder),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.20),
@@ -722,7 +748,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     height: 22,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.3,
-                      color: _purpleSoft,
+                      color: AppColors.midnightPurpleSoft,
                     ),
                   )
                 else
@@ -733,7 +759,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     title,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.midnightTextPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                     ),
@@ -751,28 +777,34 @@ class _RegisterPageState extends State<RegisterPage> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: _surfaceSoft,
+        backgroundColor: AppColors.midnightSurfaceSoft,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: _border),
+          side: const BorderSide(color: AppColors.midnightBorder),
         ),
         title: Text(
           title,
           style: const TextStyle(
-            color: _textPrimary,
+            color: AppColors.midnightTextPrimary,
             fontWeight: FontWeight.w800,
           ),
         ),
         content: Text(
           message,
-          style: const TextStyle(color: _textSecondary, height: 1.45),
+          style: const TextStyle(
+            color: AppColors.midnightTextSecondary,
+            height: 1.45,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text(
               "OK",
-              style: TextStyle(color: _purpleSoft, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: AppColors.midnightPurpleSoft,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -785,18 +817,18 @@ class _RegisterPageState extends State<RegisterPage> {
     return ScrollConfiguration(
       behavior: const _NoStretchScrollBehavior(),
       child: Scaffold(
-        backgroundColor: _background,
+        backgroundColor: AppColors.midnightBackground,
         body: Stack(
           children: [
             const Positioned(
               top: -110,
               right: -90,
-              child: _GlowOrb(size: 260, color: Color(0x338B5CF6)),
+              child: _GlowOrb(size: 260, color: AppColors.loginAccentOverlayIndigo),
             ),
             const Positioned(
               bottom: 80,
               left: -120,
-              child: _GlowOrb(size: 250, color: Color(0x22F4C86A)),
+              child: _GlowOrb(size: 250, color: AppColors.loginGlowOverlayGold),
             ),
             SafeArea(
               child: Column(
@@ -806,7 +838,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     child: Row(
                       children: [
                         Material(
-                          color: _surface,
+                          color: AppColors.midnightSurface,
                           borderRadius: BorderRadius.circular(15),
                           child: InkWell(
                             onTap: () {
@@ -820,11 +852,13 @@ class _RegisterPageState extends State<RegisterPage> {
                               height: 44,
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(15),
-                                border: Border.all(color: _border),
+                                border: Border.all(
+                                  color: AppColors.midnightBorder,
+                                ),
                               ),
                               child: const Icon(
                                 Icons.arrow_back_ios_new_rounded,
-                                color: _textPrimary,
+                                color: AppColors.midnightTextPrimary,
                                 size: 19,
                               ),
                             ),
@@ -834,7 +868,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         const Text(
                           'Register',
                           style: TextStyle(
-                            color: _textPrimary,
+                            color: AppColors.midnightTextPrimary,
                             fontSize: 21,
                             fontWeight: FontWeight.w800,
                           ),
@@ -857,12 +891,17 @@ class _RegisterPageState extends State<RegisterPage> {
                                 height: 58,
                                 decoration: BoxDecoration(
                                   gradient: const LinearGradient(
-                                    colors: [_purple, _purpleSoft],
+                                    colors: [
+                                      AppColors.luxuryPurple,
+                                      AppColors.midnightPurpleSoft,
+                                    ],
                                   ),
                                   borderRadius: BorderRadius.circular(19),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: _purple.withValues(alpha: 0.35),
+                                      color: AppColors.luxuryPurple.withValues(
+                                        alpha: 0.35,
+                                      ),
                                       blurRadius: 24,
                                       offset: const Offset(0, 10),
                                     ),
@@ -878,7 +917,7 @@ class _RegisterPageState extends State<RegisterPage> {
                               const Text(
                                 'Create your account',
                                 style: TextStyle(
-                                  color: _textPrimary,
+                                  color: AppColors.midnightTextPrimary,
                                   fontSize: 30,
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: -0.8,
@@ -888,7 +927,7 @@ class _RegisterPageState extends State<RegisterPage> {
                               const Text(
                                 'Join the community and start your next journey with a secure account.',
                                 style: TextStyle(
-                                  color: _textSecondary,
+                                  color: AppColors.midnightTextSecondary,
                                   fontSize: 13.5,
                                   height: 1.5,
                                 ),
@@ -897,9 +936,13 @@ class _RegisterPageState extends State<RegisterPage> {
                               Container(
                                 padding: const EdgeInsets.all(18),
                                 decoration: BoxDecoration(
-                                  color: _surface.withValues(alpha: 0.90),
+                                  color: AppColors.midnightSurface.withValues(
+                                    alpha: 0.90,
+                                  ),
                                   borderRadius: BorderRadius.circular(26),
-                                  border: Border.all(color: _border),
+                                  border: Border.all(
+                                    color: AppColors.midnightBorder,
+                                  ),
                                   boxShadow: [
                                     BoxShadow(
                                       color: Colors.black.withValues(
@@ -944,7 +987,8 @@ class _RegisterPageState extends State<RegisterPage> {
                                           _isPasswordVisible
                                               ? Icons.visibility_rounded
                                               : Icons.visibility_off_rounded,
-                                          color: _textSecondary,
+                                          color:
+                                              AppColors.midnightTextSecondary,
                                           size: 21,
                                         ),
                                         onPressed: () {
@@ -969,7 +1013,8 @@ class _RegisterPageState extends State<RegisterPage> {
                                           _isConfirmPasswordVisible
                                               ? Icons.visibility_rounded
                                               : Icons.visibility_off_rounded,
-                                          color: _textSecondary,
+                                          color:
+                                              AppColors.midnightTextSecondary,
                                           size: 21,
                                         ),
                                         onPressed: () {
@@ -987,16 +1032,18 @@ class _RegisterPageState extends State<RegisterPage> {
                                       child: DecoratedBox(
                                         decoration: BoxDecoration(
                                           gradient: const LinearGradient(
-                                            colors: [_purple, _purpleSoft],
+                                            colors: [
+                                              AppColors.luxuryPurple,
+                                              AppColors.midnightPurpleSoft,
+                                            ],
                                           ),
                                           borderRadius: BorderRadius.circular(
                                             17,
                                           ),
                                           boxShadow: [
                                             BoxShadow(
-                                              color: _purple.withValues(
-                                                alpha: 0.30,
-                                              ),
+                                              color: AppColors.luxuryPurple
+                                                  .withValues(alpha: 0.30),
                                               blurRadius: 20,
                                               offset: const Offset(0, 9),
                                             ),
@@ -1044,7 +1091,11 @@ class _RegisterPageState extends State<RegisterPage> {
                               const SizedBox(height: 24),
                               const Row(
                                 children: [
-                                  Expanded(child: Divider(color: _border)),
+                                  Expanded(
+                                    child: Divider(
+                                      color: AppColors.midnightBorder,
+                                    ),
+                                  ),
                                   Padding(
                                     padding: EdgeInsets.symmetric(
                                       horizontal: 12,
@@ -1052,13 +1103,17 @@ class _RegisterPageState extends State<RegisterPage> {
                                     child: Text(
                                       "or register with",
                                       style: TextStyle(
-                                        color: _textSecondary,
+                                        color: AppColors.midnightTextSecondary,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),
-                                  Expanded(child: Divider(color: _border)),
+                                  Expanded(
+                                    child: Divider(
+                                      color: AppColors.midnightBorder,
+                                    ),
+                                  ),
                                 ],
                               ),
                               Row(
@@ -1085,7 +1140,7 @@ class _RegisterPageState extends State<RegisterPage> {
                                       child: const Text(
                                         'Z',
                                         style: TextStyle(
-                                          color: Color(0xFFE53935),
+                                          color: AppColors.loginTextRed,
                                           fontSize: 18,
                                           fontWeight: FontWeight.w900,
                                         ),
@@ -1101,14 +1156,14 @@ class _RegisterPageState extends State<RegisterPage> {
                                   text: TextSpan(
                                     text: 'Already have an account? ',
                                     style: const TextStyle(
-                                      color: _textSecondary,
+                                      color: AppColors.midnightTextSecondary,
                                       fontSize: 13,
                                     ),
                                     children: [
                                       TextSpan(
                                         text: 'Login now',
                                         style: const TextStyle(
-                                          color: _purpleSoft,
+                                          color: AppColors.midnightPurpleSoft,
                                           fontWeight: FontWeight.w800,
                                           fontSize: 13.5,
                                         ),

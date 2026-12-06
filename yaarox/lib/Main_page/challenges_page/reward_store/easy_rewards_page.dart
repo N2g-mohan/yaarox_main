@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class EasyRewardsPage extends StatelessWidget {
   final int userCoins;
@@ -9,44 +10,44 @@ class EasyRewardsPage extends StatelessWidget {
       'name': 'Yaarox Sticker\nPack',
       'coins': 2000,
       'icon': Icons.sticky_note_2_rounded,
-      'color': Color(0xFF4CAF50),
+      'color': AppColors.challengeCategoryDetailAccentGreen,
     },
     {
       'name': 'Yaarox Keychain',
       'coins': 2500,
       'icon': Icons.vpn_key_rounded,
-      'color': Color(0xFF66BB6A),
+      'color': AppColors.easyRewardsYaaroxKeychainAccentGreen,
     },
     {
       'name': 'Yaarox Wristband',
       'coins': 2000,
       'icon': Icons.watch_rounded,
-      'color': Color(0xFF81C784),
+      'color': AppColors.easyRewardsYaaroxWristbandAccentGreen,
     },
     {
       'name': 'Yaarox Notebook',
       'coins': 3000,
       'icon': Icons.menu_book_rounded,
-      'color': Color(0xFF4CAF50),
+      'color': AppColors.challengeCategoryDetailAccentGreen,
     },
     {
       'name': 'Yaarox Badge',
       'coins': 2200,
       'icon': Icons.military_tech_rounded,
-      'color': Color(0xFF66BB6A),
+      'color': AppColors.easyRewardsYaaroxKeychainAccentGreen,
     },
     {
       'name': 'Yaarox Pen',
       'coins': 1800,
       'icon': Icons.edit_rounded,
-      'color': Color(0xFF81C784),
+      'color': AppColors.easyRewardsYaaroxWristbandAccentGreen,
     },
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0E),
+      backgroundColor: AppColors.storyViewerAccentDeepBlack,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -76,7 +77,7 @@ class EasyRewardsPage extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [const Color(0xFF0D2010), const Color(0xFF090A0E)],
+          colors: [AppColors.easyRewardsGradientDarkGreen, AppColors.storyViewerAccentDeepBlack],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -111,7 +112,7 @@ class EasyRewardsPage extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: const Color(0xFF2C3044),
+                    color: AppColors.rewardCategoriesBorderMutedBlue,
                     width: 1.5,
                   ),
                   image: const DecorationImage(
@@ -130,16 +131,16 @@ class EasyRewardsPage extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1A3A1E),
+                  color: AppColors.easyRewardsAccentDarkGreen,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: const Color(0xFF4CAF50).withValues(alpha: 0.5),
+                    color: AppColors.challengeCategoryDetailAccentGreen.withValues(alpha: 0.5),
                     width: 1,
                   ),
                 ),
                 child: const Icon(
                   Icons.card_giftcard_rounded,
-                  color: Color(0xFF4CAF50),
+                  color: AppColors.challengeCategoryDetailAccentGreen,
                   size: 26,
                 ),
               ),
@@ -158,7 +159,7 @@ class EasyRewardsPage extends StatelessWidget {
                   const Text(
                     '2,000 – 5,000 Coins',
                     style: TextStyle(
-                      color: Color(0xFF4CAF50),
+                      color: AppColors.challengeCategoryDetailAccentGreen,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -185,9 +186,9 @@ class EasyRewardsPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFF14161F),
+        color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF232636), width: 1),
+        border: Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade3, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -198,13 +199,13 @@ class EasyRewardsPage extends StatelessWidget {
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
               ),
             ),
             child: const Center(
               child: Icon(
                 Icons.star_rounded,
-                color: Color(0xFF5D4037),
+                color: AppColors.socialCategoryBadgeBackgroundMutedRed,
                 size: 13,
               ),
             ),
@@ -249,7 +250,7 @@ class EasyRewardsPage extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF0E1510),
+        color: AppColors.easyRewardsAccentDeepBlack,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: color.withValues(alpha: 0.25), width: 1),
       ),
@@ -310,13 +311,13 @@ class EasyRewardsPage extends StatelessWidget {
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
-                          colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                          colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
                         ),
                       ),
                       child: const Center(
                         child: Icon(
                           Icons.star_rounded,
-                          color: Color(0xFF5D4037),
+                          color: AppColors.socialCategoryBadgeBackgroundMutedRed,
                           size: 10,
                         ),
                       ),
@@ -325,7 +326,7 @@ class EasyRewardsPage extends StatelessWidget {
                     Text(
                       '$coins',
                       style: const TextStyle(
-                        color: Color(0xFFFFD54F),
+                        color: AppColors.challengeCategoriesIconLightGold,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
@@ -343,8 +344,8 @@ class EasyRewardsPage extends StatelessWidget {
   Widget _buildBottomNav(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF090A0E),
-        border: Border(top: BorderSide(color: Color(0xFF161822), width: 1)),
+        color: AppColors.storyViewerAccentDeepBlack,
+        border: Border(top: BorderSide(color: AppColors.rewardCategoriesBorderDarkCharcoalShade1, width: 1)),
       ),
       padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: Row(
@@ -381,7 +382,7 @@ class EasyRewardsPage extends StatelessWidget {
     bool isActive, {
     VoidCallback? onTap,
   }) {
-    final color = isActive ? const Color(0xFF8B5CF6) : const Color(0xFF727485);
+    final color = isActive ? AppColors.luxuryPurple : AppColors.challengeCategoriesIconBlue;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -410,11 +411,11 @@ class EasyRewardsPage extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const LinearGradient(
-          colors: [Color(0xFF6C38FF), Color(0xFF9333EA)],
+          colors: [AppColors.sevenDayChallengeAccentIndigo, AppColors.rewardCategoriesGradientIndigo],
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF7C4DFF).withValues(alpha: 0.4),
+            color: AppColors.challengeAccentPurple.withValues(alpha: 0.4),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),

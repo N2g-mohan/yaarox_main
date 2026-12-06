@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:http/http.dart' as http;
 import 'api_config.dart';
 
@@ -8,7 +9,7 @@ import 'api_config.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// Maps color hex string from backend → Flutter Color
-Color _hexToColor(String? hex, {Color fallback = const Color(0xFF7C4DFF)}) {
+Color _hexToColor(String? hex, {Color fallback = AppColors.challengeAccentPurple}) {
   if (hex == null || hex.isEmpty) return fallback;
   final cleaned = hex.replaceFirst('#', '').padLeft(6, '0');
   return Color(int.parse('FF$cleaned', radix: 16));
@@ -108,11 +109,11 @@ class BackendCategoryMeta {
       primaryColor: _hexToColor(j['primaryColorHex']?.toString()),
       secondaryColor: _hexToColor(
         j['secondaryColorHex']?.toString(),
-        fallback: const Color(0xFF00E5FF),
+        fallback: AppColors.challengeAccentCyan,
       ),
       badgeBgColor: _hexToColor(
         j['badgeBgColorHex']?.toString(),
-        fallback: const Color(0xFF1A1A2E),
+        fallback: AppColors.challengeCategoryServiceAccentDarkBlue,
       ),
       categoryIcon: _iconFromName(j['categoryIconName']?.toString()),
       heroType: j['heroType']?.toString() ?? 'tech',

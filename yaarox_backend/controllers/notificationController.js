@@ -8,6 +8,9 @@ export const createNotification = async (userId, fromUserId, type, postId = null
       return; // Don't notify user about their own actions
     }
 
+    const activeSender = await User.exists({ _id: fromUserId });
+    if (!activeSender) return;
+
     const notification = await Notification.create({
       userId,
       fromUserId,
@@ -37,7 +40,17 @@ export const getNotifications = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      notifications,
+      notifications: notifications.map((notification) => {
+        const value = notification.toObject();
+        if (!value.fromUserId) {
+          value.fromUserId = {
+            username: 'Deactivated Account',
+            profilePicture: null,
+            isDeactivated: true,
+          };
+        }
+        return value;
+      }),
     });
   } catch (error) {
     console.error('❌ Get notifications error:', error.message);

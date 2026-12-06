@@ -33,14 +33,14 @@ const createPasswordResetToken = () => {
   return { resetToken, resetTokenHash };
 };
 
-const generateToken = (userId) => {
+const generateToken = (userId, authVersion = 0) => {
   const jwtSecret = process.env.JWT_SECRET;
 
   if (!jwtSecret) {
     throw new Error('JWT_SECRET environment variable is missing. Set it before starting the server.');
   }
 
-  return jwt.sign({ id: userId }, jwtSecret, {
+  return jwt.sign({ id: userId, authVersion }, jwtSecret, {
     expiresIn: '30d',
   });
 };
@@ -63,8 +63,10 @@ export const signup = async (req, res) => {
       return res.status(400).json({ error: 'Please provide a valid email' });
     }
 
-    const existingUserByEmail = await User.findOne({ email });
-    const existingUserByUsername = await User.findOne({ username });
+    const existingUserByEmail = await User.findOne({ email })
+      .setOptions({ includeDeactivatedAccounts: true });
+    const existingUserByUsername = await User.findOne({ username })
+      .setOptions({ includeDeactivatedAccounts: true });
     
     if (existingUserByEmail || existingUserByUsername) {
       return res.status(409).json({ error: 'User already exists with that email or username' });
@@ -130,7 +132,9 @@ export const login = async (req, res) => {
         { username: loginIdentifier },
         { email: loginIdentifier }
       ]
-    }).select('+password');
+    })
+      .setOptions({ includeDeactivatedAccounts: true })
+      .select('+password +authVersion');
 
     if (!user) {
       return res.status(401).json({ error: 'Invalid credentials' });
@@ -150,7 +154,7 @@ export const login = async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, user.authVersion || 0);
 
     res.status(200).json({
       success: true,
@@ -160,6 +164,8 @@ export const login = async (req, res) => {
         id: user._id,
         username: user.username,
         email: user.email,
+        accountStatus: user.accountStatus || 'active',
+        nextDeactivationAllowedAt: user.nextDeactivationAllowedAt || null,
       },
     });
   } catch (error) {
@@ -228,8 +234,16 @@ export const getProfile = async (req, res) => {
     const verificationStatus = normalizeVerificationStatus(user.verificationStatus || (user.isVerified ? 'verified' : 'none'));
     const safeFollowers = Array.isArray(user.followersList) ? user.followersList : [];
     const safeFollowing = Array.isArray(user.followingList) ? user.followingList : [];
-    const followersCount = safeFollowers.length > 0 ? safeFollowers.length : (user.followers || 0);
-    const followingCount = safeFollowing.length > 0 ? safeFollowing.length : (user.following || 0);
+    const [activeFollowersCount, activeFollowingCount] = await Promise.all([
+      safeFollowers.length > 0
+        ? User.countDocuments({ _id: { $in: safeFollowers } })
+        : Promise.resolve(user.followers || 0),
+      safeFollowing.length > 0
+        ? User.countDocuments({ _id: { $in: safeFollowing } })
+        : Promise.resolve(user.following || 0),
+    ]);
+    const followersCount = activeFollowersCount;
+    const followingCount = activeFollowingCount;
 
     await User.findByIdAndUpdate(user._id, {
       $set: {
@@ -487,7 +501,7 @@ export const forgotPassword = async (req, res) => {
         { email: usernameOrEmail },
         { username: usernameOrEmail },
       ],
-    });
+    }).setOptions({ includeDeactivatedAccounts: true });
 
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
@@ -527,7 +541,9 @@ export const resetPassword = async (req, res) => {
     const user = await User.findOne({
       passwordResetToken: resetTokenHash,
       passwordResetExpires: { $gt: Date.now() },
-    }).select('+password');
+    })
+      .setOptions({ includeDeactivatedAccounts: true })
+      .select('+password');
 
     if (!user) {
       return res.status(400).json({ error: 'Invalid or expired reset token' });
@@ -565,7 +581,8 @@ const generateUniqueUsername = async (baseName) => {
   let candidate = cleaned;
   let counter = 1;
 
-  while (await User.findOne({ username: candidate })) {
+  while (await User.findOne({ username: candidate })
+    .setOptions({ includeDeactivatedAccounts: true })) {
     candidate = `${cleaned}_${counter}`;
     counter++;
   }
@@ -595,9 +612,11 @@ export const googleAuth = async (req, res) => {
     }
 
     // 1️⃣ Check if Google ID is ALREADY linked to an existing account
-    let user = await User.findOne({ googleId });
+    let user = await User.findOne({ googleId })
+      .setOptions({ includeDeactivatedAccounts: true })
+      .select('+authVersion');
     if (user) {
-      const token = generateToken(user._id);
+      const token = generateToken(user._id, user.authVersion || 0);
       return res.status(200).json({
         success: true,
         message: 'Google login successful',
@@ -610,12 +629,15 @@ export const googleAuth = async (req, res) => {
           profilePicture: user.profilePicture,
           isVerified: user.isVerified,
           providers: user.providers,
+          accountStatus: user.accountStatus || 'active',
+          nextDeactivationAllowedAt: user.nextDeactivationAllowedAt || null,
         },
       });
     }
 
     // 2️⃣ Check if an existing account has the SAME verified email
-    const existingUserByEmail = await User.findOne({ email });
+    const existingUserByEmail = await User.findOne({ email })
+      .setOptions({ includeDeactivatedAccounts: true });
     if (existingUserByEmail) {
       return res.status(200).json({
         success: false,
@@ -628,7 +650,8 @@ export const googleAuth = async (req, res) => {
     // 3️⃣ Create new Google-based YaaroX account
     let finalUsername;
     if (requestedUsername && typeof requestedUsername === 'string' && requestedUsername.trim().length >= 3) {
-      const exists = await User.findOne({ username: requestedUsername.trim() });
+      const exists = await User.findOne({ username: requestedUsername.trim() })
+        .setOptions({ includeDeactivatedAccounts: true });
       if (!exists) {
         finalUsername = requestedUsername.trim();
       }
@@ -680,6 +703,7 @@ export const googleAuth = async (req, res) => {
         profilePicture: newUser.profilePicture,
         isVerified: newUser.isVerified,
         providers: newUser.providers,
+        accountStatus: newUser.accountStatus || 'active',
       },
     });
   } catch (error) {
@@ -709,7 +733,9 @@ export const linkGoogleAccount = async (req, res) => {
       return res.status(401).json({ error: 'Google email is not verified' });
     }
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email })
+      .setOptions({ includeDeactivatedAccounts: true })
+      .select('+authVersion');
     if (!user) {
       return res.status(404).json({ error: 'No account found with this email' });
     }
@@ -721,7 +747,7 @@ export const linkGoogleAccount = async (req, res) => {
     user.isEmailVerified = true;
     await user.save();
 
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, user.authVersion || 0);
 
     return res.status(200).json({
       success: true,

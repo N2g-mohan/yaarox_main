@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'dart:math';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:video_player/video_player.dart';
@@ -741,7 +742,7 @@ class _ReelsPageState extends State<ReelsPage>
               ),
               child: Container(
                 decoration: const BoxDecoration(
-                  color: HomeLuxuryColors.backgroundSecondary,
+                  color: AppColors.homeLuxuryBackgroundSecondary,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
                 ),
                 child: Column(
@@ -764,14 +765,14 @@ class _ReelsPageState extends State<ReelsPage>
                             width: 42,
                             height: 42,
                             decoration: BoxDecoration(
-                              color: HomeLuxuryColors.purple.withValues(
+                              color: AppColors.homeLuxuryPurple.withValues(
                                 alpha: 0.12,
                               ),
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: const Icon(
                               Icons.forum_rounded,
-                              color: HomeLuxuryColors.purpleLight,
+                              color: AppColors.homeLuxuryPurpleLight,
                               size: 21,
                             ),
                           ),
@@ -783,7 +784,7 @@ class _ReelsPageState extends State<ReelsPage>
                                 const Text(
                                   'Comments',
                                   style: TextStyle(
-                                    color: HomeLuxuryColors.textPrimary,
+                                    color: AppColors.homeLuxuryTextPrimary,
                                     fontSize: 18,
                                     fontWeight: FontWeight.w900,
                                   ),
@@ -791,7 +792,7 @@ class _ReelsPageState extends State<ReelsPage>
                                 Text(
                                   '${commentsList.length} conversations',
                                   style: const TextStyle(
-                                    color: HomeLuxuryColors.textSecondary,
+                                    color: AppColors.homeLuxuryTextSecondaryAlt,
                                     fontSize: 10,
                                   ),
                                 ),
@@ -802,7 +803,7 @@ class _ReelsPageState extends State<ReelsPage>
                             onPressed: () => Navigator.pop(sheetContext),
                             icon: const Icon(
                               Icons.close_rounded,
-                              color: HomeLuxuryColors.textSecondary,
+                              color: AppColors.homeLuxuryTextSecondaryAlt,
                             ),
                           ),
                         ],
@@ -819,7 +820,7 @@ class _ReelsPageState extends State<ReelsPage>
                               child: Text(
                                 'No comments yet. Be the first!',
                                 style: TextStyle(
-                                  color: HomeLuxuryColors.textSecondary,
+                                  color: AppColors.homeLuxuryTextSecondaryAlt,
                                 ),
                               ),
                             )
@@ -882,8 +883,8 @@ class _ReelsPageState extends State<ReelsPage>
                                           Text(
                                             username,
                                             style: const TextStyle(
-                                              color:
-                                                  HomeLuxuryColors.textPrimary,
+                                              color: AppColors
+                                                  .homeLuxuryTextPrimary,
                                               fontWeight: FontWeight.w800,
                                             ),
                                           ),
@@ -891,8 +892,8 @@ class _ReelsPageState extends State<ReelsPage>
                                           Text(
                                             commentText,
                                             style: const TextStyle(
-                                              color: HomeLuxuryColors
-                                                  .textSecondary,
+                                              color: AppColors
+                                                  .homeLuxuryTextSecondaryAlt,
                                               height: 1.35,
                                             ),
                                           ),
@@ -907,7 +908,7 @@ class _ReelsPageState extends State<ReelsPage>
                     Container(
                       padding: const EdgeInsets.fromLTRB(15, 12, 15, 14),
                       decoration: BoxDecoration(
-                        color: HomeLuxuryColors.card,
+                        color: AppColors.homeLuxuryCard,
                         border: Border(
                           top: BorderSide(
                             color: Colors.white.withValues(alpha: 0.06),
@@ -925,13 +926,13 @@ class _ReelsPageState extends State<ReelsPage>
                                 maxLines: 4,
                                 minLines: 1,
                                 style: const TextStyle(
-                                  color: HomeLuxuryColors.textPrimary,
+                                  color: AppColors.homeLuxuryTextPrimary,
                                   fontSize: 13,
                                 ),
                                 decoration: InputDecoration(
                                   hintText: 'Write a comment...',
                                   hintStyle: const TextStyle(
-                                    color: HomeLuxuryColors.textMuted,
+                                    color: AppColors.homeLuxuryTextMutedAlt,
                                     fontSize: 12,
                                   ),
                                   filled: true,
@@ -955,7 +956,7 @@ class _ReelsPageState extends State<ReelsPage>
                                       Radius.circular(18),
                                     ),
                                     borderSide: BorderSide(
-                                      color: HomeLuxuryColors.purpleLight,
+                                      color: AppColors.homeLuxuryPurpleLight,
                                     ),
                                   ),
                                 ),
@@ -1001,8 +1002,8 @@ class _ReelsPageState extends State<ReelsPage>
                                     borderRadius: BorderRadius.circular(17),
                                     gradient: const LinearGradient(
                                       colors: [
-                                        HomeLuxuryColors.purple,
-                                        HomeLuxuryColors.pink,
+                                        AppColors.homeLuxuryPurple,
+                                        AppColors.homeLuxuryPink,
                                       ],
                                     ),
                                   ),
@@ -1069,16 +1070,6 @@ class _ReelsPageState extends State<ReelsPage>
     replaceWithMainTab(context, destination);
   }
 
-  static const Color _bg = Color(0xFF070A13);
-  static const Color _surface = Color(0xFF111625);
-  static const Color _surfaceSoft = Color(0xFF171D30);
-  static const Color _purple = Color(0xFF8B5CF6);
-  static const Color _purpleSoft = Color(0xFFA78BFA);
-  static const Color _gold = Color(0xFFF4C86A);
-  static const Color _text = Color(0xFFF8F8FC);
-  static const Color _muted = Color(0xFFA7AEC0);
-  static const Color _border = Color(0xFF283046);
-
   Widget _buildTopTabs() {
     return SafeArea(
       bottom: false,
@@ -1089,7 +1080,7 @@ class _ReelsPageState extends State<ReelsPage>
             const Text(
               'Reels',
               style: TextStyle(
-                color: _text,
+                color: AppColors.midnightTextPrimary,
                 fontSize: 24,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.5,
@@ -1101,9 +1092,9 @@ class _ReelsPageState extends State<ReelsPage>
               height: 40,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: _surface.withValues(alpha: 0.92),
+                color: AppColors.midnightSurface.withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: _border),
+                border: Border.all(color: AppColors.midnightBorder),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.30),
@@ -1153,7 +1144,12 @@ class _ReelsPageState extends State<ReelsPage>
         duration: const Duration(milliseconds: 220),
         decoration: BoxDecoration(
           gradient: selected
-              ? const LinearGradient(colors: [_purple, _purpleSoft])
+              ? const LinearGradient(
+                  colors: [
+                    AppColors.luxuryPurple,
+                    AppColors.midnightPurpleSoft,
+                  ],
+                )
               : null,
           borderRadius: BorderRadius.circular(14),
         ),
@@ -1161,7 +1157,7 @@ class _ReelsPageState extends State<ReelsPage>
         child: Text(
           title,
           style: TextStyle(
-            color: selected ? Colors.white : _muted,
+            color: selected ? Colors.white : AppColors.midnightTextSecondary,
             fontSize: 11.5,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
           ),
@@ -1174,7 +1170,7 @@ class _ReelsPageState extends State<ReelsPage>
     required Widget icon,
     required String label,
     required VoidCallback onTap,
-    Color labelColor = _text,
+    Color labelColor = AppColors.midnightTextPrimary,
     Color? backgroundColor,
   }) {
     return GestureDetector(
@@ -1276,7 +1272,7 @@ class _ReelsPageState extends State<ReelsPage>
               child: Container(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 decoration: const BoxDecoration(
-                  color: Color(0xFF0F111A),
+                  color: AppColors.reelsTextDeepCharcoal,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                 ),
                 child: SingleChildScrollView(
@@ -1309,9 +1305,11 @@ class _ReelsPageState extends State<ReelsPage>
                         style: const TextStyle(color: Colors.white),
                         decoration: InputDecoration(
                           labelText: 'Title',
-                          labelStyle: const TextStyle(color: Color(0xFF9AA3B2)),
+                          labelStyle: const TextStyle(
+                            color: AppColors.reelsTextBlueShade2,
+                          ),
                           filled: true,
-                          fillColor: const Color(0xFF171A25),
+                          fillColor: AppColors.reelsFillDarkCharcoal,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide.none,
@@ -1325,9 +1323,11 @@ class _ReelsPageState extends State<ReelsPage>
                         style: const TextStyle(color: Colors.white),
                         decoration: InputDecoration(
                           labelText: 'Description',
-                          labelStyle: const TextStyle(color: Color(0xFF9AA3B2)),
+                          labelStyle: const TextStyle(
+                            color: AppColors.reelsTextBlueShade2,
+                          ),
                           filled: true,
-                          fillColor: const Color(0xFF171A25),
+                          fillColor: AppColors.reelsFillDarkCharcoal,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide.none,
@@ -1337,12 +1337,14 @@ class _ReelsPageState extends State<ReelsPage>
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: visibility,
-                        dropdownColor: const Color(0xFF171A25),
+                        dropdownColor: AppColors.reelsFillDarkCharcoal,
                         decoration: InputDecoration(
                           labelText: 'Visibility',
-                          labelStyle: const TextStyle(color: Color(0xFF9AA3B2)),
+                          labelStyle: const TextStyle(
+                            color: AppColors.reelsTextBlueShade2,
+                          ),
                           filled: true,
-                          fillColor: const Color(0xFF171A25),
+                          fillColor: AppColors.reelsFillDarkCharcoal,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide.none,
@@ -1379,10 +1381,12 @@ class _ReelsPageState extends State<ReelsPage>
                         ),
                         subtitle: const Text(
                           'Turn comments on or off for this reel',
-                          style: TextStyle(color: Color(0xFF9AA3B2)),
+                          style: TextStyle(
+                            color: AppColors.reelsTextBlueShade2,
+                          ),
                         ),
                         value: allowComments,
-                        activeThumbColor: const Color(0xFF7557F6),
+                        activeThumbColor: AppColors.homeLuxuryPurple,
                         onChanged: (value) {
                           setSheetState(() {
                             allowComments = value;
@@ -1397,10 +1401,12 @@ class _ReelsPageState extends State<ReelsPage>
                         ),
                         subtitle: const Text(
                           'Show or hide the like count on this reel',
-                          style: TextStyle(color: Color(0xFF9AA3B2)),
+                          style: TextStyle(
+                            color: AppColors.reelsTextBlueShade2,
+                          ),
                         ),
                         value: showLikeCount,
-                        activeThumbColor: const Color(0xFF7557F6),
+                        activeThumbColor: AppColors.homeLuxuryPurple,
                         onChanged: (value) {
                           setSheetState(() {
                             showLikeCount = value;
@@ -1415,10 +1421,12 @@ class _ReelsPageState extends State<ReelsPage>
                         ),
                         subtitle: const Text(
                           'Let people share this reel',
-                          style: TextStyle(color: Color(0xFF9AA3B2)),
+                          style: TextStyle(
+                            color: AppColors.reelsTextBlueShade2,
+                          ),
                         ),
                         value: allowShare,
-                        activeThumbColor: const Color(0xFF7557F6),
+                        activeThumbColor: AppColors.homeLuxuryPurple,
                         onChanged: (value) {
                           setSheetState(() {
                             allowShare = value;
@@ -1521,7 +1529,7 @@ class _ReelsPageState extends State<ReelsPage>
                                   }
                                 },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF7557F6),
+                            backgroundColor: AppColors.homeLuxuryPurple,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
@@ -1559,20 +1567,20 @@ class _ReelsPageState extends State<ReelsPage>
     return Theme(
       data: Theme.of(context).copyWith(
         popupMenuTheme: PopupMenuThemeData(
-          color: _surfaceSoft,
-          textStyle: const TextStyle(color: _text),
+          color: AppColors.midnightSurfaceSoft,
+          textStyle: const TextStyle(color: AppColors.midnightTextPrimary),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: _border),
+            side: const BorderSide(color: AppColors.midnightBorder),
           ),
         ),
       ),
       child: PopupMenuButton<int>(
-        color: _surfaceSoft,
+        color: AppColors.midnightSurfaceSoft,
         elevation: 18,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: _border),
+          side: const BorderSide(color: AppColors.midnightBorder),
         ),
         icon: const Icon(
           Icons.more_horiz_rounded,
@@ -1587,24 +1595,26 @@ class _ReelsPageState extends State<ReelsPage>
               showDialog(
                 context: context,
                 builder: (context) => AlertDialog(
-                  backgroundColor: _surfaceSoft,
+                  backgroundColor: AppColors.midnightSurfaceSoft,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                   ),
                   title: const Text(
                     'Reel details',
-                    style: TextStyle(color: _text),
+                    style: TextStyle(color: AppColors.midnightTextPrimary),
                   ),
                   content: Text(
                     'Posted: $formatted',
-                    style: const TextStyle(color: _text),
+                    style: const TextStyle(
+                      color: AppColors.midnightTextPrimary,
+                    ),
                   ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text(
                         'OK',
-                        style: TextStyle(color: _purpleSoft),
+                        style: TextStyle(color: AppColors.midnightPurpleSoft),
                       ),
                     ),
                   ],
@@ -1697,7 +1707,7 @@ class _ReelsPageState extends State<ReelsPage>
                         child: Container(
                           padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
                           decoration: const BoxDecoration(
-                            color: Color(0xFF0F111A),
+                            color: AppColors.reelsTextDeepCharcoal,
                             borderRadius: BorderRadius.vertical(
                               top: Radius.circular(30),
                             ),
@@ -1717,7 +1727,7 @@ class _ReelsPageState extends State<ReelsPage>
                                 const SizedBox(height: 16),
                                 const Icon(
                                   Icons.flag_outlined,
-                                  color: Color(0xFFFF8D4D),
+                                  color: AppColors.homeLuxuryOrange,
                                   size: 30,
                                 ),
                                 const SizedBox(height: 12),
@@ -1734,7 +1744,7 @@ class _ReelsPageState extends State<ReelsPage>
                                   'Choose the main reason and add any extra details.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    color: Color(0xFF9AA3B2),
+                                    color: AppColors.reelsTextBlueShade2,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -1759,13 +1769,13 @@ class _ReelsPageState extends State<ReelsPage>
                                               ? const Color(
                                                   0xFFFF8D4D,
                                                 ).withValues(alpha: 0.14)
-                                              : const Color(0xFF171A25),
+                                              : AppColors.reelsFillDarkCharcoal,
                                           borderRadius: BorderRadius.circular(
                                             15,
                                           ),
                                           border: Border.all(
                                             color: isSelected
-                                                ? const Color(0xFFFF8D4D)
+                                                ? AppColors.homeLuxuryOrange
                                                 : Colors.white.withValues(
                                                     alpha: 0.07,
                                                   ),
@@ -1780,8 +1790,8 @@ class _ReelsPageState extends State<ReelsPage>
                                                   : Icons
                                                         .radio_button_off_rounded,
                                               color: isSelected
-                                                  ? const Color(0xFFFF8D4D)
-                                                  : const Color(0xFF8E95A8),
+                                                  ? AppColors.homeLuxuryOrange
+                                                  : AppColors.reelsAccentBlue,
                                               size: 18,
                                             ),
                                             const SizedBox(width: 10),
@@ -1791,7 +1801,8 @@ class _ReelsPageState extends State<ReelsPage>
                                                 style: TextStyle(
                                                   color: isSelected
                                                       ? Colors.white
-                                                      : const Color(0xFFB8C0CC),
+                                                      : AppColors
+                                                            .reelsAccentLightBlue,
                                                   fontWeight: isSelected
                                                       ? FontWeight.w700
                                                       : FontWeight.w600,
@@ -1812,10 +1823,10 @@ class _ReelsPageState extends State<ReelsPage>
                                   decoration: InputDecoration(
                                     hintText: 'Additional details (optional)',
                                     hintStyle: const TextStyle(
-                                      color: Color(0xFF7E8595),
+                                      color: AppColors.reelsTextBlueShade1,
                                     ),
                                     filled: true,
-                                    fillColor: const Color(0xFF171A25),
+                                    fillColor: AppColors.reelsFillDarkCharcoal,
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(14),
                                       borderSide: BorderSide.none,
@@ -1894,7 +1905,8 @@ class _ReelsPageState extends State<ReelsPage>
                                       ),
                                     ),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFFFF8D4D),
+                                      backgroundColor:
+                                          AppColors.homeLuxuryOrange,
                                       foregroundColor: Colors.white,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(14),
@@ -1971,14 +1983,21 @@ class _ReelsPageState extends State<ReelsPage>
             value: 5,
             child: Row(
               children: [
-                const Icon(Icons.autorenew_rounded, size: 18, color: _text),
+                const Icon(
+                  Icons.autorenew_rounded,
+                  size: 18,
+                  color: AppColors.midnightTextPrimary,
+                ),
                 const SizedBox(width: 10),
-                const Text('Auto-scroll', style: TextStyle(color: _text)),
+                const Text(
+                  'Auto-scroll',
+                  style: TextStyle(color: AppColors.midnightTextPrimary),
+                ),
                 const Spacer(),
                 _autoScrollEnabled
                     ? const Icon(
                         Icons.check_rounded,
-                        color: _purpleSoft,
+                        color: AppColors.midnightPurpleSoft,
                         size: 18,
                       )
                     : const SizedBox.shrink(),
@@ -1995,9 +2014,12 @@ class _ReelsPageState extends State<ReelsPage>
       value: value,
       child: Row(
         children: [
-          Icon(icon, size: 18, color: _text),
+          Icon(icon, size: 18, color: AppColors.midnightTextPrimary),
           const SizedBox(width: 10),
-          Text(label, style: const TextStyle(color: _text)),
+          Text(
+            label,
+            style: const TextStyle(color: AppColors.midnightTextPrimary),
+          ),
         ],
       ),
     );
@@ -2301,7 +2323,7 @@ class _ReelsPageState extends State<ReelsPage>
                 MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFF11141D),
+                color: AppColors.darkGoldSurface,
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(28),
                 ),
@@ -2330,7 +2352,7 @@ class _ReelsPageState extends State<ReelsPage>
                         color: Colors.white54,
                       ),
                       filled: true,
-                      fillColor: const Color(0xFF161A25),
+                      fillColor: AppColors.homeFillDarkCharcoal,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
@@ -2344,7 +2366,7 @@ class _ReelsPageState extends State<ReelsPage>
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1B2330),
+                        color: AppColors.homeAccentDarkBlue,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: Colors.white12),
                       ),
@@ -2381,7 +2403,8 @@ class _ReelsPageState extends State<ReelsPage>
                                   });
                                 },
                                 label: Text('@$username'),
-                                backgroundColor: const Color(0xFF232B3B),
+                                backgroundColor:
+                                    AppColors.homeBackgroundDarkBlue,
                                 labelStyle: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600,
@@ -2414,7 +2437,7 @@ class _ReelsPageState extends State<ReelsPage>
                     Expanded(
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFF161A25),
+                          color: AppColors.homeFillDarkCharcoal,
                           borderRadius: BorderRadius.circular(18),
                         ),
                         child: ListView.separated(
@@ -2446,12 +2469,12 @@ class _ReelsPageState extends State<ReelsPage>
                                   duration: const Duration(milliseconds: 180),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? const Color(0xFF2F3A57)
-                                        : const Color(0xFF111922),
+                                        ? AppColors.homeAccentMutedBlue
+                                        : AppColors.homeAccentDeepCharcoal,
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
                                       color: isSelected
-                                          ? const Color(0xFF6488CF)
+                                          ? AppColors.homeAccentBlue
                                           : Colors.transparent,
                                       width: 1.4,
                                     ),
@@ -2514,7 +2537,7 @@ class _ReelsPageState extends State<ReelsPage>
                                             ? Icons.check_box
                                             : Icons.check_box_outline_blank,
                                         color: isSelected
-                                            ? const Color(0xFF90CAF9)
+                                            ? AppColors.homeAccentLightBlue
                                             : Colors.white54,
                                       ),
                                     ],
@@ -2550,8 +2573,8 @@ class _ReelsPageState extends State<ReelsPage>
                             : 'Send share to ${selectedUsers.length}',
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFD9B66F),
-                        foregroundColor: const Color(0xFF16151A),
+                        backgroundColor: AppColors.darkGoldGold,
+                        foregroundColor: AppColors.homeForegroundDeepCharcoal,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
@@ -2575,7 +2598,7 @@ class _ReelsPageState extends State<ReelsPage>
         return Container(
           padding: const EdgeInsets.all(18),
           decoration: const BoxDecoration(
-            color: Color(0xFF11141D),
+            color: AppColors.darkGoldSurface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: Column(
@@ -2755,9 +2778,9 @@ class _ReelsPageState extends State<ReelsPage>
                       vertical: 28,
                     ),
                     decoration: BoxDecoration(
-                      color: _surface.withValues(alpha: 0.90),
+                      color: AppColors.midnightSurface.withValues(alpha: 0.90),
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: _border),
+                      border: Border.all(color: AppColors.midnightBorder),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -2766,7 +2789,7 @@ class _ReelsPageState extends State<ReelsPage>
                           _hasVideoError
                               ? Icons.videocam_off_rounded
                               : Icons.video_library_rounded,
-                          color: _purpleSoft,
+                          color: AppColors.midnightPurpleSoft,
                           size: 54,
                         ),
                         const SizedBox(height: 14),
@@ -2775,7 +2798,10 @@ class _ReelsPageState extends State<ReelsPage>
                               ? (_videoErrorMessage ?? 'Video unavailable')
                               : 'Loading video...',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: _muted, fontSize: 14),
+                          style: const TextStyle(
+                            color: AppColors.midnightTextSecondary,
+                            fontSize: 14,
+                          ),
                         ),
                         if (isCurrentVideo && !_hasVideoError) ...[
                           const SizedBox(height: 16),
@@ -2783,7 +2809,7 @@ class _ReelsPageState extends State<ReelsPage>
                             width: 24,
                             height: 24,
                             child: CircularProgressIndicator(
-                              color: _purpleSoft,
+                              color: AppColors.midnightPurpleSoft,
                               strokeWidth: 2.4,
                             ),
                           ),
@@ -2872,9 +2898,11 @@ class _ReelsPageState extends State<ReelsPage>
               const SizedBox(height: 16),
               _buildActionButton(
                 onTap: () => _toggleReelSave(reel['_id'], index),
-                labelColor: isSaved ? _muted : _text,
+                labelColor: isSaved
+                    ? AppColors.midnightTextSecondary
+                    : AppColors.midnightTextPrimary,
                 backgroundColor: isSaved
-                    ? _muted.withValues(alpha: 0.22)
+                    ? AppColors.midnightTextSecondary.withValues(alpha: 0.22)
                     : null,
                 icon: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 250),
@@ -2883,7 +2911,9 @@ class _ReelsPageState extends State<ReelsPage>
                         ? Icons.bookmark_rounded
                         : Icons.bookmark_border_rounded,
                     key: ValueKey(isSaved),
-                    color: isSaved ? _muted : Colors.white,
+                    color: isSaved
+                        ? AppColors.midnightTextSecondary
+                        : Colors.white,
                     size: 26,
                   ),
                 ),
@@ -2903,7 +2933,7 @@ class _ReelsPageState extends State<ReelsPage>
                   height: 48,
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    color: _surface.withValues(alpha: 0.82),
+                    color: AppColors.midnightSurface.withValues(alpha: 0.82),
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: Colors.white.withValues(alpha: 0.12),
@@ -2947,11 +2977,16 @@ class _ReelsPageState extends State<ReelsPage>
                         padding: const EdgeInsets.all(2),
                         decoration: const BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: LinearGradient(colors: [_gold, _purple]),
+                          gradient: LinearGradient(
+                            colors: [
+                              AppColors.midnightGold,
+                              AppColors.luxuryPurple,
+                            ],
+                          ),
                         ),
                         child: CircleAvatar(
                           radius: 22,
-                          backgroundColor: _surfaceSoft,
+                          backgroundColor: AppColors.midnightSurfaceSoft,
                           backgroundImage: safeNetworkImageProvider(
                             userProfilePic,
                           ),
@@ -2980,7 +3015,7 @@ class _ReelsPageState extends State<ReelsPage>
                               child: Text(
                                 '@$userName',
                                 style: const TextStyle(
-                                  color: _text,
+                                  color: AppColors.midnightTextPrimary,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 15.5,
                                 ),
@@ -3003,13 +3038,18 @@ class _ReelsPageState extends State<ReelsPage>
                             gradient: isFollowingUser
                                 ? null
                                 : const LinearGradient(
-                                    colors: [_purple, _purpleSoft],
+                                    colors: [
+                                      AppColors.luxuryPurple,
+                                      AppColors.midnightPurpleSoft,
+                                    ],
                                   ),
-                            color: isFollowingUser ? _surfaceSoft : null,
+                            color: isFollowingUser
+                                ? AppColors.midnightSurfaceSoft
+                                : null,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
                               color: isFollowingUser
-                                  ? _border
+                                  ? AppColors.midnightBorder
                                   : Colors.transparent,
                             ),
                           ),
@@ -3053,7 +3093,7 @@ class _ReelsPageState extends State<ReelsPage>
                     text: combinedCaption,
                     maxLines: 1,
                     style: const TextStyle(
-                      color: _text,
+                      color: AppColors.midnightTextPrimary,
                       fontWeight: FontWeight.w800,
                       fontSize: 14.5,
                     ),
@@ -3073,9 +3113,9 @@ class _ReelsPageState extends State<ReelsPage>
               videoController,
               allowScrubbing: true,
               colors: const VideoProgressColors(
-                playedColor: _purpleSoft,
-                bufferedColor: Color(0x66FFFFFF),
-                backgroundColor: Color(0x33000000),
+                playedColor: AppColors.midnightPurpleSoft,
+                bufferedColor: AppColors.reelsBufferedOverlayWhite,
+                backgroundColor: AppColors.messageBorderOverlayBlackShade1,
               ),
             ),
           ),
@@ -3106,56 +3146,11 @@ class _ReelsPageState extends State<ReelsPage>
       child: ScrollConfiguration(
         behavior: const _NoStretchScrollBehavior(),
         child: Scaffold(
-          backgroundColor: _bg,
+          backgroundColor: AppColors.midnightBackground,
           body: Stack(
             children: [
-              isLoadingReels
+              isLoadingReels || reels.isEmpty
                   ? _buildReelsLoadingState()
-                  : reels.isEmpty
-                  ? Center(
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 30),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 28,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _surface,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: _border),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.movie_filter_outlined,
-                              size: 52,
-                              color: _purpleSoft,
-                            ),
-                            SizedBox(height: 14),
-                            Text(
-                              isForYouSelected
-                                  ? 'No reels available'
-                                  : 'Follow first to see reels',
-                              style: TextStyle(
-                                color: _text,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              isForYouSelected
-                                  ? 'New reels will appear here.'
-                                  : followedUsers.isEmpty
-                                  ? 'Follow creators to see their reels here.'
-                                  : 'The people you follow have not posted reels yet.',
-                              style: TextStyle(color: _muted, fontSize: 12.5),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
                   : PageView.builder(
                       controller: _pageController,
                       physics: const ClampingScrollPhysics(),
@@ -3211,59 +3206,63 @@ class _ReelsPageState extends State<ReelsPage>
   }
 
   Widget _buildReelsLoadingState() {
-    return AnimatedSkeleton(
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: ClampingScrollPhysics(),
-        ),
-        padding: const EdgeInsets.fromLTRB(12, 16, 12, 100),
-        itemCount: 2,
-        itemBuilder: (context, index) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(26),
-              child: Container(
-                height: MediaQuery.sizeOf(context).height * 0.72,
-                color: _surface,
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    const Spacer(),
-                    Row(
-                      children: [
-                        const SkeletonBox(
-                          width: 46,
-                          height: 46,
-                          radius: 23,
-                          color: Color(0xFF2A3042),
-                        ),
-                        const SizedBox(width: 11),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
-                              SkeletonBox(width: 145, height: 13),
-                              SizedBox(height: 8),
-                              SkeletonBox(width: 90, height: 9),
-                            ],
-                          ),
-                        ),
-                        const SkeletonBox(width: 70, height: 32, radius: 12),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    const SkeletonBox(width: double.infinity, height: 15),
-                    const SizedBox(height: 9),
-                    const SkeletonBox(width: 230, height: 11),
-                  ],
+    return SafeArea(
+      bottom: false,
+      child: AnimatedSkeleton(
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: ClampingScrollPhysics(),
+          ),
+          padding: const EdgeInsets.fromLTRB(0, 8, 0, 10),
+          itemCount: 2,
+          itemBuilder: (context, index) {
+            return Container(
+              height: MediaQuery.sizeOf(context).height * 0.80,
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: AppColors.midnightSurface,
+                border: Border(
+                  left: BorderSide(color: AppColors.midnightBorder),
+                  right: BorderSide(color: AppColors.midnightBorder),
                 ),
               ),
-            ),
-          );
-        },
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  const Spacer(),
+                  Row(
+                    children: [
+                      const SkeletonBox(
+                        width: 46,
+                        height: 46,
+                        radius: 23,
+                        color: AppColors.reelsAccentMutedBlue,
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: const [
+                            SkeletonBox(width: 145, height: 13),
+                            SizedBox(height: 8),
+                            SkeletonBox(width: 90, height: 9),
+                          ],
+                        ),
+                      ),
+                      const SkeletonBox(width: 70, height: 32, radius: 12),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const SkeletonBox(width: double.infinity, height: 15),
+                  const SizedBox(height: 9),
+                  const SkeletonBox(width: 230, height: 11),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -3292,9 +3291,9 @@ class _LuxuryBottomNav extends StatelessWidget {
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
         decoration: BoxDecoration(
-          color: _ReelsPageState._surface,
+          color: AppColors.midnightSurface,
           borderRadius: BorderRadius.circular(23),
-          border: Border.all(color: _ReelsPageState._border),
+          border: Border.all(color: AppColors.midnightBorder),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.40),
@@ -3321,7 +3320,7 @@ class _LuxuryBottomNav extends StatelessWidget {
                       height: 31,
                       decoration: BoxDecoration(
                         color: selected
-                            ? _ReelsPageState._purple.withValues(alpha: 0.16)
+                            ? AppColors.luxuryPurple.withValues(alpha: 0.16)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -3329,8 +3328,8 @@ class _LuxuryBottomNav extends StatelessWidget {
                         item.$1,
                         size: selected ? 21 : 20,
                         color: selected
-                            ? _ReelsPageState._purpleSoft
-                            : _ReelsPageState._muted,
+                            ? AppColors.midnightPurpleSoft
+                            : AppColors.midnightTextSecondary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -3338,8 +3337,8 @@ class _LuxuryBottomNav extends StatelessWidget {
                       item.$2,
                       style: TextStyle(
                         color: selected
-                            ? _ReelsPageState._text
-                            : _ReelsPageState._muted,
+                            ? AppColors.midnightTextPrimary
+                            : AppColors.midnightTextSecondary,
                         fontSize: 9.5,
                         fontWeight: selected
                             ? FontWeight.w700

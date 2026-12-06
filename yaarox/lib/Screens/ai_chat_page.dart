@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 /// Yaarox — Coming Soon Page
 ///
@@ -18,21 +19,12 @@ class ComingSoonPage extends StatelessWidget {
   final String? featureName;
   final VoidCallback? onBack;
 
-  static const Color _bg = Color(0xFF060914);
-  static const Color _surface = Color(0xFF0E1426);
-  static const Color _surface2 = Color(0xFF121A30);
-  static const Color _text = Color(0xFFF7F5FF);
-  static const Color _muted = Color(0xFFA7AFD0);
-  static const Color _purple = Color(0xFF8B4DFF);
-  static const Color _purple2 = Color(0xFFC16CFF);
-  static const Color _border = Color(0x332F3C67);
-
   @override
   Widget build(BuildContext context) {
     final feature = featureName ?? 'A new Yaarox experience';
 
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: AppColors.aiChatBackground,
       body: SafeArea(
         child: Stack(
           children: [
@@ -78,19 +70,23 @@ class ComingSoonPage extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
-            color: const Color(0x221A153C),
+            color: AppColors.aiChatAccentOverlayBlue,
             borderRadius: BorderRadius.circular(99),
-            border: Border.all(color: const Color(0x554E318E)),
+            border: Border.all(color: AppColors.aiChatBorderOverlayIndigoShade3),
           ),
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.auto_awesome_rounded, color: _purple2, size: 14),
+              Icon(
+                Icons.auto_awesome_rounded,
+                color: AppColors.aiChatPurpleGlow,
+                size: 14,
+              ),
               SizedBox(width: 6),
               Text(
                 'YAAROX',
                 style: TextStyle(
-                  color: _purple2,
+                  color: AppColors.aiChatPurpleGlow,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 1.4,
@@ -119,9 +115,9 @@ class ComingSoonPage extends StatelessWidget {
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      Color(0x664E20B6),
-                      Color(0x223E1B86),
-                      Color(0x00060914),
+                      AppColors.aiChatAccentOverlayIndigoShade2,
+                      AppColors.aiChatAccentOverlayIndigoShade1,
+                      AppColors.aiChatAccentTransparentNavy,
                     ],
                     stops: [0.0, 0.52, 1.0],
                   ),
@@ -132,14 +128,14 @@ class ComingSoonPage extends StatelessWidget {
                 height: 142,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFF10162C),
+                  color: AppColors.aiChatAccentDeepBlue,
                   border: Border.all(
-                    color: const Color(0x663D2B78),
+                    color: AppColors.aiChatBorderOverlayIndigoShade4,
                     width: 1.2,
                   ),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x553F15A8),
+                      color: AppColors.aiChatShadowOverlayIndigo,
                       blurRadius: 35,
                       spreadRadius: 3,
                     ),
@@ -154,14 +150,14 @@ class ComingSoonPage extends StatelessWidget {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF261453), Color(0xFF110D28)],
+                    colors: [AppColors.aiChatGradientDarkIndigo, AppColors.aiChatGradientDeepBlueShade2],
                   ),
-                  border: Border.all(color: const Color(0xAA8B4DFF)),
+                  border: Border.all(color: AppColors.aiChatBorderGlowIndigo),
                 ),
                 child: const Icon(
                   Icons.rocket_launch_rounded,
                   size: 48,
-                  color: _purple2,
+                  color: AppColors.aiChatPurpleGlow,
                 ),
               ),
               const Positioned(top: 25, right: 31, child: _Sparkle(size: 18)),
@@ -175,7 +171,7 @@ class ComingSoonPage extends StatelessWidget {
           title,
           textAlign: TextAlign.center,
           style: const TextStyle(
-            color: _text,
+            color: AppColors.aiChatTextPrimary,
             fontSize: 31,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.8,
@@ -186,7 +182,7 @@ class ComingSoonPage extends StatelessWidget {
           subtitle,
           textAlign: TextAlign.center,
           style: const TextStyle(
-            color: _muted,
+            color: AppColors.aiChatTextMuted,
             fontSize: 14,
             height: 1.45,
             fontWeight: FontWeight.w500,
@@ -197,7 +193,7 @@ class ComingSoonPage extends StatelessWidget {
           feature,
           textAlign: TextAlign.center,
           style: const TextStyle(
-            color: _purple2,
+            color: AppColors.aiChatPurpleGlow,
             fontSize: 13,
             fontWeight: FontWeight.w700,
           ),
@@ -215,9 +211,9 @@ class ComingSoonPage extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF11182E), Color(0xFF0C1224)],
+          colors: [AppColors.aiChatGradientDarkBlue, AppColors.aiChatGradientDeepBlueShade1],
         ),
-        border: Border.all(color: _border),
+        border: Border.all(color: AppColors.aiChatBorder),
       ),
       child: Column(
         children: [
@@ -252,10 +248,12 @@ class ComingSoonPage extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(17),
-              gradient: const LinearGradient(colors: [_purple, _purple2]),
+              gradient: const LinearGradient(
+                colors: [AppColors.aiChatPurple, AppColors.aiChatPurpleGlow],
+              ),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x663F13A5),
+                  color: AppColors.aiChatGlowOverlayIndigo,
                   blurRadius: 20,
                   offset: Offset(0, 8),
                 ),
@@ -296,7 +294,7 @@ class ComingSoonPage extends StatelessWidget {
         TextButton(
           onPressed: () => Navigator.of(context).maybePop(),
           style: TextButton.styleFrom(
-            foregroundColor: _muted,
+            foregroundColor: AppColors.aiChatTextMuted,
             minimumSize: const Size(120, 44),
           ),
           child: const Text(
@@ -326,7 +324,7 @@ class _BackgroundGlow extends StatelessWidget {
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
-                  colors: [Color(0x553C1A82), Color(0x00060914)],
+                  colors: [AppColors.aiChatGradientOverlayIndigoShade2, AppColors.aiChatAccentTransparentNavy],
                 ),
               ),
             ),
@@ -340,7 +338,7 @@ class _BackgroundGlow extends StatelessWidget {
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
-                  colors: [Color(0x402A1A6B), Color(0x00060914)],
+                  colors: [AppColors.aiChatGradientOverlayIndigoShade1, AppColors.aiChatAccentTransparentNavy],
                 ),
               ),
             ),
@@ -368,11 +366,11 @@ class _IconButton extends StatelessWidget {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: const Color(0x6610192E),
+            color: AppColors.aiChatBorderOverlayBlue,
             borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: const Color(0x332F3C67)),
+            border: Border.all(color: AppColors.aiChatBorder),
           ),
-          child: Icon(icon, color: const Color(0xFFF7F5FF), size: 20),
+          child: Icon(icon, color: AppColors.aiChatTextPrimary, size: 20),
         ),
       ),
     );
@@ -389,7 +387,7 @@ class _Sparkle extends StatelessWidget {
     return Icon(
       Icons.auto_awesome_rounded,
       size: size,
-      color: const Color(0xFFB56CFF),
+      color: AppColors.aiChatTextIndigo,
     );
   }
 }
@@ -411,10 +409,10 @@ class _InfoRow extends StatelessWidget {
           height: 42,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(13),
-            color: const Color(0x221F1645),
-            border: Border.all(color: const Color(0x443E2B7B)),
+            color: AppColors.aiChatBorderOverlayIndigoShade1,
+            border: Border.all(color: AppColors.aiChatBorderOverlayIndigoShade2),
           ),
-          child: Icon(icon, color: const Color(0xFFB56CFF), size: 20),
+          child: Icon(icon, color: AppColors.aiChatTextIndigo, size: 20),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -424,7 +422,7 @@ class _InfoRow extends StatelessWidget {
               Text(
                 title,
                 style: const TextStyle(
-                  color: Color(0xFFF7F5FF),
+                  color: AppColors.aiChatTextPrimary,
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
                 ),
@@ -433,7 +431,7 @@ class _InfoRow extends StatelessWidget {
               Text(
                 text,
                 style: const TextStyle(
-                  color: Color(0xFFA7AFD0),
+                  color: AppColors.aiChatTextMuted,
                   fontSize: 11.5,
                   height: 1.35,
                 ),
@@ -478,14 +476,14 @@ class _InfoRow extends StatelessWidget {
 // }
 
 // class _AIChatPageState extends State<AIChatPage> {
-//   static const Color _bg = Color(0xFF060A18);
-//   static const Color _surface = Color(0xFF0E1428);
-//   static const Color _surface2 = Color(0xFF121A32);
-//   static const Color _purple = Color(0xFF8B4DFF);
-//   static const Color _purple2 = Color(0xFFB56CFF);
-//   static const Color _text = Color(0xFFF7F5FF);
-//   static const Color _muted = Color(0xFFA5ADD0);
-//   static const Color _border = Color(0x332D3A65);
+//   static const Color _bg = AppColors.colorFF060A18;
+//   static const Color _surface = AppColors.colorFF0E1428;
+//   static const Color _surface2 = AppColors.colorFF121A32;
+//   static const Color _purple = AppColors.aiChatPurple;
+//   static const Color _purple2 = AppColors.aiChatTextIndigo;
+//   static const Color _text = AppColors.aiChatTextPrimary;
+//   static const Color _muted = AppColors.colorFFA5ADD0;
+//   static const Color _border = AppColors.color332D3A65;
 
 //   int _selectedPersona = 0;
 
@@ -508,7 +506,7 @@ class _InfoRow extends StatelessWidget {
 //       SnackBar(
 //         content: Text('$title will connect to Yaarox AI here.'),
 //         behavior: SnackBarBehavior.floating,
-//         backgroundColor: const Color(0xFF171E38),
+//         backgroundColor: AppColors.colorFF171E38,
 //         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
 //       ),
 //     );
@@ -635,12 +633,12 @@ class _InfoRow extends StatelessWidget {
 //           gradient: const LinearGradient(
 //             begin: Alignment.topLeft,
 //             end: Alignment.bottomRight,
-//             colors: [Color(0xFF111936), Color(0xFF100D2C), Color(0xFF0B1022)],
+//             colors: [AppColors.colorFF111936, AppColors.colorFF100D2C, AppColors.colorFF0B1022],
 //           ),
 //           border: Border.all(color: _border),
 //           boxShadow: const [
 //             BoxShadow(
-//               color: Color(0x55000000),
+//               color: AppColors.color55000000,
 //               blurRadius: 30,
 //               offset: Offset(0, 16),
 //             ),
@@ -658,7 +656,7 @@ class _InfoRow extends StatelessWidget {
 //                 decoration: const BoxDecoration(
 //                   shape: BoxShape.circle,
 //                   gradient: RadialGradient(
-//                     colors: [Color(0x552F1A83), Color(0x000B1022)],
+//                     colors: [AppColors.color552F1A83, AppColors.color000B1022],
 //                   ),
 //                 ),
 //               ),
@@ -676,9 +674,9 @@ class _InfoRow extends StatelessWidget {
 //                       vertical: 6,
 //                     ),
 //                     decoration: BoxDecoration(
-//                       color: const Color(0x221B153F),
+//                       color: AppColors.color221B153F,
 //                       borderRadius: BorderRadius.circular(99),
-//                       border: Border.all(color: const Color(0x553E2C8D)),
+//                       border: Border.all(color: AppColors.color553E2C8D),
 //                     ),
 //                     child: const Row(
 //                       mainAxisSize: MainAxisSize.min,
@@ -828,19 +826,19 @@ class _InfoRow extends StatelessWidget {
 //                         ? const LinearGradient(
 //                             begin: Alignment.topLeft,
 //                             end: Alignment.bottomRight,
-//                             colors: [Color(0xFF261455), Color(0xFF120E2D)],
+//                             colors: [AppColors.colorFF261455, AppColors.colorFF120E2D],
 //                           )
 //                         : const LinearGradient(
-//                             colors: [Color(0xFF11182C), Color(0xFF0D1427)],
+//                             colors: [AppColors.colorFF11182C, AppColors.colorFF0D1427],
 //                           ),
 //                     border: Border.all(
-//                       color: selected ? const Color(0xCCB55CFF) : _border,
+//                       color: selected ? AppColors.colorCCB55CFF : _border,
 //                       width: selected ? 1.2 : 1,
 //                     ),
 //                     boxShadow: selected
 //                         ? const [
 //                             BoxShadow(
-//                               color: Color(0x553F13A5),
+//                               color: AppColors.color553F13A5,
 //                               blurRadius: 18,
 //                               spreadRadius: 1,
 //                             ),
@@ -856,8 +854,8 @@ class _InfoRow extends StatelessWidget {
 //                         decoration: BoxDecoration(
 //                           shape: BoxShape.circle,
 //                           color: selected
-//                               ? const Color(0x332E1B68)
-//                               : const Color(0xFF151D34),
+//                               ? AppColors.color332E1B68
+//                               : AppColors.colorFF151D34,
 //                         ),
 //                         child: Text(
 //                           persona.emoji,
@@ -985,12 +983,12 @@ class _InfoRow extends StatelessWidget {
 //       height: 72,
 //       padding: const EdgeInsets.symmetric(horizontal: 8),
 //       decoration: BoxDecoration(
-//         color: const Color(0xEE0B1020),
+//         color: AppColors.colorEE0B1020,
 //         borderRadius: BorderRadius.circular(25),
-//         border: Border.all(color: const Color(0x442E3B67)),
+//         border: Border.all(color: AppColors.color442E3B67),
 //         boxShadow: const [
 //           BoxShadow(
-//             color: Color(0x88000000),
+//             color: AppColors.profileAccentGlowBlack,
 //             blurRadius: 28,
 //             offset: Offset(0, 10),
 //           ),
@@ -1012,11 +1010,11 @@ class _InfoRow extends StatelessWidget {
 //                     gradient: LinearGradient(
 //                       begin: Alignment.topLeft,
 //                       end: Alignment.bottomRight,
-//                       colors: [Color(0xFF9D3FFF), Color(0xFFD45CFF)],
+//                       colors: [AppColors.colorFF9D3FFF, AppColors.colorFFD45CFF],
 //                     ),
 //                     boxShadow: [
 //                       BoxShadow(
-//                         color: Color(0x997C28FF),
+//                         color: AppColors.color997C28FF,
 //                         blurRadius: 22,
 //                         spreadRadius: 1,
 //                       ),
@@ -1046,12 +1044,12 @@ class _InfoRow extends StatelessWidget {
 //         child: Column(
 //           mainAxisAlignment: MainAxisAlignment.center,
 //           children: [
-//             Icon(icon, size: 22, color: const Color(0xFFA8B1D6)),
+//             Icon(icon, size: 22, color: AppColors.colorFFA8B1D6),
 //             const SizedBox(height: 3),
 //             Text(
 //               label,
 //               style: const TextStyle(
-//                 color: Color(0xFFA8B1D6),
+//                 color: AppColors.colorFFA8B1D6,
 //                 fontSize: 9.5,
 //                 fontWeight: FontWeight.w600,
 //               ),
@@ -1078,7 +1076,7 @@ class _InfoRow extends StatelessWidget {
 //           gradient: const LinearGradient(
 //             begin: Alignment.topLeft,
 //             end: Alignment.bottomRight,
-//             colors: [Color(0xFF141A32), Color(0xFF0D1428)],
+//             colors: [AppColors.colorFF141A32, AppColors.colorFF0D1428],
 //           ),
 //           border: Border.all(color: _border),
 //         ),
@@ -1090,10 +1088,10 @@ class _InfoRow extends StatelessWidget {
 //               decoration: BoxDecoration(
 //                 borderRadius: BorderRadius.circular(13),
 //                 gradient: const LinearGradient(
-//                   colors: [Color(0xFF6F31D9), Color(0xFFA44CFF)],
+//                   colors: [AppColors.colorFF6F31D9, AppColors.colorFFA44CFF],
 //                 ),
 //                 boxShadow: const [
-//                   BoxShadow(color: Color(0x553F14A0), blurRadius: 14),
+//                   BoxShadow(color: AppColors.color553F14A0, blurRadius: 14),
 //                 ],
 //               ),
 //               child: Icon(icon, color: Colors.white, size: 22),
@@ -1155,7 +1153,7 @@ class _InfoRow extends StatelessWidget {
 //                 maxLines: 1,
 //                 overflow: TextOverflow.ellipsis,
 //                 style: const TextStyle(
-//                   color: Color(0xFFD8DDF5),
+//                   color: AppColors.colorFFD8DDF5,
 //                   fontSize: 12.5,
 //                   fontWeight: FontWeight.w500,
 //                 ),
@@ -1163,7 +1161,7 @@ class _InfoRow extends StatelessWidget {
 //             ),
 //             const Icon(
 //               Icons.chevron_right_rounded,
-//               color: Color(0xFFA9B2D6),
+//               color: AppColors.colorFFA9B2D6,
 //               size: 21,
 //             ),
 //           ],
@@ -1195,8 +1193,8 @@ class _InfoRow extends StatelessWidget {
 //               alignment: Alignment.center,
 //               decoration: BoxDecoration(
 //                 shape: BoxShape.circle,
-//                 color: const Color(0xFF171D36),
-//                 border: Border.all(color: const Color(0x443C4B7D)),
+//                 color: AppColors.colorFF171D36,
+//                 border: Border.all(color: AppColors.color443C4B7D),
 //               ),
 //               child: Text(emoji, style: const TextStyle(fontSize: 21)),
 //             ),
@@ -1225,12 +1223,12 @@ class _InfoRow extends StatelessWidget {
 //             ),
 //             Text(
 //               time,
-//               style: const TextStyle(color: Color(0xFF7F88AA), fontSize: 9.5),
+//               style: const TextStyle(color: AppColors.colorFF7F88AA, fontSize: 9.5),
 //             ),
 //             const SizedBox(width: 3),
 //             const Icon(
 //               Icons.chevron_right_rounded,
-//               color: Color(0xFF8D97BD),
+//               color: AppColors.colorFF8D97BD,
 //               size: 20,
 //             ),
 //           ],
@@ -1249,7 +1247,7 @@ class _InfoRow extends StatelessWidget {
 //         width: 48,
 //         height: 48,
 //         decoration: BoxDecoration(
-//           color: const Color(0x6610192E),
+//           color: AppColors.aiChatBorderOverlayBlue,
 //           borderRadius: BorderRadius.circular(17),
 //           border: Border.all(color: _border),
 //         ),
@@ -1266,7 +1264,7 @@ class _InfoRow extends StatelessWidget {
 //         shape: BoxShape.circle,
 //         color: _purple2,
 //         boxShadow: [
-//           BoxShadow(color: Color(0xAA9E4FFF), blurRadius: 14, spreadRadius: 3),
+//           BoxShadow(color: AppColors.colorAA9E4FFF, blurRadius: 14, spreadRadius: 3),
 //         ],
 //       ),
 //     );
@@ -1290,7 +1288,7 @@ class _InfoRow extends StatelessWidget {
 //               decoration: const BoxDecoration(
 //                 shape: BoxShape.circle,
 //                 gradient: RadialGradient(
-//                   colors: [Color(0x593B1C83), Color(0x00060A18)],
+//                   colors: [AppColors.color593B1C83, AppColors.color00060A18],
 //                 ),
 //               ),
 //             ),
@@ -1304,7 +1302,7 @@ class _InfoRow extends StatelessWidget {
 //               decoration: const BoxDecoration(
 //                 shape: BoxShape.circle,
 //                 gradient: RadialGradient(
-//                   colors: [Color(0x40261B68), Color(0x00060A18)],
+//                   colors: [AppColors.color40261B68, AppColors.color00060A18],
 //                 ),
 //               ),
 //             ),

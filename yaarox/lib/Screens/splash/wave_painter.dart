@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class SplashWave extends StatelessWidget {
   const SplashWave({super.key});
@@ -53,9 +54,9 @@ class LuxuryWavePainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          const Color(0xffA67DFF).withValues(alpha: .45),
+          AppColors.splashWaveAccentIndigoShade2.withValues(alpha: .45),
 
-          const Color(0xff6B3DFF).withValues(alpha: .18),
+          AppColors.splashWaveAccentIndigoShade1.withValues(alpha: .18),
 
           Colors.transparent,
         ],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import '../Main_page/massage_page.dart';
 import '../Main_page/friends_page.dart';
 import '../Main_page/reels_page.dart';
@@ -22,20 +23,6 @@ class _NotificationPageState extends State<NotificationPage> {
 
   List<Map<String, dynamic>> notifications = [];
   bool isLoadingNotifications = false;
-
-  static const Color _background = Color(0xFF07090F);
-  static const Color _surface = Color(0xFF11141D);
-  static const Color _surfaceLight = Color(0xFF181C27);
-  static const Color _luxuryGold = Color(0xFFD9B66F);
-  static const Color _lightGold = Color(0xFFF4D99B);
-  static const Color _textPrimary = Color(0xFFF7F4EE);
-  static const Color _textSecondary = Color(0xFFA9ADBA);
-  static const Color _borderColor = Color(0xFF292E3A);
-  static const Color _danger = Color(0xFFE56F6F);
-  static const Color _success = Color(0xFF68D6A4);
-  static const Color _pink = Color(0xFFF278A0);
-  static const Color _blue = Color(0xFF72A7F8);
-  static const Color _purple = Color(0xFF9B8CFF);
 
   @override
   void initState() {
@@ -133,31 +120,31 @@ class _NotificationPageState extends State<NotificationPage> {
 
     String displayText = '';
     IconData icon = Icons.notifications_rounded;
-    Color iconColor = _luxuryGold;
+    Color iconColor = AppColors.darkGoldGold;
 
     switch (type) {
       case 'like':
         displayText = '$username liked your post';
         icon = Icons.favorite_rounded;
-        iconColor = _pink;
+        iconColor = AppColors.darkGoldPink;
         break;
 
       case 'comment':
         displayText = '$username commented on your post';
         icon = Icons.chat_bubble_rounded;
-        iconColor = _blue;
+        iconColor = AppColors.darkGoldBlue;
         break;
 
       case 'follow':
         displayText = '$username followed you';
         icon = Icons.person_add_alt_1_rounded;
-        iconColor = _success;
+        iconColor = AppColors.darkGoldSuccess;
         break;
 
       case 'share':
         displayText = '$username shared your post';
         icon = Icons.share_rounded;
-        iconColor = _purple;
+        iconColor = AppColors.darkGoldPurple;
         break;
 
       case 'mention':
@@ -167,7 +154,7 @@ class _NotificationPageState extends State<NotificationPage> {
                   ? '$username mentioned you in a reel'
                   : '$username mentioned you');
         icon = Icons.alternate_email_rounded;
-        iconColor = _blue;
+        iconColor = AppColors.darkGoldBlue;
         break;
 
       default:
@@ -183,12 +170,12 @@ class _NotificationPageState extends State<NotificationPage> {
         gradient: LinearGradient(
           colors: isRead
               ? [
-                  _surfaceLight.withValues(alpha: 0.94),
-                  _surface.withValues(alpha: 0.94),
+                  AppColors.darkGoldSurfaceLight.withValues(alpha: 0.94),
+                  AppColors.darkGoldSurface.withValues(alpha: 0.94),
                 ]
               : [
-                  _luxuryGold.withValues(alpha: 0.14),
-                  _surfaceLight.withValues(alpha: 0.98),
+                  AppColors.darkGoldGold.withValues(alpha: 0.14),
+                  AppColors.darkGoldSurfaceLight.withValues(alpha: 0.98),
                 ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -196,8 +183,8 @@ class _NotificationPageState extends State<NotificationPage> {
         borderRadius: BorderRadius.circular(23),
         border: Border.all(
           color: isRead
-              ? _borderColor.withValues(alpha: 0.88)
-              : _luxuryGold.withValues(alpha: 0.26),
+              ? AppColors.darkGoldBorder.withValues(alpha: 0.88)
+              : AppColors.darkGoldGold.withValues(alpha: 0.26),
         ),
         boxShadow: [
           BoxShadow(
@@ -230,21 +217,24 @@ class _NotificationPageState extends State<NotificationPage> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: const LinearGradient(
-                          colors: [_luxuryGold, _lightGold],
+                          colors: [
+                            AppColors.darkGoldGold,
+                            AppColors.darkGoldGoldLight,
+                          ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                       ),
                       child: CircleAvatar(
                         radius: 25,
-                        backgroundColor: _surfaceLight,
+                        backgroundColor: AppColors.darkGoldSurfaceLight,
                         backgroundImage: hasProfilePicture
                             ? NetworkImage(profilePicture.toString())
                             : null,
                         child: !hasProfilePicture
                             ? const Icon(
                                 Icons.person_rounded,
-                                color: _textSecondary,
+                                color: AppColors.darkGoldTextSecondary,
                                 size: 24,
                               )
                             : null,
@@ -259,7 +249,10 @@ class _NotificationPageState extends State<NotificationPage> {
                         decoration: BoxDecoration(
                           color: iconColor,
                           shape: BoxShape.circle,
-                          border: Border.all(color: _surface, width: 2),
+                          border: Border.all(
+                            color: AppColors.darkGoldSurface,
+                            width: 2,
+                          ),
                           boxShadow: [
                             BoxShadow(
                               color: iconColor.withValues(alpha: 0.30),
@@ -284,7 +277,7 @@ class _NotificationPageState extends State<NotificationPage> {
                             child: Text(
                               displayText,
                               style: TextStyle(
-                                color: _textPrimary,
+                                color: AppColors.darkGoldTextPrimary,
                                 fontSize: 14,
                                 fontWeight: isRead
                                     ? FontWeight.w600
@@ -300,11 +293,13 @@ class _NotificationPageState extends State<NotificationPage> {
                               height: 8,
                               margin: const EdgeInsets.only(top: 5),
                               decoration: BoxDecoration(
-                                color: _luxuryGold,
+                                color: AppColors.darkGoldGold,
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: _luxuryGold.withValues(alpha: 0.45),
+                                    color: AppColors.darkGoldGold.withValues(
+                                      alpha: 0.45,
+                                    ),
                                     blurRadius: 8,
                                   ),
                                 ],
@@ -319,7 +314,9 @@ class _NotificationPageState extends State<NotificationPage> {
                           Icon(
                             Icons.schedule_rounded,
                             size: 13,
-                            color: _textSecondary.withValues(alpha: 0.70),
+                            color: AppColors.darkGoldTextSecondary.withValues(
+                              alpha: 0.70,
+                            ),
                           ),
                           const SizedBox(width: 5),
                           Expanded(
@@ -328,7 +325,8 @@ class _NotificationPageState extends State<NotificationPage> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: _textSecondary.withValues(alpha: 0.76),
+                                color: AppColors.darkGoldTextSecondary
+                                    .withValues(alpha: 0.76),
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -352,7 +350,7 @@ class _NotificationPageState extends State<NotificationPage> {
                   ),
                   child: Icon(
                     Icons.arrow_forward_ios_rounded,
-                    color: _textSecondary,
+                    color: AppColors.darkGoldTextSecondary,
                     size: 14,
                   ),
                 ),
@@ -411,10 +409,12 @@ class _NotificationPageState extends State<NotificationPage> {
         return Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
           decoration: BoxDecoration(
-            color: _surfaceLight,
+            color: AppColors.darkGoldSurfaceLight,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
             border: Border(
-              top: BorderSide(color: _luxuryGold.withValues(alpha: 0.20)),
+              top: BorderSide(
+                color: AppColors.darkGoldGold.withValues(alpha: 0.20),
+              ),
             ),
             boxShadow: [
               BoxShadow(
@@ -435,7 +435,9 @@ class _NotificationPageState extends State<NotificationPage> {
                     width: 46,
                     height: 5,
                     decoration: BoxDecoration(
-                      color: _textSecondary.withValues(alpha: 0.28),
+                      color: AppColors.darkGoldTextSecondary.withValues(
+                        alpha: 0.28,
+                      ),
                       borderRadius: BorderRadius.circular(100),
                     ),
                   ),
@@ -452,7 +454,7 @@ class _NotificationPageState extends State<NotificationPage> {
                           Text(
                             'Notification Controls',
                             style: TextStyle(
-                              color: _textPrimary,
+                              color: AppColors.darkGoldTextPrimary,
                               fontWeight: FontWeight.w800,
                               fontSize: 19,
                             ),
@@ -461,7 +463,7 @@ class _NotificationPageState extends State<NotificationPage> {
                           Text(
                             'Filter and manage your activity',
                             style: TextStyle(
-                              color: _textSecondary,
+                              color: AppColors.darkGoldTextSecondary,
                               fontSize: 11.5,
                             ),
                           ),
@@ -474,7 +476,7 @@ class _NotificationPageState extends State<NotificationPage> {
                 const Text(
                   'FILTER NOTIFICATIONS',
                   style: TextStyle(
-                    color: _luxuryGold,
+                    color: AppColors.darkGoldGold,
                     fontWeight: FontWeight.w800,
                     fontSize: 11,
                     letterSpacing: 1.2,
@@ -488,7 +490,7 @@ class _NotificationPageState extends State<NotificationPage> {
                     _buildSheetOption(
                       icon: Icons.calendar_month_rounded,
                       label: 'By Date',
-                      color: _luxuryGold,
+                      color: AppColors.darkGoldGold,
                       onTap: () async {
                         DateTime? pickedDate = await showDatePicker(
                           context: context,
@@ -499,9 +501,9 @@ class _NotificationPageState extends State<NotificationPage> {
                             return Theme(
                               data: Theme.of(context).copyWith(
                                 colorScheme: const ColorScheme.dark(
-                                  primary: _luxuryGold,
-                                  surface: _surfaceLight,
-                                  onSurface: _textPrimary,
+                                  primary: AppColors.darkGoldGold,
+                                  surface: AppColors.darkGoldSurfaceLight,
+                                  onSurface: AppColors.darkGoldTextPrimary,
                                 ),
                               ),
                               child: child!,
@@ -517,19 +519,19 @@ class _NotificationPageState extends State<NotificationPage> {
                     _buildSheetOption(
                       icon: Icons.person_add_alt_1_rounded,
                       label: 'Follower',
-                      color: _success,
+                      color: AppColors.darkGoldSuccess,
                       onTap: () {},
                     ),
                     _buildSheetOption(
                       icon: Icons.person_off_outlined,
                       label: 'Non-Follower',
-                      color: _blue,
+                      color: AppColors.darkGoldBlue,
                       onTap: () {},
                     ),
                     _buildSheetOption(
                       icon: Icons.security_rounded,
                       label: 'Security',
-                      color: _purple,
+                      color: AppColors.darkGoldPurple,
                       onTap: () {},
                     ),
                   ],
@@ -541,7 +543,7 @@ class _NotificationPageState extends State<NotificationPage> {
                     gradient: LinearGradient(
                       colors: [
                         Colors.transparent,
-                        _borderColor,
+                        AppColors.darkGoldBorder,
                         Colors.transparent,
                       ],
                     ),
@@ -551,7 +553,7 @@ class _NotificationPageState extends State<NotificationPage> {
                 const Text(
                   'CLEAR NOTIFICATIONS',
                   style: TextStyle(
-                    color: _danger,
+                    color: AppColors.darkGoldDanger,
                     fontWeight: FontWeight.w800,
                     fontSize: 11,
                     letterSpacing: 1.2,
@@ -565,7 +567,7 @@ class _NotificationPageState extends State<NotificationPage> {
                     _buildSheetOption(
                       icon: Icons.event_busy_rounded,
                       label: 'By Date',
-                      color: _danger,
+                      color: AppColors.darkGoldDanger,
                       onTap: () async {
                         DateTime? pickedDate = await showDatePicker(
                           context: context,
@@ -576,9 +578,9 @@ class _NotificationPageState extends State<NotificationPage> {
                             return Theme(
                               data: Theme.of(context).copyWith(
                                 colorScheme: const ColorScheme.dark(
-                                  primary: _danger,
-                                  surface: _surfaceLight,
-                                  onSurface: _textPrimary,
+                                  primary: AppColors.darkGoldDanger,
+                                  surface: AppColors.darkGoldSurfaceLight,
+                                  onSurface: AppColors.darkGoldTextPrimary,
                                 ),
                               ),
                               child: child!,
@@ -596,7 +598,7 @@ class _NotificationPageState extends State<NotificationPage> {
                     _buildSheetOption(
                       icon: Icons.delete_sweep_outlined,
                       label: 'Clear All',
-                      color: _danger,
+                      color: AppColors.darkGoldDanger,
                       onTap: () {},
                     ),
                   ],
@@ -635,7 +637,7 @@ class _NotificationPageState extends State<NotificationPage> {
               Text(
                 label,
                 style: const TextStyle(
-                  color: _textPrimary,
+                  color: AppColors.darkGoldTextPrimary,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -654,7 +656,7 @@ class _NotificationPageState extends State<NotificationPage> {
         .length;
 
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: AppColors.darkGoldBackground,
       body: Stack(
         children: [
           const Positioned.fill(child: _NotificationBackground()),
@@ -681,14 +683,16 @@ class _NotificationPageState extends State<NotificationPage> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              _surfaceLight.withValues(alpha: 0.97),
-              _surface.withValues(alpha: 0.95),
+              AppColors.darkGoldSurfaceLight.withValues(alpha: 0.97),
+              AppColors.darkGoldSurface.withValues(alpha: 0.95),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: _luxuryGold.withValues(alpha: 0.16)),
+          border: Border.all(
+            color: AppColors.darkGoldGold.withValues(alpha: 0.16),
+          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.28),
@@ -710,15 +714,15 @@ class _NotificationPageState extends State<NotificationPage> {
                   width: 46,
                   height: 46,
                   decoration: BoxDecoration(
-                    color: _surface.withValues(alpha: 0.22),
+                    color: AppColors.darkGoldSurface.withValues(alpha: 0.22),
                     borderRadius: BorderRadius.circular(15),
                     border: Border.all(
-                      color: _borderColor.withValues(alpha: 0.75),
+                      color: AppColors.darkGoldBorder.withValues(alpha: 0.75),
                     ),
                   ),
                   child: const Icon(
                     Icons.arrow_back_rounded,
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimary,
                     size: 22,
                   ),
                 ),
@@ -731,16 +735,18 @@ class _NotificationPageState extends State<NotificationPage> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    _luxuryGold.withValues(alpha: 0.20),
-                    _luxuryGold.withValues(alpha: 0.07),
+                    AppColors.darkGoldGold.withValues(alpha: 0.20),
+                    AppColors.darkGoldGold.withValues(alpha: 0.07),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _luxuryGold.withValues(alpha: 0.16)),
+                border: Border.all(
+                  color: AppColors.darkGoldGold.withValues(alpha: 0.16),
+                ),
               ),
               child: const Icon(
                 Icons.notifications_active_outlined,
-                color: _luxuryGold,
+                color: AppColors.darkGoldGold,
                 size: 23,
               ),
             ),
@@ -752,7 +758,7 @@ class _NotificationPageState extends State<NotificationPage> {
                   const Text(
                     'Notifications',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.darkGoldTextPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.2,
@@ -764,7 +770,9 @@ class _NotificationPageState extends State<NotificationPage> {
                         ? '$unreadCount unread updates'
                         : 'You are all caught up',
                     style: TextStyle(
-                      color: _textSecondary.withValues(alpha: 0.82),
+                      color: AppColors.darkGoldTextSecondary.withValues(
+                        alpha: 0.82,
+                      ),
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                     ),
@@ -783,13 +791,13 @@ class _NotificationPageState extends State<NotificationPage> {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: _background.withValues(alpha: 0.47),
+                    color: AppColors.darkGoldBackground.withValues(alpha: 0.47),
                     borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: _borderColor),
+                    border: Border.all(color: AppColors.darkGoldBorder),
                   ),
                   child: const Icon(
                     Icons.tune_rounded,
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimary,
                     size: 19,
                   ),
                 ),
@@ -811,8 +819,8 @@ class _NotificationPageState extends State<NotificationPage> {
     }
 
     return RefreshIndicator(
-      color: _luxuryGold,
-      backgroundColor: _surfaceLight,
+      color: AppColors.darkGoldGold,
+      backgroundColor: AppColors.darkGoldSurfaceLight,
       onRefresh: () async {
         _loadNotifications();
       },
@@ -842,9 +850,9 @@ class _NotificationPageState extends State<NotificationPage> {
         itemBuilder: (_, __) => Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: _surface,
+            color: AppColors.darkGoldSurface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _borderColor),
+            border: Border.all(color: AppColors.darkGoldBorder),
           ),
           child: Row(
             children: const [
@@ -880,14 +888,14 @@ class _NotificationPageState extends State<NotificationPage> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                _surfaceLight.withValues(alpha: 0.96),
-                _surface.withValues(alpha: 0.94),
+                AppColors.darkGoldSurfaceLight.withValues(alpha: 0.96),
+                AppColors.darkGoldSurface.withValues(alpha: 0.94),
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: _borderColor),
+            border: Border.all(color: AppColors.darkGoldBorder),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.26),
@@ -905,18 +913,18 @@ class _NotificationPageState extends State<NotificationPage> {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      _luxuryGold.withValues(alpha: 0.20),
-                      _luxuryGold.withValues(alpha: 0.06),
+                      AppColors.darkGoldGold.withValues(alpha: 0.20),
+                      AppColors.darkGoldGold.withValues(alpha: 0.06),
                     ],
                   ),
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(
-                    color: _luxuryGold.withValues(alpha: 0.18),
+                    color: AppColors.darkGoldGold.withValues(alpha: 0.18),
                   ),
                 ),
                 child: const Icon(
                   Icons.notifications_none_rounded,
-                  color: _luxuryGold,
+                  color: AppColors.darkGoldGold,
                   size: 39,
                 ),
               ),
@@ -925,7 +933,7 @@ class _NotificationPageState extends State<NotificationPage> {
                 'No notifications yet',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: _textPrimary,
+                  color: AppColors.darkGoldTextPrimary,
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
                 ),
@@ -935,7 +943,7 @@ class _NotificationPageState extends State<NotificationPage> {
                 'Your likes, comments, followers and other updates will appear here.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: _textSecondary,
+                  color: AppColors.darkGoldTextSecondary,
                   fontSize: 12.5,
                   height: 1.55,
                 ),
@@ -950,9 +958,11 @@ class _NotificationPageState extends State<NotificationPage> {
   Widget _buildBottomNavigation() {
     return Container(
       decoration: BoxDecoration(
-        color: _surface.withValues(alpha: 0.98),
+        color: AppColors.darkGoldSurface.withValues(alpha: 0.98),
         border: Border(
-          top: BorderSide(color: _borderColor.withValues(alpha: 0.82)),
+          top: BorderSide(
+            color: AppColors.darkGoldBorder.withValues(alpha: 0.82),
+          ),
         ),
         boxShadow: [
           BoxShadow(
@@ -970,8 +980,8 @@ class _NotificationPageState extends State<NotificationPage> {
           backgroundColor: Colors.transparent,
           elevation: 0,
           type: BottomNavigationBarType.fixed,
-          selectedItemColor: _luxuryGold,
-          unselectedItemColor: _textSecondary,
+          selectedItemColor: AppColors.darkGoldGold,
+          unselectedItemColor: AppColors.darkGoldTextSecondary,
           selectedFontSize: 10.5,
           unselectedFontSize: 10,
           selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
@@ -1020,13 +1030,13 @@ class _SheetHeaderIcon extends StatelessWidget {
       width: 47,
       height: 47,
       decoration: BoxDecoration(
-        color: const Color(0xFFD9B66F).withValues(alpha: 0.12),
+        color: AppColors.darkGoldGold.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: const Color(0xFFD9B66F).withValues(alpha: 0.17),
+          color: AppColors.darkGoldGold.withValues(alpha: 0.17),
         ),
       ),
-      child: Icon(icon, color: const Color(0xFFD9B66F), size: 22),
+      child: Icon(icon, color: AppColors.darkGoldGold, size: 22),
     );
   }
 }
@@ -1041,7 +1051,11 @@ class _NotificationBackground extends StatelessWidget {
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [Color(0xFF07090F), Color(0xFF0C1018), Color(0xFF07090F)],
+              colors: [
+                AppColors.darkGoldBackground,
+                AppColors.chatBackgroundDeepCharcoal,
+                AppColors.darkGoldBackground,
+              ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -1058,7 +1072,7 @@ class _NotificationBackground extends StatelessWidget {
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 colors: [
-                  const Color(0xFFD9B66F).withValues(alpha: 0.11),
+                  AppColors.darkGoldGold.withValues(alpha: 0.11),
                   Colors.transparent,
                 ],
               ),
@@ -1075,7 +1089,7 @@ class _NotificationBackground extends StatelessWidget {
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 colors: [
-                  const Color(0xFF6C63FF).withValues(alpha: 0.065),
+                  AppColors.chatAccentBlue.withValues(alpha: 0.065),
                   Colors.transparent,
                 ],
               ),

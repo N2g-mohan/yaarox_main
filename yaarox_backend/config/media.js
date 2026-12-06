@@ -11,6 +11,7 @@ const parsePositiveInteger = (name, fallback) => {
 
 export const mediaConfig = Object.freeze({
   imageMaxSizeMb: parsePositiveInteger('MEDIA_IMAGE_MAX_SIZE_MB', 10),
+  chatAudioMaxSizeMb: parsePositiveInteger('CHAT_AUDIO_MAX_SIZE_MB', 20),
   postMaxImages: parsePositiveInteger('MEDIA_POST_MAX_IMAGES', 10),
   reelMaxSizeMb: parsePositiveInteger('MEDIA_REEL_MAX_SIZE_MB', 200),
   storageProvider: String(process.env.MEDIA_STORAGE_PROVIDER || 'local').trim().toLowerCase(),

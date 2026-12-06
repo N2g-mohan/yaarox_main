@@ -115,6 +115,18 @@ const UserSchema = new mongoose.Schema(
       default: true,
       index: true,
     },
+    groupPrivacy: {
+      canBeAddedBy: {
+        type: String,
+        enum: ['everyone', 'following', 'nobody'],
+        default: 'everyone',
+      },
+    },
+    blockedGroupIds: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Message' }],
+      default: [],
+      select: false,
+    },
     chatAutoDelete: {
       type: Boolean,
       default: false,
@@ -125,6 +137,10 @@ const UserSchema = new mongoose.Schema(
       default: null,
       min: 1,
       max: 10080,
+    },
+    messageInboxViewedAt: {
+      type: Date,
+      default: null,
     },
     isVerified: {
       type: Boolean,
@@ -215,6 +231,41 @@ const UserSchema = new mongoose.Schema(
       default: 'active',
       index: true,
     },
+    accountStatus: {
+      type: String,
+      enum: ['active', 'deactivated'],
+      default: 'active',
+      index: true,
+    },
+    deactivatedAt: {
+      type: Date,
+      default: null,
+    },
+    deactivationReason: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    customDeactivationReason: {
+      type: String,
+      default: '',
+      select: false,
+      maxlength: 500,
+    },
+    reactivatedAt: {
+      type: Date,
+      default: null,
+    },
+    nextDeactivationAllowedAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+    authVersion: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
     permissions: [
       {
         type: String,
@@ -276,6 +327,31 @@ const UserSchema = new mongoose.Schema(
 );
 
 UserSchema.index({ location: '2dsphere' });
+UserSchema.index({ accountStatus: 1, createdAt: -1 });
+
+const excludeDeactivatedAccounts = function (next) {
+  if (this.getOptions?.().includeDeactivatedAccounts !== true) {
+    this.where({ accountStatus: { $ne: 'deactivated' } });
+  }
+  next();
+};
+
+for (const hook of [
+  'find',
+  'findOne',
+  'countDocuments',
+  'findOneAndUpdate',
+  'findOneAndDelete',
+]) {
+  UserSchema.pre(hook, excludeDeactivatedAccounts);
+}
+
+UserSchema.pre('aggregate', function (next) {
+  if (this.options?.includeDeactivatedAccounts !== true) {
+    this.pipeline().unshift({ $match: { accountStatus: { $ne: 'deactivated' } } });
+  }
+  next();
+});
 
 // Normalize any legacy GeoJSON object that lost the coordinates array.
 UserSchema.pre('save', function (next) {

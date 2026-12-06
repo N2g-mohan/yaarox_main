@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class PremiumRewardsPage extends StatelessWidget {
   final int userCoins;
@@ -11,42 +12,42 @@ class PremiumRewardsPage extends StatelessWidget {
         'name': 'Yaarox T-Shirt',
         'coins': 7500,
         'icon': Icons.checkroom_rounded,
-        'color': Color(0xFF9C27B0),
+        'color': AppColors.quizKnowledgeCategoryPrimaryPurple,
       },
       {
         'name': 'Yaarox Hoodie',
         'coins': 15000,
         'icon': Icons.checkroom_rounded,
-        'color': Color(0xFFAB47BC),
+        'color': AppColors.premiumRewardsYaaroxHoodieAccentPurple,
       },
       {
         'name': 'Yaarox Cap',
         'coins': 4500,
         'icon': Icons.sports_baseball_rounded,
-        'color': Color(0xFF8E24AA),
+        'color': AppColors.premiumRewardsYaaroxCapAccentMutedPurple,
       },
       {
         'name': 'Yaarox Backpack',
         'coins': 12000,
         'icon': Icons.backpack_rounded,
-        'color': Color(0xFF7B1FA2),
+        'color': AppColors.premiumRewardsYaaroxBackpackAccentMutedPurple,
       },
       {
         'name': 'Yaarox Water Bottle',
         'coins': 3500,
         'icon': Icons.water_drop_rounded,
-        'color': Color(0xFFBA68C8),
+        'color': AppColors.premiumRewardsYaaroxWaterBottleAccentPurple,
       },
       {
         'name': 'Yaarox Desk Mat',
         'coins': 8500,
         'icon': Icons.desktop_mac_rounded,
-        'color': Color(0xFF9C27B0),
+        'color': AppColors.quizKnowledgeCategoryPrimaryPurple,
       },
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0E),
+      backgroundColor: AppColors.storyViewerAccentDeepBlack,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -92,7 +93,7 @@ class PremiumRewardsPage extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF1A0E24), Color(0xFF090A0E)],
+          colors: [AppColors.premiumRewardsGradientDeepIndigo, AppColors.storyViewerAccentDeepBlack],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -124,7 +125,7 @@ class PremiumRewardsPage extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border:
-                      Border.all(color: const Color(0xFF2C3044), width: 1.5),
+                      Border.all(color: AppColors.rewardCategoriesBorderMutedBlue, width: 1.5),
                   image: const DecorationImage(
                     image: NetworkImage(
                       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200&auto=format&fit=crop',
@@ -143,21 +144,21 @@ class PremiumRewardsPage extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1A0E24),
+                  color: AppColors.premiumRewardsGradientDeepIndigo,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                      color: const Color(0xFF9C27B0).withValues(alpha: 0.5),
+                      color: AppColors.quizKnowledgeCategoryPrimaryPurple.withValues(alpha: 0.5),
                       width: 1),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF9C27B0).withValues(alpha: 0.3),
+                      color: AppColors.quizKnowledgeCategoryPrimaryPurple.withValues(alpha: 0.3),
                       blurRadius: 12,
                       spreadRadius: 2,
                     ),
                   ],
                 ),
                 child: const Icon(Icons.workspace_premium_rounded,
-                    color: Color(0xFFCE93D8), size: 26),
+                    color: AppColors.quizKnowledgeCategorySecondaryPurple, size: 26),
               ),
               const SizedBox(width: 14),
               Column(
@@ -174,7 +175,7 @@ class PremiumRewardsPage extends StatelessWidget {
                   const Text(
                     '5,000 – 30,000 Coins',
                     style: TextStyle(
-                      color: Color(0xFFCE93D8),
+                      color: AppColors.quizKnowledgeCategorySecondaryPurple,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -201,9 +202,9 @@ class PremiumRewardsPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFF14161F),
+        color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF232636), width: 1),
+        border: Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade3, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -214,12 +215,12 @@ class PremiumRewardsPage extends StatelessWidget {
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
               ),
             ),
             child: const Center(
               child: Icon(Icons.star_rounded,
-                  color: Color(0xFF5D4037), size: 13),
+                  color: AppColors.socialCategoryBadgeBackgroundMutedRed, size: 13),
             ),
           ),
           const SizedBox(width: 6),
@@ -243,7 +244,7 @@ class PremiumRewardsPage extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF100E1A),
+        color: AppColors.premiumRewardsAccentDeepCharcoal,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: color.withValues(alpha: 0.25),
@@ -316,12 +317,12 @@ class PremiumRewardsPage extends StatelessWidget {
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
-                          colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                          colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
                         ),
                       ),
                       child: const Center(
                         child: Icon(Icons.star_rounded,
-                            color: Color(0xFF5D4037), size: 10),
+                            color: AppColors.socialCategoryBadgeBackgroundMutedRed, size: 10),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -329,8 +330,8 @@ class PremiumRewardsPage extends StatelessWidget {
                       '$coins',
                       style: TextStyle(
                         color: canAfford
-                            ? const Color(0xFFFFD54F)
-                            : const Color(0xFF727485),
+                            ? AppColors.challengeCategoriesIconLightGold
+                            : AppColors.challengeCategoriesIconBlue,
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                       ),
@@ -348,8 +349,8 @@ class PremiumRewardsPage extends StatelessWidget {
   Widget _buildBottomNav(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF090A0E),
-        border: Border(top: BorderSide(color: Color(0xFF161822), width: 1)),
+        color: AppColors.storyViewerAccentDeepBlack,
+        border: Border(top: BorderSide(color: AppColors.rewardCategoriesBorderDarkCharcoalShade1, width: 1)),
       ),
       padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: Row(
@@ -371,7 +372,7 @@ class PremiumRewardsPage extends StatelessWidget {
   Widget _buildNavItem(IconData icon, String label, bool isActive,
       {VoidCallback? onTap}) {
     final color =
-        isActive ? const Color(0xFF8B5CF6) : const Color(0xFF727485);
+        isActive ? AppColors.luxuryPurple : AppColors.challengeCategoriesIconBlue;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -398,10 +399,10 @@ class PremiumRewardsPage extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const LinearGradient(
-            colors: [Color(0xFF6C38FF), Color(0xFF9333EA)]),
+            colors: [AppColors.sevenDayChallengeAccentIndigo, AppColors.rewardCategoriesGradientIndigo]),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF7C4DFF).withValues(alpha: 0.4),
+            color: AppColors.challengeAccentPurple.withValues(alpha: 0.4),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),

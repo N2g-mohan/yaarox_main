@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class LuxuryLoadingIndicator extends StatefulWidget {
   const LuxuryLoadingIndicator({super.key});
@@ -57,9 +58,9 @@ class _LuxuryLoadingIndicatorState extends State<LuxuryLoadingIndicator>
                       borderRadius: BorderRadius.circular(100),
                       gradient: const LinearGradient(
                         colors: [
-                          Color(0xff5D6BFF),
-                          Color(0xff8A63FF),
-                          Color(0xffD15CFF),
+                          AppColors.loadingAccentBlue,
+                          AppColors.loadingAccentIndigo,
+                          AppColors.loadingAccentPurple,
                         ],
                       ),
                       boxShadow: [

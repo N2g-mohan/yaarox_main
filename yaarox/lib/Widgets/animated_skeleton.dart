@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class AnimatedSkeleton extends StatefulWidget {
   final Widget child;
@@ -66,7 +67,7 @@ class SkeletonBox extends StatelessWidget {
     this.width,
     required this.height,
     this.radius = 12,
-    this.color = const Color(0xFF242A3A),
+    this.color = AppColors.skeletonAccentDarkBlue,
   });
 
   @override

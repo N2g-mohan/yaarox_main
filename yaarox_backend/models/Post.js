@@ -11,6 +11,11 @@ const PostSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    isAuthorDeactivated: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     // ===========================
     // POST CONTENT
     // ===========================
@@ -149,6 +154,12 @@ const PostSchema = new mongoose.Schema(
         ref: "User",
       },
     ],
+    deactivatedLikes: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
 
     // ===========================
     // COMMENTS
@@ -163,6 +174,10 @@ const PostSchema = new mongoose.Schema(
         userId: {
           type: mongoose.Schema.Types.ObjectId,
           ref: "User",
+        },
+        isAuthorDeactivated: {
+          type: Boolean,
+          default: false,
         },
 
         comment: {
@@ -296,5 +311,29 @@ const PostSchema = new mongoose.Schema(
 );
 
 PostSchema.index({ createdAt: -1, _id: -1 });
+
+const excludeDeactivatedAuthors = function (next) {
+  if (this.getOptions?.().includeDeactivatedAuthors !== true) {
+    this.where({ isAuthorDeactivated: { $ne: true } });
+  }
+  next();
+};
+
+for (const hook of [
+  'find',
+  'findOne',
+  'countDocuments',
+  'findOneAndUpdate',
+  'findOneAndDelete',
+]) {
+  PostSchema.pre(hook, excludeDeactivatedAuthors);
+}
+
+PostSchema.pre('aggregate', function (next) {
+  if (this.options?.includeDeactivatedAuthors !== true) {
+    this.pipeline().unshift({ $match: { isAuthorDeactivated: { $ne: true } } });
+  }
+  next();
+});
 
 export default mongoose.model("Post", PostSchema);

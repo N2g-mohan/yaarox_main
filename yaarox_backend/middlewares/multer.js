@@ -37,6 +37,25 @@ const createVideoUploadMiddleware = () => multer({
   },
 });
 
+const audioExtensions = new Set(['.m4a', '.aac', '.mp3', '.wav', '.ogg', '.opus', '.3gp', '.caf']);
+
+const createAudioUploadMiddleware = () => multer({
+  storage: uploadStorage,
+  limits: { fileSize: mediaConfig.chatAudioMaxSizeMb * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const mimeType = String(file.mimetype || '').toLowerCase();
+    const extension = path.extname(String(file.originalname || '')).toLowerCase();
+    const hasAudioMimeType = mimeType.startsWith('audio/');
+    const hasAllowedExtension = audioExtensions.has(extension);
+
+    if (hasAllowedExtension && (hasAudioMimeType || mimeType === 'application/octet-stream' || !mimeType)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Only supported audio files are allowed'));
+    }
+  },
+});
+
 const pickFirstFile = (files, fieldNames = []) => {
   if (!files) return null;
 
@@ -72,6 +91,8 @@ export const uploadImage = createFlexibleMiddleware(createImageUploadMiddleware(
 
 // 🎬 Video upload middleware
 export const uploadVideo = createFlexibleMiddleware(createVideoUploadMiddleware(), ['video', 'videos', 'file']);
+
+export const uploadAudio = createFlexibleMiddleware(createAudioUploadMiddleware(), ['audio', 'file']);
 
 export const uploadReelMedia = multer({
   storage: uploadStorage,

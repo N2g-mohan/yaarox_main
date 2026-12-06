@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class ReelEditorPage extends StatefulWidget {
   final Map<String, dynamic>? reel;
@@ -14,7 +15,7 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xff050816),
+      backgroundColor: AppColors.reelEditorBackgroundDeepNavy,
       body: Stack(
         children: [
           // Background Gradient
@@ -24,9 +25,9 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color(0xff081120),
-                  Color(0xff111B35),
-                  Color(0xff050816),
+                  AppColors.reelEditorAccentDeepBlue,
+                  AppColors.reelEditorAccentDarkBlue,
+                  AppColors.reelEditorBackgroundDeepNavy,
                 ],
               ),
             ),
@@ -36,12 +37,12 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
           Positioned(
             top: -120,
             right: -80,
-            child: _glow(const Color(0xff7B61FF), 220),
+            child: _glow(AppColors.reelEditorAccentBlueShade2, 220),
           ),
           Positioned(
             bottom: -120,
             left: -90,
-            child: _glow(const Color(0xff00D1FF), 220),
+            child: _glow(AppColors.reelEditorAccentBlueShade1, 220),
           ),
 
           SafeArea(
@@ -84,8 +85,8 @@ class _ReelEditorPageState extends State<ReelEditorPage> {
                                     shape: BoxShape.circle,
                                     gradient: const LinearGradient(
                                       colors: [
-                                        Color(0xff7B61FF),
-                                        Color(0xff00D1FF),
+                                        AppColors.reelEditorAccentBlueShade2,
+                                        AppColors.reelEditorAccentBlueShade1,
                                       ],
                                     ),
                                     boxShadow: [

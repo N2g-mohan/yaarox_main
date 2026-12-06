@@ -19,10 +19,14 @@ import 'l10n/app_localizations.dart';
 
 List<CameraDescription> cameras = [];
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize SharedPreferences with error handling
+  runApp(const YaaroXApp());
+  unawaited(_initializeStartupServices());
+}
+
+Future<void> _initializeStartupServices() async {
   try {
     await SharedPreferences.getInstance();
   } catch (e) {
@@ -34,8 +38,6 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('Camera initialization warning: $e');
   }
-
-  runApp(const YaaroXApp());
 }
 
 class YaaroXApp extends StatelessWidget {
@@ -92,50 +94,12 @@ class YaaroXApp extends StatelessWidget {
   }
 }
 
-class StartupGate extends StatefulWidget {
+class StartupGate extends StatelessWidget {
   const StartupGate({super.key});
 
   @override
-  State<StartupGate> createState() => _StartupGateState();
-}
-
-class _StartupGateState extends State<StartupGate> {
-  bool? _showSplash;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadStartupState();
-  }
-
-  Future<void> _loadStartupState() async {
-    final prefs = await SharedPreferences.getInstance();
-    final hasOpenedApp = prefs.getBool('has_opened_app') ?? false;
-
-    if (!hasOpenedApp) {
-      await prefs.setBool('has_opened_app', true);
-    }
-
-    if (mounted) {
-      setState(() {
-        _showSplash = !hasOpenedApp;
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final showSplash = _showSplash;
-    if (showSplash == null) {
-      return const Scaffold(
-        backgroundColor: Colors.black,
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    return showSplash
-        ? const SplashScreen(nextScreen: AuthWrapper())
-        : const AuthWrapper();
+    return const AuthWrapper();
   }
 }
 
@@ -149,11 +113,28 @@ class AuthWrapper extends StatefulWidget {
 
 class _AuthWrapperState extends State<AuthWrapper> {
   bool? _isLoggedIn;
+  bool _splashMinimumDurationElapsed = false;
+  Timer? _splashMinimumTimer;
 
   @override
   void initState() {
     super.initState();
     _checkAuthStatus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _splashMinimumTimer = Timer(const Duration(milliseconds: 600), () {
+        if (!mounted) return;
+        setState(() {
+          _splashMinimumDurationElapsed = true;
+        });
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _splashMinimumTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _checkAuthStatus() async {
@@ -169,9 +150,8 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoggedIn == null) {
-      // Loading state
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_isLoggedIn == null || !_splashMinimumDurationElapsed) {
+      return const SplashScreen();
     }
 
     return _isLoggedIn! ? const HomePage() : const LoginPage();

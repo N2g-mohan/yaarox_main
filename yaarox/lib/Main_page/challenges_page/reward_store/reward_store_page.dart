@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:flutter/services.dart';
 import '../../../Api_services/reward_store_service.dart';
 import '../../../Api_services/auth_service.dart';
@@ -33,16 +34,6 @@ class RewardStorePage extends StatefulWidget {
 class _RewardStorePageState extends State<RewardStorePage>
     with SingleTickerProviderStateMixin {
   // ── Palette (matches challenge page exactly) ───────────────────
-  static const Color _bg = Color(0xFF090A10);
-  static const Color _card = Color(0xFF12141E);
-  static const Color _cardMid = Color(0xFF1A1D2A);
-  static const Color _purple = Color(0xFF7557F6);
-  static const Color _purpleL = Color(0xFFA58DFF);
-  static const Color _gold = Color(0xFFFFC95C);
-  static const Color _goldD = Color(0xFFFF8D4D);
-  static const Color _textSec = Color(0xFF9C9EAC);
-  static const Color _textMuted = Color(0xFF5C5F6F);
-  static const Color _border = Color(0xFF1A1D2A);
 
   // Featured horizontal card
   static const double _featW = 220.0;
@@ -75,8 +66,8 @@ class _RewardStorePageState extends State<RewardStorePage>
       'title': 'Spend Your',
       'title2': 'ROX Coins',
       'sub': 'Unlock exclusive perks, vouchers & real-world prizes!',
-      'grad': [Color(0xFF1B0E4D), Color(0xFF2D1B69)],
-      'accent': Color(0xFF7557F6),
+      'grad': [AppColors.rewardStoreAccentDarkIndigo, AppColors.challengeGradientDarkIndigo],
+      'accent': AppColors.homeLuxuryPurple,
     },
     {
       'emoji': '✨',
@@ -84,8 +75,8 @@ class _RewardStorePageState extends State<RewardStorePage>
       'title': 'Supercharge',
       'title2': 'Your Profile',
       'sub': 'Grab boosts, streak freezes, exclusive content & more.',
-      'grad': [Color(0xFF0D2340), Color(0xFF0A3A5C)],
-      'accent': Color(0xFF43D5ED),
+      'grad': [AppColors.rewardStoreAccentDarkBlueShade2, AppColors.rewardStoreAccentDarkBlueShade1],
+      'accent': AppColors.homeLuxuryCyan,
     },
     {
       'emoji': '🎁',
@@ -93,8 +84,8 @@ class _RewardStorePageState extends State<RewardStorePage>
       'title': 'Win Amazing',
       'title2': 'Real Prizes',
       'sub': 'Redeem ROX for vouchers, merchandise & premium rewards.',
-      'grad': [Color(0xFF3B2000), Color(0xFF5C3800)],
-      'accent': Color(0xFFD4A853),
+      'grad': [AppColors.rewardStoreAccentDarkOrange, AppColors.challengeGradientMutedOrange],
+      'accent': AppColors.challengeTextOrange,
     },
   ];
 
@@ -102,70 +93,80 @@ class _RewardStorePageState extends State<RewardStorePage>
   late final PageController _pageCtrl;
 
   static const _iaCats = <Map<String, dynamic>>[
-    {'v': null, 'l': 'All', 'i': Icons.apps_rounded, 'c': Color(0xFF7557F6)},
+    {
+      'v': null,
+      'l': 'All',
+      'i': Icons.apps_rounded,
+      'c': AppColors.homeLuxuryPurple,
+    },
     {
       'v': 'PROFILE_CUSTOMIZATION',
       'l': 'Profile',
       'i': Icons.person_rounded,
-      'c': Color(0xFF7C4DFF),
+      'c': AppColors.challengeAccentPurple,
     },
     {
       'v': 'CREATOR_BOOST',
       'l': 'Boost',
       'i': Icons.rocket_launch_rounded,
-      'c': Color(0xFF2979FF),
+      'c': AppColors.techCodingBuildAPortfolioPopularAccentBlue,
     },
     {
       'v': 'CHALLENGE_ENTRY',
       'l': 'Challenge',
       'i': Icons.flag_rounded,
-      'c': Color(0xFFE91E63),
+      'c': AppColors.rewardCategoriesGradientPink,
     },
     {
       'v': 'STREAK_FREEZE',
       'l': 'Streak',
       'i': Icons.ac_unit_rounded,
-      'c': Color(0xFF00BCD4),
+      'c': AppColors.rewardCategoriesGradientTealShade2,
     },
     {
       'v': 'EXCLUSIVE_CONTENT',
       'l': 'Exclusive',
       'i': Icons.star_rounded,
-      'c': Color(0xFFFF9800),
+      'c': AppColors.socialCategoryPrimaryOrange,
     },
   ];
 
   static const _rwCats = <Map<String, dynamic>>[
-    {'v': null, 'l': 'All', 'i': Icons.apps_rounded, 'c': Color(0xFF7557F6)},
+    {
+      'v': null,
+      'l': 'All',
+      'i': Icons.apps_rounded,
+      'c': AppColors.homeLuxuryPurple,
+    },
     {
       'v': 'EASY_REWARD',
       'l': 'Easy',
       'i': Icons.card_giftcard_rounded,
-      'c': Color(0xFF4CAF50),
+      'c': AppColors.challengeCategoryDetailAccentGreen,
     },
     {
       'v': 'VOUCHER',
       'l': 'Vouchers',
       'i': Icons.confirmation_number_rounded,
-      'c': Color(0xFF2196F3),
+      'c': AppColors.rewardCategoriesAccentBlue,
     },
     {
       'v': 'PREMIUM_REWARD',
       'l': 'Premium',
       'i': Icons.workspace_premium_rounded,
-      'c': Color(0xFF9C27B0),
+      'c': AppColors.quizKnowledgeCategoryPrimaryPurple,
     },
     {
       'v': 'LIMITED_EDITION',
       'l': 'Limited',
       'i': Icons.bolt_rounded,
-      'c': Color(0xFFFF5252),
+      'c': AppColors.socialSpreadPositivityPopularAccentRed,
     },
     {
       'v': 'MERCHANDISE',
       'l': 'Merch',
       'i': Icons.shopping_bag_rounded,
-      'c': Color(0xFF795548),
+      'c': AppColors.myRewardsAccentOrange,
     },
   ];
 
@@ -290,7 +291,7 @@ class _RewardStorePageState extends State<RewardStorePage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: AppColors.homeLuxuryBackground,
       body: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onHorizontalDragEnd: (details) {
@@ -311,8 +312,8 @@ class _RewardStorePageState extends State<RewardStorePage>
                     ? _errW(_error!, () => _load(refresh: true))
                     : RefreshIndicator(
                         onRefresh: () => _load(refresh: true),
-                        color: _purple,
-                        backgroundColor: _card,
+                        color: AppColors.homeLuxuryPurple,
+                        backgroundColor: AppColors.homeLuxuryCard,
                         child: CustomScrollView(
                           physics: const AlwaysScrollableScrollPhysics(
                             parent: BouncingScrollPhysics(),
@@ -399,7 +400,8 @@ class _RewardStorePageState extends State<RewardStorePage>
                                             child: Padding(
                                               padding: EdgeInsets.all(20),
                                               child: CircularProgressIndicator(
-                                                color: _purple,
+                                                color:
+                                                    AppColors.homeLuxuryPurple,
                                                 strokeWidth: 2,
                                               ),
                                             ),
@@ -441,9 +443,9 @@ class _RewardStorePageState extends State<RewardStorePage>
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: _card,
+                  color: AppColors.homeLuxuryCard,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _border),
+                  border: Border.all(color: AppColors.homeLuxuryCardLight),
                 ),
                 child: const Icon(
                   Icons.arrow_back_ios_new_rounded,
@@ -470,7 +472,7 @@ class _RewardStorePageState extends State<RewardStorePage>
           children: [
             _iconBtn(
               Icons.receipt_long_rounded,
-              _textSec,
+              AppColors.homeLuxuryTextSecondary,
               () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const MyPurchasesPage()),
@@ -479,7 +481,7 @@ class _RewardStorePageState extends State<RewardStorePage>
             const SizedBox(width: 8),
             _iconBtn(
               Icons.emoji_events_rounded,
-              _purpleL,
+              AppColors.homeLuxuryPurpleLight,
               () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const MyRewardsPage()),
@@ -498,9 +500,9 @@ class _RewardStorePageState extends State<RewardStorePage>
           width: 38,
           height: 38,
           decoration: BoxDecoration(
-            color: _card,
+            color: AppColors.homeLuxuryCard,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: _border),
+            border: Border.all(color: AppColors.homeLuxuryCardLight),
           ),
           child: Icon(icon, size: 18, color: color),
         ),
@@ -513,15 +515,18 @@ class _RewardStorePageState extends State<RewardStorePage>
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF1B1408), Color(0xFF141622)],
+          colors: [AppColors.rewardStoreGradientDeepOrange, AppColors.rewardStoreGradientDeepCharcoal],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _gold.withValues(alpha: 0.35), width: 1.2),
+        border: Border.all(
+          color: AppColors.homeLuxuryGold.withValues(alpha: 0.35),
+          width: 1.2,
+        ),
         boxShadow: [
           BoxShadow(
-            color: _gold.withValues(alpha: 0.08),
+            color: AppColors.homeLuxuryGold.withValues(alpha: 0.08),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -534,14 +539,14 @@ class _RewardStorePageState extends State<RewardStorePage>
             height: 48,
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFFD4920A), Color(0xFFFF8D4D)],
+                colors: [AppColors.rewardStoreGradientGold, AppColors.homeLuxuryOrange],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(15),
               boxShadow: [
                 BoxShadow(
-                  color: _gold.withValues(alpha: 0.35),
+                  color: AppColors.homeLuxuryGold.withValues(alpha: 0.35),
                   blurRadius: 10,
                   offset: const Offset(0, 3),
                 ),
@@ -560,7 +565,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                 const Text(
                   'YOUR AVAILABLE ROX BALANCE',
                   style: TextStyle(
-                    color: Color(0xFFFFC95C),
+                    color: AppColors.homeLuxuryGold,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.8,
@@ -573,7 +578,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                         height: 18,
                         child: LinearProgressIndicator(
                           backgroundColor: Colors.transparent,
-                          color: Color(0xFFFFC95C),
+                          color: AppColors.homeLuxuryGold,
                         ),
                       )
                     : Row(
@@ -591,7 +596,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                           const Text(
                             'ROX',
                             style: TextStyle(
-                              color: Color(0xFFFFC95C),
+                              color: AppColors.homeLuxuryGold,
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
                             ),
@@ -604,14 +609,18 @@ class _RewardStorePageState extends State<RewardStorePage>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
-              color: _cardMid,
+              color: AppColors.homeLuxuryCardLight,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _border),
+              border: Border.all(color: AppColors.homeLuxuryCardLight),
             ),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.bolt_rounded, size: 14, color: Color(0xFFFFC95C)),
+                Icon(
+                  Icons.bolt_rounded,
+                  size: 14,
+                  color: AppColors.homeLuxuryGold,
+                ),
                 SizedBox(width: 3),
                 Text(
                   'Live',
@@ -725,7 +734,7 @@ class _RewardStorePageState extends State<RewardStorePage>
         width: active ? 22 : 6,
         height: 6,
         decoration: BoxDecoration(
-          color: active ? _purple : const Color(0xFF282A3A),
+          color: active ? AppColors.homeLuxuryPurple : AppColors.challengeAccentDarkBlue,
           borderRadius: BorderRadius.circular(4),
         ),
       );
@@ -742,9 +751,9 @@ class _RewardStorePageState extends State<RewardStorePage>
             0,
             '✨',
             'IN-APP PERKS',
-            [const Color(0xFF2D1B69), const Color(0xFF3D2085)],
-            const Color(0xFF5B38C0),
-            _purpleL,
+            [AppColors.challengeGradientDarkIndigo, AppColors.challengeGradientMutedIndigo],
+            AppColors.challengeBorderMutedIndigo,
+            AppColors.homeLuxuryPurpleLight,
           ),
         ),
         const SizedBox(width: 12),
@@ -753,9 +762,9 @@ class _RewardStorePageState extends State<RewardStorePage>
             1,
             '🌍',
             'REAL-WORLD',
-            [const Color(0xFF3B2400), const Color(0xFF5C3800)],
-            const Color(0xFF8B6520),
-            _gold,
+            [AppColors.challengeGradientDarkOrange, AppColors.challengeGradientMutedOrange],
+            AppColors.challengeBorderOrange,
+            AppColors.homeLuxuryGold,
           ),
         ),
       ],
@@ -787,10 +796,10 @@ class _RewardStorePageState extends State<RewardStorePage>
                   end: Alignment.bottomRight,
                 )
               : null,
-          color: active ? null : _card,
+          color: active ? null : AppColors.homeLuxuryCard,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: active ? border : _border,
+            color: active ? border : AppColors.homeLuxuryCardLight,
             width: active ? 1.2 : 1,
           ),
           boxShadow: active
@@ -809,13 +818,17 @@ class _RewardStorePageState extends State<RewardStorePage>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: active ? border.withValues(alpha: 0.7) : _cardMid,
+                color: active
+                    ? border.withValues(alpha: 0.7)
+                    : AppColors.homeLuxuryCardLight,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 label,
                 style: TextStyle(
-                  color: active ? Colors.white : _textSec,
+                  color: active
+                      ? Colors.white
+                      : AppColors.homeLuxuryTextSecondary,
                   fontSize: 10,
                   fontWeight: FontWeight.w800,
                 ),
@@ -825,7 +838,9 @@ class _RewardStorePageState extends State<RewardStorePage>
             Text(
               '$emoji  ${idx == 0 ? 'Perks & Boosts' : 'Prizes & Merch'}',
               style: TextStyle(
-                color: active ? Colors.white : _textSec,
+                color: active
+                    ? Colors.white
+                    : AppColors.homeLuxuryTextSecondary,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
@@ -834,7 +849,7 @@ class _RewardStorePageState extends State<RewardStorePage>
             Text(
               idx == 0 ? 'Instant activation' : 'Delivered to you',
               style: TextStyle(
-                color: active ? accent : _textMuted,
+                color: active ? accent : AppColors.homeLuxuryTextMuted,
                 fontSize: 10.5,
               ),
             ),
@@ -865,7 +880,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                 child: Text(
                   action,
                   style: const TextStyle(
-                    color: _purpleL,
+                    color: AppColors.homeLuxuryPurpleLight,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
@@ -895,9 +910,9 @@ class _RewardStorePageState extends State<RewardStorePage>
         margin: const EdgeInsets.only(right: 12),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: _card,
+          color: AppColors.homeLuxuryCard,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _border),
+          border: Border.all(color: AppColors.homeLuxuryCardLight),
           // no overflow possible – mainAxisSize.min + no Spacer
         ),
         child: Column(
@@ -921,13 +936,17 @@ class _RewardStorePageState extends State<RewardStorePage>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (r.isFeatured)
-                      _pill('★', _purple.withValues(alpha: 0.25), _purpleL),
+                      _pill(
+                        '★',
+                        AppColors.homeLuxuryPurple.withValues(alpha: 0.25),
+                        AppColors.homeLuxuryPurpleLight,
+                      ),
                     if (r.isLimited) ...[
                       const SizedBox(width: 4),
                       _pill(
                         'LTD',
-                        const Color(0xFFFF5252).withValues(alpha: 0.15),
-                        const Color(0xFFFF5252),
+                        AppColors.socialSpreadPositivityPopularAccentRed.withValues(alpha: 0.15),
+                        AppColors.socialSpreadPositivityPopularAccentRed,
                       ),
                     ],
                   ],
@@ -956,7 +975,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                     Text(
                       _fmt(r.roxCost),
                       style: const TextStyle(
-                        color: _gold,
+                        color: AppColors.homeLuxuryGold,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                       ),
@@ -971,7 +990,10 @@ class _RewardStorePageState extends State<RewardStorePage>
                     ),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [_purple, _purpleL],
+                        colors: [
+                          AppColors.homeLuxuryPurple,
+                          AppColors.homeLuxuryPurpleLight,
+                        ],
                       ),
                       borderRadius: BorderRadius.circular(20),
                     ),
@@ -988,7 +1010,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                   Text(
                     'SOLD OUT',
                     style: TextStyle(
-                      color: _textMuted,
+                      color: AppColors.homeLuxuryTextMuted,
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1027,10 +1049,14 @@ class _RewardStorePageState extends State<RewardStorePage>
             margin: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
             decoration: BoxDecoration(
-              color: active ? color.withValues(alpha: 0.18) : _card,
+              color: active
+                  ? color.withValues(alpha: 0.18)
+                  : AppColors.homeLuxuryCard,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: active ? color.withValues(alpha: 0.6) : _border,
+                color: active
+                    ? color.withValues(alpha: 0.6)
+                    : AppColors.homeLuxuryCardLight,
                 width: active ? 1.2 : 1,
               ),
             ),
@@ -1040,7 +1066,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                 Icon(
                   cat['i'] as IconData,
                   size: 13,
-                  color: active ? color : _textSec,
+                  color: active ? color : AppColors.homeLuxuryTextSecondary,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -1048,7 +1074,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                    color: active ? color : _textSec,
+                    color: active ? color : AppColors.homeLuxuryTextSecondary,
                   ),
                 ),
               ],
@@ -1072,16 +1098,18 @@ class _RewardStorePageState extends State<RewardStorePage>
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: _card,
+            color: AppColors.homeLuxuryCard,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
-              color: r.isFeatured ? _purple.withValues(alpha: 0.4) : _border,
+              color: r.isFeatured
+                  ? AppColors.homeLuxuryPurple.withValues(alpha: 0.4)
+                  : AppColors.homeLuxuryCardLight,
               width: r.isFeatured ? 1.2 : 1,
             ),
             boxShadow: r.isFeatured
                 ? [
                     BoxShadow(
-                      color: _purple.withValues(alpha: 0.1),
+                      color: AppColors.homeLuxuryPurple.withValues(alpha: 0.1),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -1127,15 +1155,15 @@ class _RewardStorePageState extends State<RewardStorePage>
                         if (r.isFeatured)
                           _pill(
                             'FEATURED',
-                            _purple.withValues(alpha: 0.2),
-                            _purpleL,
+                            AppColors.homeLuxuryPurple.withValues(alpha: 0.2),
+                            AppColors.homeLuxuryPurpleLight,
                           ),
                         if (r.isLimited) ...[
                           const SizedBox(width: 4),
                           _pill(
                             'LIMITED',
-                            const Color(0xFFFF5252).withValues(alpha: 0.15),
-                            const Color(0xFFFF5252),
+                            AppColors.socialSpreadPositivityPopularAccentRed.withValues(alpha: 0.15),
+                            AppColors.socialSpreadPositivityPopularAccentRed,
                           ),
                         ],
                       ],
@@ -1146,7 +1174,10 @@ class _RewardStorePageState extends State<RewardStorePage>
                       children: [
                         Text(
                           r.categoryDisplayName,
-                          style: TextStyle(color: _textSec, fontSize: 11),
+                          style: TextStyle(
+                            color: AppColors.homeLuxuryTextSecondary,
+                            fontSize: 11,
+                          ),
                         ),
                         if (lowStock) ...[
                           const SizedBox(width: 8),
@@ -1156,13 +1187,15 @@ class _RewardStorePageState extends State<RewardStorePage>
                               vertical: 1,
                             ),
                             decoration: BoxDecoration(
-                              color: _goldD.withValues(alpha: 0.15),
+                              color: AppColors.homeLuxuryOrange.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               '${r.stock} left',
                               style: const TextStyle(
-                                color: _goldD,
+                                color: AppColors.homeLuxuryOrange,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -1183,7 +1216,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                             Text(
                               _fmt(r.roxCost),
                               style: const TextStyle(
-                                color: _gold,
+                                color: AppColors.homeLuxuryGold,
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -1191,7 +1224,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                             const Text(
                               ' ROX',
                               style: TextStyle(
-                                color: _textSec,
+                                color: AppColors.homeLuxuryTextSecondary,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -1205,13 +1238,13 @@ class _RewardStorePageState extends State<RewardStorePage>
                               vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: _cardMid,
+                              color: AppColors.homeLuxuryCardLight,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
                               'SOLD OUT',
                               style: TextStyle(
-                                color: _textMuted,
+                                color: AppColors.homeLuxuryTextMuted,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -1225,12 +1258,17 @@ class _RewardStorePageState extends State<RewardStorePage>
                             ),
                             decoration: BoxDecoration(
                               gradient: const LinearGradient(
-                                colors: [_purple, _purpleL],
+                                colors: [
+                                  AppColors.homeLuxuryPurple,
+                                  AppColors.homeLuxuryPurpleLight,
+                                ],
                               ),
                               borderRadius: BorderRadius.circular(12),
                               boxShadow: [
                                 BoxShadow(
-                                  color: _purple.withValues(alpha: 0.35),
+                                  color: AppColors.homeLuxuryPurple.withValues(
+                                    alpha: 0.35,
+                                  ),
                                   blurRadius: 8,
                                   offset: const Offset(0, 3),
                                 ),
@@ -1268,7 +1306,7 @@ class _RewardStorePageState extends State<RewardStorePage>
           Container(
             height: 150,
             decoration: BoxDecoration(
-              color: _card,
+              color: AppColors.homeLuxuryCard,
               borderRadius: BorderRadius.circular(22),
             ),
           ),
@@ -1280,7 +1318,7 @@ class _RewardStorePageState extends State<RewardStorePage>
               height: 90,
               margin: const EdgeInsets.only(bottom: 12),
               decoration: BoxDecoration(
-                color: _card,
+                color: AppColors.homeLuxuryCard,
                 borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
@@ -1290,7 +1328,7 @@ class _RewardStorePageState extends State<RewardStorePage>
                     width: 52,
                     height: 52,
                     decoration: BoxDecoration(
-                      color: _cardMid,
+                      color: AppColors.homeLuxuryCardLight,
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
@@ -1322,7 +1360,7 @@ class _RewardStorePageState extends State<RewardStorePage>
     width: w,
     height: h,
     decoration: BoxDecoration(
-      color: _cardMid,
+      color: AppColors.homeLuxuryCardLight,
       borderRadius: BorderRadius.circular(6),
     ),
   );
@@ -1336,19 +1374,22 @@ class _RewardStorePageState extends State<RewardStorePage>
           const Icon(
             Icons.wifi_off_rounded,
             size: 56,
-            color: Color(0xFF5C5F6F),
+            color: AppColors.homeLuxuryTextMuted,
           ),
           const SizedBox(height: 16),
           Text(
             e,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: _textSec, fontSize: 15),
+            style: const TextStyle(
+              color: AppColors.homeLuxuryTextSecondary,
+              fontSize: 15,
+            ),
           ),
           const SizedBox(height: 20),
           ElevatedButton.icon(
             onPressed: retry,
             style: ElevatedButton.styleFrom(
-              backgroundColor: _purple,
+              backgroundColor: AppColors.homeLuxuryPurple,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -1368,7 +1409,11 @@ class _RewardStorePageState extends State<RewardStorePage>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.storefront_rounded, size: 72, color: _textMuted),
+          Icon(
+            Icons.storefront_rounded,
+            size: 72,
+            color: AppColors.homeLuxuryTextMuted,
+          ),
           const SizedBox(height: 16),
           const Text(
             'No rewards here yet',
@@ -1382,7 +1427,10 @@ class _RewardStorePageState extends State<RewardStorePage>
           const Text(
             'Check back soon — new perks drop regularly!',
             textAlign: TextAlign.center,
-            style: TextStyle(color: _textSec, fontSize: 14),
+            style: TextStyle(
+              color: AppColors.homeLuxuryTextSecondary,
+              fontSize: 14,
+            ),
           ),
         ],
       ),
@@ -1405,27 +1453,27 @@ class _RewardStorePageState extends State<RewardStorePage>
   Color _cc(String cat) {
     switch (cat) {
       case 'PROFILE_CUSTOMIZATION':
-        return const Color(0xFF7C4DFF);
+        return AppColors.challengeAccentPurple;
       case 'CREATOR_BOOST':
-        return const Color(0xFF2979FF);
+        return AppColors.techCodingBuildAPortfolioPopularAccentBlue;
       case 'CHALLENGE_ENTRY':
-        return const Color(0xFFE91E63);
+        return AppColors.rewardCategoriesGradientPink;
       case 'STREAK_FREEZE':
-        return const Color(0xFF00BCD4);
+        return AppColors.rewardCategoriesGradientTealShade2;
       case 'EXCLUSIVE_CONTENT':
-        return const Color(0xFFFF9800);
+        return AppColors.socialCategoryPrimaryOrange;
       case 'EASY_REWARD':
-        return const Color(0xFF4CAF50);
+        return AppColors.challengeCategoryDetailAccentGreen;
       case 'VOUCHER':
-        return const Color(0xFF2196F3);
+        return AppColors.rewardCategoriesAccentBlue;
       case 'PREMIUM_REWARD':
-        return const Color(0xFF9C27B0);
+        return AppColors.quizKnowledgeCategoryPrimaryPurple;
       case 'LIMITED_EDITION':
-        return const Color(0xFFFF5252);
+        return AppColors.socialSpreadPositivityPopularAccentRed;
       case 'MERCHANDISE':
-        return const Color(0xFF795548);
+        return AppColors.myRewardsAccentOrange;
       default:
-        return _purple;
+        return AppColors.homeLuxuryPurple;
     }
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class UploadErrorDialog extends StatelessWidget {
   const UploadErrorDialog({
@@ -24,7 +25,7 @@ class UploadErrorDialog extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
         decoration: BoxDecoration(
-          color: const Color(0xFF12141E),
+          color: AppColors.homeLuxuryCard,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(color: borderColor.withValues(alpha: 0.34)),
           boxShadow: [
@@ -59,7 +60,7 @@ class UploadErrorDialog extends StatelessWidget {
                   child: Text(
                     'Upload failed',
                     style: TextStyle(
-                      color: Color(0xFFF5F6FA),
+                      color: AppColors.homeLuxuryTextPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                     ),
@@ -71,7 +72,7 @@ class UploadErrorDialog extends StatelessWidget {
             Text(
               message,
               style: const TextStyle(
-                color: Color(0xFFA3A6B4),
+                color: AppColors.homeLuxuryTextSecondaryAlt,
                 fontSize: 13,
                 height: 1.45,
               ),

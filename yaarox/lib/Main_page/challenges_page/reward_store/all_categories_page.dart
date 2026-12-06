@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'easy_rewards_page.dart';
 import 'useful_vouchers_page.dart';
 import 'premium_rewards_page.dart';
@@ -28,31 +29,31 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
       'title': 'Profile Customization',
       'subtitle': 'Frames, badges, themes & more',
       'icon': Icons.person_rounded,
-      'gradient': [Color(0xFF7C4DFF), Color(0xFF9C27B0)],
+      'gradient': [AppColors.challengeAccentPurple, AppColors.quizKnowledgeCategoryPrimaryPurple],
     },
     {
       'title': 'Creator Boost',
       'subtitle': 'Boost your content & reach more players',
       'icon': Icons.rocket_launch_rounded,
-      'gradient': [Color(0xFF2979FF), Color(0xFF00B0FF)],
+      'gradient': [AppColors.techCodingBuildAPortfolioPopularAccentBlue, AppColors.teamCategorySecondaryBlue],
     },
     {
       'title': 'Challenge Entry',
       'subtitle': 'Enter special challenges & win big',
       'icon': Icons.flag_rounded,
-      'gradient': [Color(0xFFE91E63), Color(0xFFF44336)],
+      'gradient': [AppColors.rewardCategoriesGradientPink, AppColors.rewardCategoriesGradientRedShade1],
     },
     {
       'title': 'Streak Freeze',
       'subtitle': 'Protect your streak and keep it going',
       'icon': Icons.ac_unit_rounded,
-      'gradient': [Color(0xFF00BCD4), Color(0xFF0097A7)],
+      'gradient': [AppColors.rewardCategoriesGradientTealShade2, AppColors.rewardCategoriesGradientTealShade1],
     },
     {
       'title': 'Exclusive Content',
       'subtitle': 'Unlock exclusive content, effects & more',
       'icon': Icons.stars_rounded,
-      'gradient': [Color(0xFFFF9800), Color(0xFFFF5722)],
+      'gradient': [AppColors.socialCategoryPrimaryOrange, AppColors.rewardCategoriesGradientRedShade2],
     },
   ];
 
@@ -61,33 +62,33 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
       'title': 'Easy Rewards',
       'subtitle': '2K – 5K Coins',
       'icon': Icons.card_giftcard_rounded,
-      'color': Color(0xFF4CAF50),
+      'color': AppColors.challengeCategoryDetailAccentGreen,
       'page': null, // will be set dynamically
     },
     {
       'title': 'Useful Vouchers',
       'subtitle': '2.5K – 10K Coins',
       'icon': Icons.confirmation_number_rounded,
-      'color': Color(0xFF2196F3),
+      'color': AppColors.rewardCategoriesAccentBlue,
     },
     {
       'title': 'Premium Rewards',
       'subtitle': '5K – 30K Coins',
       'icon': Icons.workspace_premium_rounded,
-      'color': Color(0xFF9C27B0),
+      'color': AppColors.quizKnowledgeCategoryPrimaryPurple,
     },
     {
       'title': 'Limited Edition',
       'subtitle': '10K+ Coins',
       'icon': Icons.stars_rounded,
-      'color': Color(0xFFFFD54F),
+      'color': AppColors.challengeCategoriesIconLightGold,
     },
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0E),
+      backgroundColor: AppColors.storyViewerAccentDeepBlack,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -140,9 +141,9 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: const Color(0xFF14161F),
+                color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF232636), width: 1),
+                border: Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade3, width: 1),
               ),
               child: const Icon(Icons.arrow_back_ios_rounded,
                   color: Colors.white, size: 16),
@@ -166,7 +167,7 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
             height: 36,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFF2C3044), width: 1.5),
+              border: Border.all(color: AppColors.rewardCategoriesBorderMutedBlue, width: 1.5),
               image: const DecorationImage(
                 image: NetworkImage(
                   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200&auto=format&fit=crop',
@@ -184,9 +185,9 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFF14161F),
+        color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF232636), width: 1),
+        border: Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade3, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -197,11 +198,11 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
               ),
             ),
             child: const Center(
-              child: Icon(Icons.star_rounded, color: Color(0xFF5D4037), size: 13),
+              child: Icon(Icons.star_rounded, color: AppColors.socialCategoryBadgeBackgroundMutedRed, size: 13),
             ),
           ),
           const SizedBox(width: 6),
@@ -241,19 +242,19 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
         decoration: BoxDecoration(
           gradient: isActive
               ? const LinearGradient(
-                  colors: [Color(0xFF7C4DFF), Color(0xFF9333EA)],
+                  colors: [AppColors.challengeAccentPurple, AppColors.rewardCategoriesGradientIndigo],
                 )
               : null,
-          color: isActive ? null : const Color(0xFF12141D),
+          color: isActive ? null : AppColors.challengeCategoriesAccentDeepCharcoalShade2,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isActive ? Colors.transparent : const Color(0xFF232636),
+            color: isActive ? Colors.transparent : AppColors.challengeCategoriesBorderDarkBlueShade3,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: isActive ? Colors.white : const Color(0xFF727485),
+            color: isActive ? Colors.white : AppColors.challengeCategoriesIconBlue,
             fontSize: 12.5,
             fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
           ),
@@ -289,9 +290,9 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
         return Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFF12141D),
+            color: AppColors.challengeCategoriesAccentDeepCharcoalShade2,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFF1D202D), width: 1),
+            border: Border.all(color: AppColors.rewardCategoriesBorderDarkCharcoalShade2, width: 1),
           ),
           child: Row(
             children: [
@@ -330,7 +331,7 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
                 ),
               ),
               const Icon(Icons.chevron_right_rounded,
-                  color: Color(0xFF727485), size: 22),
+                  color: AppColors.challengeCategoriesIconBlue, size: 22),
             ],
           ),
         );
@@ -363,9 +364,9 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFF12141D),
+              color: AppColors.challengeCategoriesAccentDeepCharcoalShade2,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF1D202D), width: 1),
+              border: Border.all(color: AppColors.rewardCategoriesBorderDarkCharcoalShade2, width: 1),
             ),
             child: Row(
               children: [
@@ -406,7 +407,7 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
                   ),
                 ),
                 const Icon(Icons.chevron_right_rounded,
-                    color: Color(0xFF727485), size: 22),
+                    color: AppColors.challengeCategoriesIconBlue, size: 22),
               ],
             ),
           ),
@@ -418,8 +419,8 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
   Widget _buildBottomNav(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF090A0E),
-        border: Border(top: BorderSide(color: Color(0xFF161822), width: 1)),
+        color: AppColors.storyViewerAccentDeepBlack,
+        border: Border(top: BorderSide(color: AppColors.rewardCategoriesBorderDarkCharcoalShade1, width: 1)),
       ),
       padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: Row(
@@ -441,7 +442,7 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
   Widget _buildNavItem(IconData icon, String label, bool isActive,
       {VoidCallback? onTap}) {
     final color =
-        isActive ? const Color(0xFF8B5CF6) : const Color(0xFF727485);
+        isActive ? AppColors.luxuryPurple : AppColors.challengeCategoriesIconBlue;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -468,10 +469,10 @@ class _AllCategoriesPageState extends State<AllCategoriesPage> {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const LinearGradient(
-            colors: [Color(0xFF6C38FF), Color(0xFF9333EA)]),
+            colors: [AppColors.sevenDayChallengeAccentIndigo, AppColors.rewardCategoriesGradientIndigo]),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF7C4DFF).withValues(alpha: 0.4),
+            color: AppColors.challengeAccentPurple.withValues(alpha: 0.4),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),

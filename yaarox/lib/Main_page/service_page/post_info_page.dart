@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:image/image.dart' as img;
 
 import '../../../Api_services/post_service.dart';
@@ -43,17 +44,6 @@ class _PostInfoPageState extends State<PostInfoPage> {
   String? _selectedCategory;
 
   String? _errorMessage;
-
-  static const Color _background = Color(0xFF07090F);
-  static const Color _surface = Color(0xFF11141D);
-  static const Color _surfaceLight = Color(0xFF181C27);
-  static const Color _luxuryGold = Color(0xFFD9B66F);
-  static const Color _lightGold = Color(0xFFF4D99B);
-  static const Color _textPrimary = Color(0xFFF7F4EE);
-  static const Color _textSecondary = Color(0xFFA9ADBA);
-  static const Color _borderColor = Color(0xFF292E3A);
-  static const Color _danger = Color(0xFFE56F6F);
-  // static const Color _success = Color(0xFF66D3A0);
 
   @override
   void dispose() {
@@ -146,10 +136,10 @@ class _PostInfoPageState extends State<PostInfoPage> {
       barrierColor: Colors.black.withValues(alpha: 0.74),
       builder: (_) => UploadErrorDialog(
         message: message,
-        accentColor: _luxuryGold,
-        borderColor: _luxuryGold,
-        iconColor: _danger,
-        buttonForegroundColor: _background,
+        accentColor: AppColors.darkGoldGold,
+        borderColor: AppColors.darkGoldGold,
+        iconColor: AppColors.darkGoldDanger,
+        buttonForegroundColor: AppColors.darkGoldBackground,
       ),
     );
   }
@@ -188,11 +178,15 @@ class _PostInfoPageState extends State<PostInfoPage> {
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      backgroundColor: _background,
+      backgroundColor: AppColors.darkGoldBackground,
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xFF07090F), Color(0xFF0C1018), Color(0xFF07090F)],
+            colors: [
+              AppColors.darkGoldBackground,
+              AppColors.chatBackgroundDeepCharcoal,
+              AppColors.darkGoldBackground,
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -260,9 +254,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                   width: 45,
                   height: 45,
                   decoration: BoxDecoration(
-                    color: _surface.withValues(alpha: 0.90),
+                    color: AppColors.darkGoldSurface.withValues(alpha: 0.90),
                     borderRadius: BorderRadius.circular(17),
-                    border: Border.all(color: _borderColor),
+                    border: Border.all(color: AppColors.darkGoldBorder),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.22),
@@ -273,7 +267,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                   ),
                   child: const Icon(
                     Icons.arrow_back_ios_new_rounded,
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimary,
                     size: 18,
                   ),
                 ),
@@ -289,7 +283,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                       'NEW POST',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: _textPrimary,
+                        color: AppColors.darkGoldTextPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.8,
@@ -311,17 +305,17 @@ class _PostInfoPageState extends State<PostInfoPage> {
                   height: 45,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: _luxuryGold.withValues(alpha: 0.10),
+                    color: AppColors.darkGoldGold.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(17),
                     border: Border.all(
-                      color: _luxuryGold.withValues(alpha: 0.18),
+                      color: AppColors.darkGoldGold.withValues(alpha: 0.18),
                     ),
                   ),
                   child: const Center(
                     child: Text(
                       'Draft',
                       style: TextStyle(
-                        color: _luxuryGold,
+                        color: AppColors.darkGoldGold,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                       ),
@@ -340,9 +334,11 @@ class _PostInfoPageState extends State<PostInfoPage> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: _surface,
+        color: AppColors.darkGoldSurface,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: _luxuryGold.withValues(alpha: 0.18)),
+        border: Border.all(
+          color: AppColors.darkGoldGold.withValues(alpha: 0.18),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.31),
@@ -421,7 +417,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     children: [
                       const Icon(
                         Icons.photo_library_outlined,
-                        color: _luxuryGold,
+                        color: AppColors.darkGoldGold,
                         size: 15,
                       ),
                       const SizedBox(width: 6),
@@ -430,7 +426,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                             ? '1 photo'
                             : '${widget.imageFiles.length} photos',
                         style: const TextStyle(
-                          color: _textPrimary,
+                          color: AppColors.darkGoldTextPrimary,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -459,7 +455,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     child: Text(
                       '${_currentImageIndex + 1}/${widget.imageFiles.length}',
                       style: const TextStyle(
-                        color: _textPrimary,
+                        color: AppColors.darkGoldTextPrimary,
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                       ),
@@ -483,19 +479,19 @@ class _PostInfoPageState extends State<PostInfoPage> {
 
   Widget _buildMediaFallback() {
     return Container(
-      color: _surfaceLight,
+      color: AppColors.darkGoldSurfaceLight,
       child: Center(
         child: Container(
           width: 78,
           height: 78,
           decoration: BoxDecoration(
-            color: _background.withValues(alpha: 0.52),
+            color: AppColors.darkGoldBackground.withValues(alpha: 0.52),
             borderRadius: BorderRadius.circular(25),
-            border: Border.all(color: _borderColor),
+            border: Border.all(color: AppColors.darkGoldBorder),
           ),
           child: const Icon(
             Icons.image_not_supported_outlined,
-            color: _textSecondary,
+            color: AppColors.darkGoldTextSecondary,
             size: 34,
           ),
         ),
@@ -517,13 +513,13 @@ class _PostInfoPageState extends State<PostInfoPage> {
           width: isSelected ? 23 : 7,
           decoration: BoxDecoration(
             color: isSelected
-                ? _luxuryGold
+                ? AppColors.darkGoldGold
                 : Colors.white.withValues(alpha: 0.44),
             borderRadius: BorderRadius.circular(100),
             boxShadow: isSelected
                 ? [
                     BoxShadow(
-                      color: _luxuryGold.withValues(alpha: 0.36),
+                      color: AppColors.darkGoldGold.withValues(alpha: 0.36),
                       blurRadius: 8,
                     ),
                   ]
@@ -543,9 +539,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
         children: [
           Container(
             decoration: BoxDecoration(
-              color: _background.withValues(alpha: 0.50),
+              color: AppColors.darkGoldBackground.withValues(alpha: 0.50),
               borderRadius: BorderRadius.circular(19),
-              border: Border.all(color: _borderColor),
+              border: Border.all(color: AppColors.darkGoldBorder),
             ),
             child: TextField(
               controller: _captionController,
@@ -553,13 +549,13 @@ class _PostInfoPageState extends State<PostInfoPage> {
               maxLines: 6,
               minLines: 4,
               maxLength: _maxCaptionLength,
-              cursorColor: _luxuryGold,
+              cursorColor: AppColors.darkGoldGold,
               textCapitalization: TextCapitalization.sentences,
               onChanged: (_) {
                 setState(() {});
               },
               style: const TextStyle(
-                color: _textPrimary,
+                color: AppColors.darkGoldTextPrimary,
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
                 height: 1.55,
@@ -567,7 +563,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
               decoration: InputDecoration(
                 hintText: 'Write a caption...',
                 hintStyle: TextStyle(
-                  color: _textSecondary.withValues(alpha: 0.58),
+                  color: AppColors.darkGoldTextSecondary.withValues(
+                    alpha: 0.58,
+                  ),
                   fontSize: 14,
                 ),
                 counterText: '',
@@ -582,14 +580,16 @@ class _PostInfoPageState extends State<PostInfoPage> {
               Icon(
                 Icons.info_outline_rounded,
                 size: 14,
-                color: _textSecondary.withValues(alpha: 0.68),
+                color: AppColors.darkGoldTextSecondary.withValues(alpha: 0.68),
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'A meaningful caption can improve engagement.',
                   style: TextStyle(
-                    color: _textSecondary.withValues(alpha: 0.70),
+                    color: AppColors.darkGoldTextSecondary.withValues(
+                      alpha: 0.70,
+                    ),
                     fontSize: 10.5,
                   ),
                 ),
@@ -601,16 +601,16 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 ),
                 decoration: BoxDecoration(
                   color: captionLength >= _maxCaptionLength
-                      ? _danger.withValues(alpha: 0.11)
-                      : _luxuryGold.withValues(alpha: 0.09),
+                      ? AppColors.darkGoldDanger.withValues(alpha: 0.11)
+                      : AppColors.darkGoldGold.withValues(alpha: 0.09),
                   borderRadius: BorderRadius.circular(100),
                 ),
                 child: Text(
                   '$captionLength / $_maxCaptionLength',
                   style: TextStyle(
                     color: captionLength >= _maxCaptionLength
-                        ? _danger
-                        : _luxuryGold,
+                        ? AppColors.darkGoldDanger
+                        : AppColors.darkGoldGold,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -742,14 +742,16 @@ class _PostInfoPageState extends State<PostInfoPage> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            _surfaceLight.withValues(alpha: 0.96),
-            _surface.withValues(alpha: 0.95),
+            AppColors.darkGoldSurfaceLight.withValues(alpha: 0.96),
+            AppColors.darkGoldSurface.withValues(alpha: 0.95),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: _borderColor.withValues(alpha: 0.90)),
+        border: Border.all(
+          color: AppColors.darkGoldBorder.withValues(alpha: 0.90),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.24),
@@ -767,13 +769,13 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: _luxuryGold.withValues(alpha: 0.10),
+                  color: AppColors.darkGoldGold.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: _luxuryGold.withValues(alpha: 0.16),
+                    color: AppColors.darkGoldGold.withValues(alpha: 0.16),
                   ),
                 ),
-                child: Icon(icon, color: _luxuryGold, size: 21),
+                child: Icon(icon, color: AppColors.darkGoldGold, size: 21),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -783,7 +785,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     Text(
                       title,
                       style: const TextStyle(
-                        color: _textPrimary,
+                        color: AppColors.darkGoldTextPrimary,
                         fontSize: 15.5,
                         fontWeight: FontWeight.w800,
                       ),
@@ -792,7 +794,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     Text(
                       subtitle,
                       style: TextStyle(
-                        color: _textSecondary.withValues(alpha: 0.78),
+                        color: AppColors.darkGoldTextSecondary.withValues(
+                          alpha: 0.78,
+                        ),
                         fontSize: 10.5,
                         height: 1.3,
                       ),
@@ -828,11 +832,11 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 width: 39,
                 height: 39,
                 decoration: BoxDecoration(
-                  color: _background.withValues(alpha: 0.47),
+                  color: AppColors.darkGoldBackground.withValues(alpha: 0.47),
                   borderRadius: BorderRadius.circular(13),
-                  border: Border.all(color: _borderColor),
+                  border: Border.all(color: AppColors.darkGoldBorder),
                 ),
-                child: Icon(icon, color: _luxuryGold, size: 19),
+                child: Icon(icon, color: AppColors.darkGoldGold, size: 19),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -842,7 +846,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     Text(
                       title,
                       style: const TextStyle(
-                        color: _textPrimary,
+                        color: AppColors.darkGoldTextPrimary,
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                       ),
@@ -853,7 +857,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: _textSecondary.withValues(alpha: 0.78),
+                        color: AppColors.darkGoldTextSecondary.withValues(
+                          alpha: 0.78,
+                        ),
                         fontSize: 10.5,
                       ),
                     ),
@@ -865,12 +871,12 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: _background.withValues(alpha: 0.44),
+                  color: AppColors.darkGoldBackground.withValues(alpha: 0.44),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: const Icon(
                   Icons.chevron_right_rounded,
-                  color: _textSecondary,
+                  color: AppColors.darkGoldTextSecondary,
                   size: 19,
                 ),
               ),
@@ -896,11 +902,11 @@ class _PostInfoPageState extends State<PostInfoPage> {
             width: 39,
             height: 39,
             decoration: BoxDecoration(
-              color: _background.withValues(alpha: 0.47),
+              color: AppColors.darkGoldBackground.withValues(alpha: 0.47),
               borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: _borderColor),
+              border: Border.all(color: AppColors.darkGoldBorder),
             ),
-            child: Icon(icon, color: _luxuryGold, size: 19),
+            child: Icon(icon, color: AppColors.darkGoldGold, size: 19),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -910,7 +916,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 Text(
                   title,
                   style: const TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimary,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -919,7 +925,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 Text(
                   subtitle,
                   style: TextStyle(
-                    color: _textSecondary.withValues(alpha: 0.76),
+                    color: AppColors.darkGoldTextSecondary.withValues(
+                      alpha: 0.76,
+                    ),
                     fontSize: 10.5,
                     height: 1.3,
                   ),
@@ -931,10 +939,10 @@ class _PostInfoPageState extends State<PostInfoPage> {
           Switch.adaptive(
             value: value,
             onChanged: _isLoading ? null : onChanged,
-            activeThumbColor: const Color(0xFF18130A),
-            activeTrackColor: _luxuryGold,
-            inactiveThumbColor: _textSecondary,
-            inactiveTrackColor: _borderColor,
+            activeThumbColor: AppColors.postUploadForegroundDeepCharcoal,
+            activeTrackColor: AppColors.darkGoldGold,
+            inactiveThumbColor: AppColors.darkGoldTextSecondary,
+            inactiveTrackColor: AppColors.darkGoldBorder,
           ),
         ],
       ),
@@ -949,7 +957,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
         gradient: LinearGradient(
           colors: [
             Colors.transparent,
-            _borderColor.withValues(alpha: 0.92),
+            AppColors.darkGoldBorder.withValues(alpha: 0.92),
             Colors.transparent,
           ],
         ),
@@ -962,9 +970,11 @@ class _PostInfoPageState extends State<PostInfoPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: _danger.withValues(alpha: 0.10),
+        color: AppColors.darkGoldDanger.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: _danger.withValues(alpha: 0.24)),
+        border: Border.all(
+          color: AppColors.darkGoldDanger.withValues(alpha: 0.24),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -973,12 +983,12 @@ class _PostInfoPageState extends State<PostInfoPage> {
             width: 37,
             height: 37,
             decoration: BoxDecoration(
-              color: _danger.withValues(alpha: 0.13),
+              color: AppColors.darkGoldDanger.withValues(alpha: 0.13),
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
               Icons.error_outline_rounded,
-              color: _danger,
+              color: AppColors.darkGoldDanger,
               size: 20,
             ),
           ),
@@ -987,7 +997,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
             child: Text(
               _errorMessage!,
               style: const TextStyle(
-                color: Color(0xFFFFBABA),
+                color: AppColors.postInfoTextLightRed,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 height: 1.45,
@@ -1001,16 +1011,18 @@ class _PostInfoPageState extends State<PostInfoPage> {
 
   Widget _buildBottomShareArea() {
     return Material(
-      color: _background,
+      color: AppColors.darkGoldBackground,
       child: SafeArea(
         top: false,
         child: Container(
           height: 79,
           padding: const EdgeInsets.fromLTRB(16, 11, 16, 13),
           decoration: BoxDecoration(
-            color: _background.withValues(alpha: 0.98),
+            color: AppColors.darkGoldBackground.withValues(alpha: 0.98),
             border: Border(
-              top: BorderSide(color: _borderColor.withValues(alpha: 0.82)),
+              top: BorderSide(
+                color: AppColors.darkGoldBorder.withValues(alpha: 0.82),
+              ),
             ),
             boxShadow: [
               BoxShadow(
@@ -1032,16 +1044,16 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     onPressed: _isLoading ? null : _saveDraft,
                     style: OutlinedButton.styleFrom(
                       padding: EdgeInsets.zero,
-                      foregroundColor: _textPrimary,
-                      side: const BorderSide(color: _borderColor),
-                      backgroundColor: _surface,
+                      foregroundColor: AppColors.darkGoldTextPrimary,
+                      side: const BorderSide(color: AppColors.darkGoldBorder),
+                      backgroundColor: AppColors.darkGoldSurface,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(18),
                       ),
                     ),
                     child: const Icon(
                       Icons.bookmark_border_rounded,
-                      color: _luxuryGold,
+                      color: AppColors.darkGoldGold,
                       size: 22,
                     ),
                   ),
@@ -1054,12 +1066,17 @@ class _PostInfoPageState extends State<PostInfoPage> {
                       gradient: _isLoading
                           ? LinearGradient(
                               colors: [
-                                _luxuryGold.withValues(alpha: 0.42),
-                                _lightGold.withValues(alpha: 0.32),
+                                AppColors.darkGoldGold.withValues(alpha: 0.42),
+                                AppColors.darkGoldGoldLight.withValues(
+                                  alpha: 0.32,
+                                ),
                               ],
                             )
                           : const LinearGradient(
-                              colors: [_luxuryGold, _lightGold],
+                              colors: [
+                                AppColors.darkGoldGold,
+                                AppColors.darkGoldGoldLight,
+                              ],
                               begin: Alignment.centerLeft,
                               end: Alignment.centerRight,
                             ),
@@ -1068,7 +1085,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                           ? const []
                           : [
                               BoxShadow(
-                                color: _luxuryGold.withValues(alpha: 0.24),
+                                color: AppColors.darkGoldGold.withValues(
+                                  alpha: 0.24,
+                                ),
                                 blurRadius: 22,
                                 offset: const Offset(0, 10),
                               ),
@@ -1092,14 +1111,14 @@ class _PostInfoPageState extends State<PostInfoPage> {
                                         height: 19,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2.2,
-                                          color: Color(0xFF18130A),
+                                          color: AppColors.postUploadForegroundDeepCharcoal,
                                         ),
                                       ),
                                       SizedBox(width: 10),
                                       Text(
                                         'Sharing...',
                                         style: TextStyle(
-                                          color: Color(0xFF18130A),
+                                          color: AppColors.postUploadForegroundDeepCharcoal,
                                           fontSize: 14,
                                           fontWeight: FontWeight.w800,
                                         ),
@@ -1112,14 +1131,14 @@ class _PostInfoPageState extends State<PostInfoPage> {
                                     children: [
                                       Icon(
                                         Icons.publish_rounded,
-                                        color: Color(0xFF18130A),
+                                        color: AppColors.postUploadForegroundDeepCharcoal,
                                         size: 20,
                                       ),
                                       SizedBox(width: 9),
                                       Text(
                                         'Share Post',
                                         style: TextStyle(
-                                          color: Color(0xFF18130A),
+                                          color: AppColors.postUploadForegroundDeepCharcoal,
                                           fontSize: 14,
                                           fontWeight: FontWeight.w800,
                                           letterSpacing: 0.2,
@@ -1164,12 +1183,14 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 MediaQuery.viewInsetsOf(sheetContext).bottom + 22,
               ),
               decoration: BoxDecoration(
-                color: _surfaceLight,
+                color: AppColors.darkGoldSurfaceLight,
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(30),
                 ),
                 border: Border(
-                  top: BorderSide(color: _luxuryGold.withValues(alpha: 0.20)),
+                  top: BorderSide(
+                    color: AppColors.darkGoldGold.withValues(alpha: 0.20),
+                  ),
                 ),
                 boxShadow: [
                   BoxShadow(
@@ -1186,7 +1207,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     width: 46,
                     height: 5,
                     decoration: BoxDecoration(
-                      color: _textSecondary.withValues(alpha: 0.28),
+                      color: AppColors.darkGoldTextSecondary.withValues(
+                        alpha: 0.28,
+                      ),
                       borderRadius: BorderRadius.circular(100),
                     ),
                   ),
@@ -1197,15 +1220,17 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         width: 46,
                         height: 46,
                         decoration: BoxDecoration(
-                          color: _luxuryGold.withValues(alpha: 0.11),
+                          color: AppColors.darkGoldGold.withValues(alpha: 0.11),
                           borderRadius: BorderRadius.circular(15),
                           border: Border.all(
-                            color: _luxuryGold.withValues(alpha: 0.17),
+                            color: AppColors.darkGoldGold.withValues(
+                              alpha: 0.17,
+                            ),
                           ),
                         ),
                         child: Icon(
                           Icons.person_add_alt_1_rounded,
-                          color: _luxuryGold,
+                          color: AppColors.darkGoldGold,
                           size: 22,
                         ),
                       ),
@@ -1214,7 +1239,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         child: Text(
                           'Tag people',
                           style: TextStyle(
-                            color: _textPrimary,
+                            color: AppColors.darkGoldTextPrimary,
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                           ),
@@ -1226,20 +1251,27 @@ class _PostInfoPageState extends State<PostInfoPage> {
                   TextField(
                     controller: _tagsController,
                     autofocus: true,
-                    cursorColor: _luxuryGold,
-                    style: const TextStyle(color: _textPrimary, fontSize: 14),
+                    cursorColor: AppColors.darkGoldGold,
+                    style: const TextStyle(
+                      color: AppColors.darkGoldTextPrimary,
+                      fontSize: 14,
+                    ),
                     decoration: InputDecoration(
                       hintText: 'Type username or user ID',
                       hintStyle: TextStyle(
-                        color: _textSecondary.withValues(alpha: 0.62),
+                        color: AppColors.darkGoldTextSecondary.withValues(
+                          alpha: 0.62,
+                        ),
                       ),
                       prefixIcon: Icon(
                         Icons.search_rounded,
-                        color: _luxuryGold,
+                        color: AppColors.darkGoldGold,
                         size: 20,
                       ),
                       filled: true,
-                      fillColor: _background.withValues(alpha: 0.52),
+                      fillColor: AppColors.darkGoldBackground.withValues(
+                        alpha: 0.52,
+                      ),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 16,
@@ -1250,12 +1282,14 @@ class _PostInfoPageState extends State<PostInfoPage> {
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(18),
-                        borderSide: const BorderSide(color: _borderColor),
+                        borderSide: const BorderSide(
+                          color: AppColors.darkGoldBorder,
+                        ),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(18),
                         borderSide: const BorderSide(
-                          color: _luxuryGold,
+                          color: AppColors.darkGoldGold,
                           width: 1.2,
                         ),
                       ),
@@ -1275,10 +1309,14 @@ class _PostInfoPageState extends State<PostInfoPage> {
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            color: _luxuryGold.withValues(alpha: 0.16),
+                            color: AppColors.darkGoldGold.withValues(
+                              alpha: 0.16,
+                            ),
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
-                              color: _luxuryGold.withValues(alpha: 0.3),
+                              color: AppColors.darkGoldGold.withValues(
+                                alpha: 0.3,
+                              ),
                             ),
                           ),
                           child: Row(
@@ -1287,7 +1325,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                               Text(
                                 '@$username',
                                 style: const TextStyle(
-                                  color: _textPrimary,
+                                  color: AppColors.darkGoldTextPrimary,
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -1307,7 +1345,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                                 child: Icon(
                                   Icons.close_rounded,
                                   size: 16,
-                                  color: _luxuryGold,
+                                  color: AppColors.darkGoldGold,
                                 ),
                               ),
                             ],
@@ -1329,7 +1367,10 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
-                          colors: [_luxuryGold, _lightGold],
+                          colors: [
+                            AppColors.darkGoldGold,
+                            AppColors.darkGoldGoldLight,
+                          ],
                         ),
                         borderRadius: BorderRadius.circular(17),
                       ),
@@ -1345,7 +1386,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                             child: Text(
                               'Done',
                               style: TextStyle(
-                                color: Color(0xFF18130A),
+                                color: AppColors.postUploadForegroundDeepCharcoal,
                                 fontSize: 15,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.2,
@@ -1422,7 +1463,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
               ? 'Type a username or user ID to find people.'
               : 'No users found for that query.',
           style: TextStyle(
-            color: _textSecondary.withValues(alpha: 0.78),
+            color: AppColors.darkGoldTextSecondary.withValues(alpha: 0.78),
             fontSize: 13,
           ),
           textAlign: TextAlign.center,
@@ -1462,24 +1503,26 @@ class _PostInfoPageState extends State<PostInfoPage> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: alreadySelected
-                    ? _luxuryGold.withValues(alpha: 0.14)
-                    : _background.withValues(alpha: 0.34),
+                    ? AppColors.darkGoldGold.withValues(alpha: 0.14)
+                    : AppColors.darkGoldBackground.withValues(alpha: 0.34),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: alreadySelected
-                      ? _luxuryGold.withValues(alpha: 0.38)
-                      : _borderColor.withValues(alpha: 0.72),
+                      ? AppColors.darkGoldGold.withValues(alpha: 0.38)
+                      : AppColors.darkGoldBorder.withValues(alpha: 0.72),
                 ),
               ),
               child: Row(
                 children: [
                   CircleAvatar(
                     radius: 22,
-                    backgroundColor: _luxuryGold.withValues(alpha: 0.18),
+                    backgroundColor: AppColors.darkGoldGold.withValues(
+                      alpha: 0.18,
+                    ),
                     child: Text(
                       username.isNotEmpty ? username[0].toUpperCase() : '?',
                       style: TextStyle(
-                        color: _luxuryGold,
+                        color: AppColors.darkGoldGold,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -1492,7 +1535,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         Text(
                           '@$username',
                           style: const TextStyle(
-                            color: _textPrimary,
+                            color: AppColors.darkGoldTextPrimary,
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
                           ),
@@ -1501,7 +1544,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         Text(
                           userId.isNotEmpty ? userId : 'User ID unavailable',
                           style: TextStyle(
-                            color: _textSecondary.withValues(alpha: 0.72),
+                            color: AppColors.darkGoldTextSecondary.withValues(
+                              alpha: 0.72,
+                            ),
                             fontSize: 11.5,
                           ),
                           maxLines: 1,
@@ -1518,8 +1563,8 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     ),
                     decoration: BoxDecoration(
                       color: alreadySelected
-                          ? _luxuryGold.withValues(alpha: 0.2)
-                          : _surface.withValues(alpha: 0.7),
+                          ? AppColors.darkGoldGold.withValues(alpha: 0.2)
+                          : AppColors.darkGoldSurface.withValues(alpha: 0.7),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Row(
@@ -1530,15 +1575,17 @@ class _PostInfoPageState extends State<PostInfoPage> {
                               ? Icons.check_rounded
                               : Icons.add_rounded,
                           size: 15,
-                          color: alreadySelected ? _luxuryGold : _textSecondary,
+                          color: alreadySelected
+                              ? AppColors.darkGoldGold
+                              : AppColors.darkGoldTextSecondary,
                         ),
                         const SizedBox(width: 5),
                         Text(
                           alreadySelected ? 'Selected' : 'Select',
                           style: TextStyle(
                             color: alreadySelected
-                                ? _luxuryGold
-                                : _textSecondary,
+                                ? AppColors.darkGoldGold
+                                : AppColors.darkGoldTextSecondary,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
                           ),
@@ -1635,10 +1682,12 @@ class _PostInfoPageState extends State<PostInfoPage> {
             MediaQuery.viewInsetsOf(context).bottom + 22,
           ),
           decoration: BoxDecoration(
-            color: _surfaceLight,
+            color: AppColors.darkGoldSurfaceLight,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
             border: Border(
-              top: BorderSide(color: _luxuryGold.withValues(alpha: 0.20)),
+              top: BorderSide(
+                color: AppColors.darkGoldGold.withValues(alpha: 0.20),
+              ),
             ),
             boxShadow: [
               BoxShadow(
@@ -1655,7 +1704,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 width: 46,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: _textSecondary.withValues(alpha: 0.28),
+                  color: AppColors.darkGoldTextSecondary.withValues(
+                    alpha: 0.28,
+                  ),
                   borderRadius: BorderRadius.circular(100),
                 ),
               ),
@@ -1666,13 +1717,13 @@ class _PostInfoPageState extends State<PostInfoPage> {
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(
-                      color: _luxuryGold.withValues(alpha: 0.11),
+                      color: AppColors.darkGoldGold.withValues(alpha: 0.11),
                       borderRadius: BorderRadius.circular(15),
                       border: Border.all(
-                        color: _luxuryGold.withValues(alpha: 0.17),
+                        color: AppColors.darkGoldGold.withValues(alpha: 0.17),
                       ),
                     ),
-                    child: Icon(icon, color: _luxuryGold, size: 22),
+                    child: Icon(icon, color: AppColors.darkGoldGold, size: 22),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -1682,7 +1733,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         Text(
                           title,
                           style: const TextStyle(
-                            color: _textPrimary,
+                            color: AppColors.darkGoldTextPrimary,
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                           ),
@@ -1691,7 +1742,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         Text(
                           subtitle,
                           style: const TextStyle(
-                            color: _textSecondary,
+                            color: AppColors.darkGoldTextSecondary,
                             fontSize: 11,
                           ),
                         ),
@@ -1704,16 +1755,27 @@ class _PostInfoPageState extends State<PostInfoPage> {
               TextField(
                 controller: controller,
                 autofocus: true,
-                cursorColor: _luxuryGold,
-                style: const TextStyle(color: _textPrimary, fontSize: 14),
+                cursorColor: AppColors.darkGoldGold,
+                style: const TextStyle(
+                  color: AppColors.darkGoldTextPrimary,
+                  fontSize: 14,
+                ),
                 decoration: InputDecoration(
                   hintText: hint,
                   hintStyle: TextStyle(
-                    color: _textSecondary.withValues(alpha: 0.62),
+                    color: AppColors.darkGoldTextSecondary.withValues(
+                      alpha: 0.62,
+                    ),
                   ),
-                  prefixIcon: Icon(icon, color: _luxuryGold, size: 20),
+                  prefixIcon: Icon(
+                    icon,
+                    color: AppColors.darkGoldGold,
+                    size: 20,
+                  ),
                   filled: true,
-                  fillColor: _background.withValues(alpha: 0.52),
+                  fillColor: AppColors.darkGoldBackground.withValues(
+                    alpha: 0.52,
+                  ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 16,
@@ -1724,12 +1786,14 @@ class _PostInfoPageState extends State<PostInfoPage> {
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(18),
-                    borderSide: const BorderSide(color: _borderColor),
+                    borderSide: const BorderSide(
+                      color: AppColors.darkGoldBorder,
+                    ),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(18),
                     borderSide: const BorderSide(
-                      color: _luxuryGold,
+                      color: AppColors.darkGoldGold,
                       width: 1.2,
                     ),
                   ),
@@ -1742,7 +1806,10 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [_luxuryGold, _lightGold],
+                      colors: [
+                        AppColors.darkGoldGold,
+                        AppColors.darkGoldGoldLight,
+                      ],
                     ),
                     borderRadius: BorderRadius.circular(17),
                   ),
@@ -1758,7 +1825,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         child: Text(
                           'Done',
                           style: TextStyle(
-                            color: Color(0xFF18130A),
+                            color: AppColors.postUploadForegroundDeepCharcoal,
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                           ),
@@ -1823,10 +1890,12 @@ class _PostInfoPageState extends State<PostInfoPage> {
         return Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           decoration: BoxDecoration(
-            color: _surfaceLight,
+            color: AppColors.darkGoldSurfaceLight,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
             border: Border(
-              top: BorderSide(color: _luxuryGold.withValues(alpha: 0.20)),
+              top: BorderSide(
+                color: AppColors.darkGoldGold.withValues(alpha: 0.20),
+              ),
             ),
           ),
           child: Column(
@@ -1836,20 +1905,26 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 width: 46,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: _textSecondary.withValues(alpha: 0.28),
+                  color: AppColors.darkGoldTextSecondary.withValues(
+                    alpha: 0.28,
+                  ),
                   borderRadius: BorderRadius.circular(100),
                 ),
               ),
               const SizedBox(height: 20),
               const Row(
                 children: [
-                  Icon(Icons.category_rounded, color: _luxuryGold, size: 22),
+                  Icon(
+                    Icons.category_rounded,
+                    color: AppColors.darkGoldGold,
+                    size: 22,
+                  ),
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Choose a category',
                       style: TextStyle(
-                        color: _textPrimary,
+                        color: AppColors.darkGoldTextPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
                       ),
@@ -1861,7 +1936,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
               Text(
                 'Pick the category that best fits your content. This field is required.',
                 style: TextStyle(
-                  color: _textSecondary.withValues(alpha: 0.8),
+                  color: AppColors.darkGoldTextSecondary.withValues(alpha: 0.8),
                   fontSize: 12,
                 ),
               ),
@@ -1879,11 +1954,15 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         margin: const EdgeInsets.only(bottom: 10),
                         decoration: BoxDecoration(
                           color: selected
-                              ? _luxuryGold.withValues(alpha: 0.12)
-                              : _background.withValues(alpha: 0.46),
+                              ? AppColors.darkGoldGold.withValues(alpha: 0.12)
+                              : AppColors.darkGoldBackground.withValues(
+                                  alpha: 0.46,
+                                ),
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: selected ? _luxuryGold : _borderColor,
+                            color: selected
+                                ? AppColors.darkGoldGold
+                                : AppColors.darkGoldBorder,
                           ),
                         ),
                         child: ListTile(
@@ -1893,7 +1972,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                           ),
                           leading: CircleAvatar(
                             radius: 18,
-                            backgroundColor: _luxuryGold.withValues(
+                            backgroundColor: AppColors.darkGoldGold.withValues(
                               alpha: 0.16,
                             ),
                             child: Text(
@@ -1904,7 +1983,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                           title: Text(
                             title,
                             style: TextStyle(
-                              color: selected ? _textPrimary : _textSecondary,
+                              color: selected
+                                  ? AppColors.darkGoldTextPrimary
+                                  : AppColors.darkGoldTextSecondary,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -1912,15 +1993,19 @@ class _PostInfoPageState extends State<PostInfoPage> {
                             subtitle,
                             style: TextStyle(
                               color: selected
-                                  ? _textPrimary.withValues(alpha: 0.84)
-                                  : _textSecondary.withValues(alpha: 0.76),
+                                  ? AppColors.darkGoldTextPrimary.withValues(
+                                      alpha: 0.84,
+                                    )
+                                  : AppColors.darkGoldTextSecondary.withValues(
+                                      alpha: 0.76,
+                                    ),
                               fontSize: 12,
                             ),
                           ),
                           trailing: selected
                               ? const Icon(
                                   Icons.check_circle_rounded,
-                                  color: _luxuryGold,
+                                  color: AppColors.darkGoldGold,
                                 )
                               : null,
                           onTap: () {
@@ -1954,10 +2039,12 @@ class _PostInfoPageState extends State<PostInfoPage> {
         return Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           decoration: BoxDecoration(
-            color: _surfaceLight,
+            color: AppColors.darkGoldSurfaceLight,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
             border: Border(
-              top: BorderSide(color: _luxuryGold.withValues(alpha: 0.20)),
+              top: BorderSide(
+                color: AppColors.darkGoldGold.withValues(alpha: 0.20),
+              ),
             ),
             boxShadow: [
               BoxShadow(
@@ -1974,7 +2061,9 @@ class _PostInfoPageState extends State<PostInfoPage> {
                 width: 46,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: _textSecondary.withValues(alpha: 0.28),
+                  color: AppColors.darkGoldTextSecondary.withValues(
+                    alpha: 0.28,
+                  ),
                   borderRadius: BorderRadius.circular(100),
                 ),
               ),
@@ -1990,7 +2079,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         Text(
                           'Who can see this post?',
                           style: TextStyle(
-                            color: _textPrimary,
+                            color: AppColors.darkGoldTextPrimary,
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                           ),
@@ -1998,7 +2087,10 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         SizedBox(height: 4),
                         Text(
                           'Choose the audience for your content',
-                          style: TextStyle(color: _textSecondary, fontSize: 11),
+                          style: TextStyle(
+                            color: AppColors.darkGoldTextSecondary,
+                            fontSize: 11,
+                          ),
                         ),
                       ],
                     ),
@@ -2027,13 +2119,15 @@ class _PostInfoPageState extends State<PostInfoPage> {
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: selected
-                              ? _luxuryGold.withValues(alpha: 0.11)
-                              : _background.withValues(alpha: 0.46),
+                              ? AppColors.darkGoldGold.withValues(alpha: 0.11)
+                              : AppColors.darkGoldBackground.withValues(
+                                  alpha: 0.46,
+                                ),
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
                             color: selected
-                                ? _luxuryGold.withValues(alpha: 0.35)
-                                : _borderColor,
+                                ? AppColors.darkGoldGold.withValues(alpha: 0.35)
+                                : AppColors.darkGoldBorder,
                           ),
                         ),
                         child: Row(
@@ -2043,13 +2137,17 @@ class _PostInfoPageState extends State<PostInfoPage> {
                               height: 39,
                               decoration: BoxDecoration(
                                 color: selected
-                                    ? _luxuryGold.withValues(alpha: 0.15)
-                                    : _surface,
+                                    ? AppColors.darkGoldGold.withValues(
+                                        alpha: 0.15,
+                                      )
+                                    : AppColors.darkGoldSurface,
                                 borderRadius: BorderRadius.circular(13),
                               ),
                               child: Icon(
                                 _visibilityIcon(option),
-                                color: selected ? _luxuryGold : _textSecondary,
+                                color: selected
+                                    ? AppColors.darkGoldGold
+                                    : AppColors.darkGoldTextSecondary,
                                 size: 19,
                               ),
                             ),
@@ -2059,8 +2157,8 @@ class _PostInfoPageState extends State<PostInfoPage> {
                                 option,
                                 style: TextStyle(
                                   color: selected
-                                      ? _textPrimary
-                                      : _textSecondary,
+                                      ? AppColors.darkGoldTextPrimary
+                                      : AppColors.darkGoldTextSecondary,
                                   fontSize: 13.5,
                                   fontWeight: selected
                                       ? FontWeight.w800
@@ -2071,7 +2169,7 @@ class _PostInfoPageState extends State<PostInfoPage> {
                             if (selected)
                               const Icon(
                                 Icons.check_circle_rounded,
-                                color: _luxuryGold,
+                                color: AppColors.darkGoldGold,
                                 size: 21,
                               ),
                           ],
@@ -2117,15 +2215,15 @@ class _VisibilityHeaderIcon extends StatelessWidget {
       width: 46,
       height: 46,
       decoration: BoxDecoration(
-        color: const Color(0xFFD9B66F).withValues(alpha: 0.11),
+        color: AppColors.darkGoldGold.withValues(alpha: 0.11),
         borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: const Color(0xFFD9B66F).withValues(alpha: 0.17),
+          color: AppColors.darkGoldGold.withValues(alpha: 0.17),
         ),
       ),
       child: const Icon(
         Icons.visibility_outlined,
-        color: Color(0xFFD9B66F),
+        color: AppColors.darkGoldGold,
         size: 22,
       ),
     );
@@ -2142,12 +2240,12 @@ class _GoldHeaderIndicator extends StatelessWidget {
       height: 3,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFFD9B66F), Color(0xFFF4D99B)],
+          colors: [AppColors.darkGoldGold, AppColors.darkGoldGoldLight],
         ),
         borderRadius: BorderRadius.circular(100),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFD9B66F).withValues(alpha: 0.35),
+            color: AppColors.darkGoldGold.withValues(alpha: 0.35),
             blurRadius: 8,
           ),
         ],

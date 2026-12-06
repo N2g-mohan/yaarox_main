@@ -7,6 +7,11 @@ const ReelSchema = new mongoose.Schema(
       ref: 'User',
       required: [true, 'User ID is required'],
     },
+    isAuthorDeactivated: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     videoUrl: {
       type: String,
       required: [true, 'Video URL is required'],
@@ -91,6 +96,12 @@ const ReelSchema = new mongoose.Schema(
         ref: 'User',
       },
     ],
+    deactivatedLikes: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
     commentsCount: {
       type: Number,
       default: 0,
@@ -100,6 +111,10 @@ const ReelSchema = new mongoose.Schema(
         userId: {
           type: mongoose.Schema.Types.ObjectId,
           ref: 'User',
+        },
+        isAuthorDeactivated: {
+          type: Boolean,
+          default: false,
         },
         comment: String,
         createdAt: {
@@ -193,6 +208,30 @@ const ReelSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+const excludeDeactivatedAuthors = function (next) {
+  if (this.getOptions?.().includeDeactivatedAuthors !== true) {
+    this.where({ isAuthorDeactivated: { $ne: true } });
+  }
+  next();
+};
+
+for (const hook of [
+  'find',
+  'findOne',
+  'countDocuments',
+  'findOneAndUpdate',
+  'findOneAndDelete',
+]) {
+  ReelSchema.pre(hook, excludeDeactivatedAuthors);
+}
+
+ReelSchema.pre('aggregate', function (next) {
+  if (this.options?.includeDeactivatedAuthors !== true) {
+    this.pipeline().unshift({ $match: { isAuthorDeactivated: { $ne: true } } });
+  }
+  next();
+});
 
 ReelSchema.index({ createdAt: -1, _id: -1 });
 

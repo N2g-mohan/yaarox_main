@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -31,6 +32,7 @@ import '../Api_services/notification_service.dart';
 import '../Widgets/expandable_caption.dart';
 import '../Widgets/main_tab_route.dart';
 import '../Widgets/upload_error_dialog.dart';
+import '../Widgets/main_bottom_navigation.dart';
 import '../Screens/interest_preferences_page.dart';
 
 String? normalizeImageUrl(dynamic imageValue) {
@@ -46,27 +48,6 @@ ImageProvider<Object>? safeNetworkImageProvider(dynamic imageValue) {
   return NetworkImage(url);
 }
 
-class HomeLuxuryColors {
-  static const Color background = Color(0xFF090A10);
-  static const Color backgroundSecondary = Color(0xFF0D0F17);
-
-  static const Color card = Color(0xFF12141E);
-  static const Color cardLight = Color(0xFF1A1D2A);
-  static const Color cardBorder = Color(0xFF252836);
-
-  static const Color purple = Color(0xFF7557F6);
-  static const Color purpleLight = Color(0xFFA58DFF);
-  static const Color pink = Color(0xFFF05AB9);
-  static const Color cyan = Color(0xFF43D5ED);
-  static const Color green = Color(0xFF57D9A3);
-  static const Color gold = Color(0xFFFFC95C);
-  static const Color orange = Color(0xFFFF8D4D);
-
-  static const Color textPrimary = Color(0xFFF5F6FA);
-  static const Color textSecondary = Color(0xFFA3A6B4);
-  static const Color textMuted = Color(0xFF636675);
-}
-
 class VerifiedBadge extends StatelessWidget {
   const VerifiedBadge({super.key, this.size = 15});
   final double size;
@@ -75,7 +56,7 @@ class VerifiedBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return Icon(
       Icons.verified_rounded,
-      color: HomeLuxuryColors.cyan,
+      color: AppColors.homeLuxuryCyan,
       size: size,
     );
   }
@@ -167,7 +148,6 @@ class _HomePageState extends State<HomePage> {
   List<Map<String, dynamic>> posts = [];
   bool isLoadingPosts = false;
   bool _isLoadingMorePosts = false;
-  bool _hasCompletedInitialPostLoad = false;
   bool _isInitialFeedErrorDialogVisible = false;
   final PostService postService = PostService();
   final UserService userService = UserService();
@@ -177,8 +157,6 @@ class _HomePageState extends State<HomePage> {
   String? _currentUserFirstName;
   Set<String> followedUsers = {}; // Track followed users
   Set<String> _followersOfCurrentUser = {};
-  String? _loadErrorMessage;
-  bool _isOffline = false;
   bool _isTopBarVisible = true;
   int _unreadNotificationCount = 0;
   DateTime? _lastBackPressed;
@@ -389,8 +367,6 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     setState(() {
       isLoadingPosts = true;
-      _loadErrorMessage = null;
-      _isOffline = false;
     });
 
     try {
@@ -416,7 +392,6 @@ class _HomePageState extends State<HomePage> {
           _locallySavedPostIds
             ..clear()
             ..addAll(savedIds);
-          _hasCompletedInitialPostLoad = true;
           isLoadingPosts = false;
         });
         debugPrint('✅ Loaded ${posts.length} posts');
@@ -428,9 +403,7 @@ class _HomePageState extends State<HomePage> {
         if (!mounted) return;
         final errorMessage = _mapLoadError(postsProvider.error);
         setState(() {
-          isLoadingPosts = !_hasCompletedInitialPostLoad && posts.isEmpty;
-          _loadErrorMessage = errorMessage;
-          _isOffline = errorMessage == 'Internet connection not available.';
+          isLoadingPosts = posts.isEmpty;
         });
         unawaited(_showInitialFeedError(errorMessage));
       }
@@ -438,18 +411,14 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       final errorMessage = _mapLoadError(e.toString());
       setState(() {
-        isLoadingPosts = !_hasCompletedInitialPostLoad && posts.isEmpty;
-        _loadErrorMessage = errorMessage;
-        _isOffline = errorMessage == 'Internet connection not available.';
+        isLoadingPosts = posts.isEmpty;
       });
       unawaited(_showInitialFeedError(errorMessage));
     }
   }
 
   Future<void> _showInitialFeedError(String message) async {
-    if (_hasCompletedInitialPostLoad ||
-        !mounted ||
-        _isInitialFeedErrorDialogVisible) {
+    if (posts.isNotEmpty || !mounted || _isInitialFeedErrorDialogVisible) {
       return;
     }
 
@@ -461,7 +430,7 @@ class _HomePageState extends State<HomePage> {
       barrierDismissible: false,
       builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: HomeLuxuryColors.card,
+          backgroundColor: AppColors.homeLuxuryCard,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
@@ -476,7 +445,7 @@ class _HomePageState extends State<HomePage> {
                 isOfflineError
                     ? Icons.wifi_off_rounded
                     : Icons.cloud_off_rounded,
-                color: HomeLuxuryColors.orange,
+                color: AppColors.homeLuxuryOrange,
                 size: 26,
               ),
               const SizedBox(width: 12),
@@ -484,7 +453,7 @@ class _HomePageState extends State<HomePage> {
                 child: Text(
                   isOfflineError ? 'Internet unavailable' : 'Server issue',
                   style: const TextStyle(
-                    color: HomeLuxuryColors.textPrimary,
+                    color: AppColors.homeLuxuryTextPrimary,
                     fontSize: 19,
                     fontWeight: FontWeight.w900,
                   ),
@@ -495,7 +464,7 @@ class _HomePageState extends State<HomePage> {
           content: Text(
             message,
             style: const TextStyle(
-              color: HomeLuxuryColors.textSecondary,
+              color: AppColors.homeLuxuryTextSecondaryAlt,
               fontSize: 13,
               height: 1.5,
             ),
@@ -1082,7 +1051,7 @@ class _HomePageState extends State<HomePage> {
                 MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
               ),
               decoration: BoxDecoration(
-                color: const Color(0xFF11141D),
+                color: AppColors.darkGoldSurface,
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(28),
                 ),
@@ -1111,7 +1080,7 @@ class _HomePageState extends State<HomePage> {
                         color: Colors.white54,
                       ),
                       filled: true,
-                      fillColor: const Color(0xFF161A25),
+                      fillColor: AppColors.homeFillDarkCharcoal,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
@@ -1125,7 +1094,7 @@ class _HomePageState extends State<HomePage> {
                       margin: const EdgeInsets.only(bottom: 12),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1B2330),
+                        color: AppColors.homeAccentDarkBlue,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: Colors.white12),
                       ),
@@ -1162,7 +1131,8 @@ class _HomePageState extends State<HomePage> {
                                   });
                                 },
                                 label: Text('@$username'),
-                                backgroundColor: const Color(0xFF232B3B),
+                                backgroundColor:
+                                    AppColors.homeBackgroundDarkBlue,
                                 labelStyle: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w600,
@@ -1195,7 +1165,7 @@ class _HomePageState extends State<HomePage> {
                     Expanded(
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFF161A25),
+                          color: AppColors.homeFillDarkCharcoal,
                           borderRadius: BorderRadius.circular(18),
                         ),
                         child: ListView.separated(
@@ -1227,12 +1197,12 @@ class _HomePageState extends State<HomePage> {
                                   duration: const Duration(milliseconds: 180),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? const Color(0xFF2F3A57)
-                                        : const Color(0xFF111922),
+                                        ? AppColors.homeAccentMutedBlue
+                                        : AppColors.homeAccentDeepCharcoal,
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
                                       color: isSelected
-                                          ? const Color(0xFF6488CF)
+                                          ? AppColors.homeAccentBlue
                                           : Colors.transparent,
                                       width: 1.4,
                                     ),
@@ -1290,7 +1260,7 @@ class _HomePageState extends State<HomePage> {
                                             ? Icons.check_box
                                             : Icons.check_box_outline_blank,
                                         color: isSelected
-                                            ? const Color(0xFF90CAF9)
+                                            ? AppColors.homeAccentLightBlue
                                             : Colors.white54,
                                       ),
                                     ],
@@ -1326,8 +1296,8 @@ class _HomePageState extends State<HomePage> {
                             : 'Send share to ${selectedUsers.length}',
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFD9B66F),
-                        foregroundColor: const Color(0xFF16151A),
+                        backgroundColor: AppColors.darkGoldGold,
+                        foregroundColor: AppColors.homeForegroundDeepCharcoal,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
@@ -1351,7 +1321,7 @@ class _HomePageState extends State<HomePage> {
         return Container(
           padding: const EdgeInsets.all(18),
           decoration: const BoxDecoration(
-            color: Color(0xFF11141D),
+            color: AppColors.darkGoldSurface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: Column(
@@ -1505,7 +1475,7 @@ class _HomePageState extends State<HomePage> {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 decoration: const BoxDecoration(
-                  color: HomeLuxuryColors.card,
+                  color: AppColors.homeLuxuryCard,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                 ),
                 child: SingleChildScrollView(
@@ -1527,7 +1497,7 @@ class _HomePageState extends State<HomePage> {
                       const Text(
                         'Edit post',
                         style: TextStyle(
-                          color: HomeLuxuryColors.textPrimary,
+                          color: AppColors.homeLuxuryTextPrimary,
                           fontSize: 20,
                           fontWeight: FontWeight.w900,
                         ),
@@ -1536,15 +1506,15 @@ class _HomePageState extends State<HomePage> {
                       TextField(
                         controller: titleController,
                         style: const TextStyle(
-                          color: HomeLuxuryColors.textPrimary,
+                          color: AppColors.homeLuxuryTextPrimary,
                         ),
                         decoration: InputDecoration(
                           labelText: 'Title',
                           labelStyle: const TextStyle(
-                            color: HomeLuxuryColors.textSecondary,
+                            color: AppColors.homeLuxuryTextSecondaryAlt,
                           ),
                           filled: true,
-                          fillColor: HomeLuxuryColors.cardLight,
+                          fillColor: AppColors.homeLuxuryCardLight,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide.none,
@@ -1556,15 +1526,15 @@ class _HomePageState extends State<HomePage> {
                         controller: descriptionController,
                         maxLines: 3,
                         style: const TextStyle(
-                          color: HomeLuxuryColors.textPrimary,
+                          color: AppColors.homeLuxuryTextPrimary,
                         ),
                         decoration: InputDecoration(
                           labelText: 'Description',
                           labelStyle: const TextStyle(
-                            color: HomeLuxuryColors.textSecondary,
+                            color: AppColors.homeLuxuryTextSecondaryAlt,
                           ),
                           filled: true,
-                          fillColor: HomeLuxuryColors.cardLight,
+                          fillColor: AppColors.homeLuxuryCardLight,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide.none,
@@ -1574,14 +1544,14 @@ class _HomePageState extends State<HomePage> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: visibility,
-                        dropdownColor: HomeLuxuryColors.cardLight,
+                        dropdownColor: AppColors.homeLuxuryCardLight,
                         decoration: InputDecoration(
                           labelText: 'Visibility',
                           labelStyle: const TextStyle(
-                            color: HomeLuxuryColors.textSecondary,
+                            color: AppColors.homeLuxuryTextSecondaryAlt,
                           ),
                           filled: true,
-                          fillColor: HomeLuxuryColors.cardLight,
+                          fillColor: AppColors.homeLuxuryCardLight,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide.none,
@@ -1614,16 +1584,18 @@ class _HomePageState extends State<HomePage> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text(
                           'Allow comments',
-                          style: TextStyle(color: HomeLuxuryColors.textPrimary),
+                          style: TextStyle(
+                            color: AppColors.homeLuxuryTextPrimary,
+                          ),
                         ),
                         subtitle: const Text(
                           'Turn comments on or off for this post',
                           style: TextStyle(
-                            color: HomeLuxuryColors.textSecondary,
+                            color: AppColors.homeLuxuryTextSecondaryAlt,
                           ),
                         ),
                         value: allowComments,
-                        activeThumbColor: HomeLuxuryColors.purpleLight,
+                        activeThumbColor: AppColors.homeLuxuryPurpleLight,
                         onChanged: (value) {
                           setSheetState(() {
                             allowComments = value;
@@ -1634,16 +1606,18 @@ class _HomePageState extends State<HomePage> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text(
                           'Show like count',
-                          style: TextStyle(color: HomeLuxuryColors.textPrimary),
+                          style: TextStyle(
+                            color: AppColors.homeLuxuryTextPrimary,
+                          ),
                         ),
                         subtitle: const Text(
                           'Show or hide the like count on this post',
                           style: TextStyle(
-                            color: HomeLuxuryColors.textSecondary,
+                            color: AppColors.homeLuxuryTextSecondaryAlt,
                           ),
                         ),
                         value: showLikeCount,
-                        activeThumbColor: HomeLuxuryColors.purpleLight,
+                        activeThumbColor: AppColors.homeLuxuryPurpleLight,
                         onChanged: (value) {
                           setSheetState(() {
                             showLikeCount = value;
@@ -1654,16 +1628,18 @@ class _HomePageState extends State<HomePage> {
                         contentPadding: EdgeInsets.zero,
                         title: const Text(
                           'Allow sharing',
-                          style: TextStyle(color: HomeLuxuryColors.textPrimary),
+                          style: TextStyle(
+                            color: AppColors.homeLuxuryTextPrimary,
+                          ),
                         ),
                         subtitle: const Text(
                           'Let people share this post',
                           style: TextStyle(
-                            color: HomeLuxuryColors.textSecondary,
+                            color: AppColors.homeLuxuryTextSecondaryAlt,
                           ),
                         ),
                         value: allowShare,
-                        activeThumbColor: HomeLuxuryColors.purpleLight,
+                        activeThumbColor: AppColors.homeLuxuryPurpleLight,
                         onChanged: (value) {
                           setSheetState(() {
                             allowShare = value;
@@ -1771,7 +1747,7 @@ class _HomePageState extends State<HomePage> {
                                   }
                                 },
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: HomeLuxuryColors.purpleLight,
+                            backgroundColor: AppColors.homeLuxuryPurpleLight,
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
@@ -1814,7 +1790,7 @@ class _HomePageState extends State<HomePage> {
           child: Container(
             padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
             decoration: BoxDecoration(
-              color: HomeLuxuryColors.card,
+              color: AppColors.homeLuxuryCard,
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
                 color: Colors.redAccent.withValues(alpha: 0.20),
@@ -1851,7 +1827,7 @@ class _HomePageState extends State<HomePage> {
                   'Delete this post?',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: HomeLuxuryColors.textPrimary,
+                    color: AppColors.homeLuxuryTextPrimary,
                     fontSize: 21,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.4,
@@ -1863,7 +1839,7 @@ class _HomePageState extends State<HomePage> {
                   'This action cannot be undone.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: HomeLuxuryColors.textSecondary,
+                    color: AppColors.homeLuxuryTextSecondaryAlt,
                     fontSize: 12,
                     height: 1.5,
                   ),
@@ -1879,7 +1855,7 @@ class _HomePageState extends State<HomePage> {
                             Navigator.pop(dialogContext, false);
                           },
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: HomeLuxuryColors.textPrimary,
+                            foregroundColor: AppColors.homeLuxuryTextPrimary,
                             side: BorderSide(
                               color: Colors.white.withValues(alpha: 0.10),
                             ),
@@ -2106,7 +2082,7 @@ class _HomePageState extends State<HomePage> {
           child: Container(
             height: MediaQuery.of(sheetContext).size.height * 0.78,
             decoration: const BoxDecoration(
-              color: HomeLuxuryColors.backgroundSecondary,
+              color: AppColors.homeLuxuryBackgroundSecondary,
               borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
             ),
             child: Column(
@@ -2128,14 +2104,14 @@ class _HomePageState extends State<HomePage> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: HomeLuxuryColors.purple.withValues(
+                          color: AppColors.homeLuxuryPurple.withValues(
                             alpha: 0.12,
                           ),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: const Icon(
                           Icons.forum_rounded,
-                          color: HomeLuxuryColors.purpleLight,
+                          color: AppColors.homeLuxuryPurpleLight,
                           size: 21,
                         ),
                       ),
@@ -2147,7 +2123,7 @@ class _HomePageState extends State<HomePage> {
                             const Text(
                               'Comments',
                               style: TextStyle(
-                                color: HomeLuxuryColors.textPrimary,
+                                color: AppColors.homeLuxuryTextPrimary,
                                 fontSize: 18,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -2155,7 +2131,7 @@ class _HomePageState extends State<HomePage> {
                             Text(
                               '${commentsList.length} conversations',
                               style: const TextStyle(
-                                color: HomeLuxuryColors.textSecondary,
+                                color: AppColors.homeLuxuryTextSecondaryAlt,
                                 fontSize: 10,
                               ),
                             ),
@@ -2168,7 +2144,7 @@ class _HomePageState extends State<HomePage> {
                         },
                         icon: const Icon(
                           Icons.close_rounded,
-                          color: HomeLuxuryColors.textSecondary,
+                          color: AppColors.homeLuxuryTextSecondaryAlt,
                         ),
                       ),
                     ],
@@ -2203,7 +2179,7 @@ class _HomePageState extends State<HomePage> {
                 Container(
                   padding: const EdgeInsets.fromLTRB(15, 12, 15, 14),
                   decoration: BoxDecoration(
-                    color: HomeLuxuryColors.card,
+                    color: AppColors.homeLuxuryCard,
                     border: Border(
                       top: BorderSide(
                         color: Colors.white.withValues(alpha: 0.06),
@@ -2221,13 +2197,13 @@ class _HomePageState extends State<HomePage> {
                             maxLines: 4,
                             minLines: 1,
                             style: const TextStyle(
-                              color: HomeLuxuryColors.textPrimary,
+                              color: AppColors.homeLuxuryTextPrimary,
                               fontSize: 13,
                             ),
                             decoration: InputDecoration(
                               hintText: 'Write a comment...',
                               hintStyle: const TextStyle(
-                                color: HomeLuxuryColors.textMuted,
+                                color: AppColors.homeLuxuryTextMutedAlt,
                                 fontSize: 12,
                               ),
                               filled: true,
@@ -2245,7 +2221,7 @@ class _HomePageState extends State<HomePage> {
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(18),
                                 borderSide: const BorderSide(
-                                  color: HomeLuxuryColors.purpleLight,
+                                  color: AppColors.homeLuxuryPurpleLight,
                                 ),
                               ),
                             ),
@@ -2283,15 +2259,14 @@ class _HomePageState extends State<HomePage> {
                                 borderRadius: BorderRadius.circular(17),
                                 gradient: const LinearGradient(
                                   colors: [
-                                    HomeLuxuryColors.purple,
-                                    HomeLuxuryColors.pink,
+                                    AppColors.homeLuxuryPurple,
+                                    AppColors.homeLuxuryPink,
                                   ],
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: HomeLuxuryColors.purple.withValues(
-                                      alpha: 0.25,
-                                    ),
+                                    color: AppColors.homeLuxuryPurple
+                                        .withValues(alpha: 0.25),
                                     blurRadius: 15,
                                     offset: const Offset(0, 7),
                                   ),
@@ -2394,7 +2369,7 @@ class _HomePageState extends State<HomePage> {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(20, 11, 20, 22),
                 decoration: const BoxDecoration(
-                  color: HomeLuxuryColors.backgroundSecondary,
+                  color: AppColors.homeLuxuryBackgroundSecondary,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
                 ),
                 child: SingleChildScrollView(
@@ -2414,14 +2389,14 @@ class _HomePageState extends State<HomePage> {
                         width: 66,
                         height: 66,
                         decoration: BoxDecoration(
-                          color: HomeLuxuryColors.orange.withValues(
+                          color: AppColors.homeLuxuryOrange.withValues(
                             alpha: 0.10,
                           ),
                           borderRadius: BorderRadius.circular(21),
                         ),
                         child: const Icon(
                           Icons.flag_outlined,
-                          color: HomeLuxuryColors.orange,
+                          color: AppColors.homeLuxuryOrange,
                           size: 31,
                         ),
                       ),
@@ -2429,7 +2404,7 @@ class _HomePageState extends State<HomePage> {
                       const Text(
                         'Report this post',
                         style: TextStyle(
-                          color: HomeLuxuryColors.textPrimary,
+                          color: AppColors.homeLuxuryTextPrimary,
                           fontSize: 21,
                           fontWeight: FontWeight.w900,
                         ),
@@ -2439,7 +2414,7 @@ class _HomePageState extends State<HomePage> {
                         'Help us understand what is wrong with this content.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: HomeLuxuryColors.textSecondary,
+                          color: AppColors.homeLuxuryTextSecondaryAlt,
                           fontSize: 11,
                         ),
                       ),
@@ -2463,14 +2438,14 @@ class _HomePageState extends State<HomePage> {
                               ),
                               decoration: BoxDecoration(
                                 color: isSelected
-                                    ? HomeLuxuryColors.orange.withValues(
+                                    ? AppColors.homeLuxuryOrange.withValues(
                                         alpha: 0.10,
                                       )
-                                    : HomeLuxuryColors.card,
+                                    : AppColors.homeLuxuryCard,
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
                                   color: isSelected
-                                      ? HomeLuxuryColors.orange
+                                      ? AppColors.homeLuxuryOrange
                                       : Colors.white.withValues(alpha: 0.06),
                                 ),
                               ),
@@ -2481,8 +2456,8 @@ class _HomePageState extends State<HomePage> {
                                         ? Icons.radio_button_checked_rounded
                                         : Icons.radio_button_off_rounded,
                                     color: isSelected
-                                        ? HomeLuxuryColors.orange
-                                        : HomeLuxuryColors.textMuted,
+                                        ? AppColors.homeLuxuryOrange
+                                        : AppColors.homeLuxuryTextMutedAlt,
                                     size: 20,
                                   ),
                                   const SizedBox(width: 11),
@@ -2491,8 +2466,9 @@ class _HomePageState extends State<HomePage> {
                                       reason,
                                       style: TextStyle(
                                         color: isSelected
-                                            ? HomeLuxuryColors.textPrimary
-                                            : HomeLuxuryColors.textSecondary,
+                                            ? AppColors.homeLuxuryTextPrimary
+                                            : AppColors
+                                                  .homeLuxuryTextSecondaryAlt,
                                         fontSize: 12,
                                         fontWeight: isSelected
                                             ? FontWeight.w800
@@ -2511,17 +2487,17 @@ class _HomePageState extends State<HomePage> {
                         controller: reportReasonController,
                         maxLines: 3,
                         style: const TextStyle(
-                          color: HomeLuxuryColors.textPrimary,
+                          color: AppColors.homeLuxuryTextPrimary,
                           fontSize: 12,
                         ),
                         decoration: InputDecoration(
                           hintText: 'Additional details (optional)',
                           hintStyle: const TextStyle(
-                            color: HomeLuxuryColors.textMuted,
+                            color: AppColors.homeLuxuryTextMutedAlt,
                             fontSize: 11,
                           ),
                           filled: true,
-                          fillColor: HomeLuxuryColors.card,
+                          fillColor: AppColors.homeLuxuryCard,
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(17),
                             borderSide: BorderSide(
@@ -2531,7 +2507,7 @@ class _HomePageState extends State<HomePage> {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(17),
                             borderSide: const BorderSide(
-                              color: HomeLuxuryColors.orange,
+                              color: AppColors.homeLuxuryOrange,
                             ),
                           ),
                         ),
@@ -2591,10 +2567,12 @@ class _HomePageState extends State<HomePage> {
                             style: const TextStyle(fontWeight: FontWeight.w900),
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: HomeLuxuryColors.orange,
+                            backgroundColor: AppColors.homeLuxuryOrange,
                             foregroundColor: Colors.white,
-                            disabledBackgroundColor: HomeLuxuryColors.cardLight,
-                            disabledForegroundColor: HomeLuxuryColors.textMuted,
+                            disabledBackgroundColor:
+                                AppColors.homeLuxuryCardLight,
+                            disabledForegroundColor:
+                                AppColors.homeLuxuryTextMutedAlt,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(17),
@@ -2649,7 +2627,7 @@ class _HomePageState extends State<HomePage> {
     final now = DateTime.now();
 
     if (_lastBackPressed != null &&
-        now.difference(_lastBackPressed!) < const Duration(seconds: 2)) {
+        now.difference(_lastBackPressed!) < const Duration(seconds: 5)) {
       if (mounted) {
         SystemNavigator.pop();
       }
@@ -2659,9 +2637,12 @@ class _HomePageState extends State<HomePage> {
     _lastBackPressed = now;
     if (mounted) {
       _loadPosts(forceRefresh: true);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Refreshing home page...')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Tap again to exit'),
+          duration: Duration(seconds: 5),
+        ),
+      );
     }
     return false;
   }
@@ -2670,19 +2651,13 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     Widget body;
 
-    if (isLoadingPosts) {
+    if (isLoadingPosts || posts.isEmpty) {
       body = _buildLuxuryLoadingState();
-    } else if (posts.isEmpty) {
-      if (_loadErrorMessage != null) {
-        body = _buildLuxuryErrorState();
-      } else {
-        body = _buildLuxuryEmptyState();
-      }
     } else {
       body = RefreshIndicator(
         onRefresh: () => _loadPosts(forceRefresh: true),
-        color: HomeLuxuryColors.purpleLight,
-        backgroundColor: HomeLuxuryColors.cardLight,
+        color: AppColors.homeLuxuryPurpleLight,
+        backgroundColor: AppColors.homeLuxuryCardLight,
         displacement: 24,
         child: ListView.builder(
           controller: _postsScrollController,
@@ -2769,8 +2744,8 @@ class _HomePageState extends State<HomePage> {
               child: Container(
                 decoration: const BoxDecoration(
                   border: Border(
-                    left: BorderSide(color: HomeLuxuryColors.cardBorder),
-                    right: BorderSide(color: HomeLuxuryColors.cardBorder),
+                    left: BorderSide(color: AppColors.homeLuxuryCardBorder),
+                    right: BorderSide(color: AppColors.homeLuxuryCardBorder),
                   ),
                 ),
                 child: InkWell(
@@ -2827,14 +2802,14 @@ class _HomePageState extends State<HomePage> {
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
                                       colors: [
-                                        HomeLuxuryColors.purple,
-                                        HomeLuxuryColors.pink,
-                                        HomeLuxuryColors.orange,
+                                        AppColors.homeLuxuryPurple,
+                                        AppColors.homeLuxuryPink,
+                                        AppColors.homeLuxuryOrange,
                                       ],
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: HomeLuxuryColors.purple
+                                        color: AppColors.homeLuxuryPurple
                                             .withValues(alpha: 0.18),
                                         blurRadius: 12,
                                         offset: const Offset(0, 5),
@@ -2845,11 +2820,11 @@ class _HomePageState extends State<HomePage> {
                                     padding: const EdgeInsets.all(2),
                                     decoration: const BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: HomeLuxuryColors.card,
+                                      color: AppColors.homeLuxuryCard,
                                     ),
                                     child: CircleAvatar(
                                       backgroundColor:
-                                          HomeLuxuryColors.cardLight,
+                                          AppColors.homeLuxuryCardLight,
                                       backgroundImage:
                                           _safeNetworkImageProvider(
                                             user['profilePicture'],
@@ -2861,8 +2836,8 @@ class _HomePageState extends State<HomePage> {
                                                   .isEmpty
                                           ? const Icon(
                                               Icons.person_rounded,
-                                              color: HomeLuxuryColors
-                                                  .textSecondary,
+                                              color: AppColors
+                                                  .homeLuxuryTextSecondaryAlt,
                                             )
                                           : null,
                                     ),
@@ -2891,7 +2866,8 @@ class _HomePageState extends State<HomePage> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          color: HomeLuxuryColors.textPrimary,
+                                          color:
+                                              AppColors.homeLuxuryTextPrimary,
                                           fontSize: 14,
                                           fontWeight: FontWeight.w900,
                                           letterSpacing: -0.2,
@@ -2910,7 +2886,7 @@ class _HomePageState extends State<HomePage> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  color: HomeLuxuryColors.textMuted,
+                                  color: AppColors.homeLuxuryTextMutedAlt,
                                   fontSize: 9,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -2941,7 +2917,7 @@ class _HomePageState extends State<HomePage> {
                                               ? Colors.white.withValues(
                                                   alpha: 0.05,
                                                 )
-                                              : HomeLuxuryColors.purple,
+                                              : AppColors.homeLuxuryPurple,
                                           borderRadius: BorderRadius.circular(
                                             12,
                                           ),
@@ -2950,7 +2926,7 @@ class _HomePageState extends State<HomePage> {
                                                 ? Colors.white.withValues(
                                                     alpha: 0.09,
                                                   )
-                                                : HomeLuxuryColors.purple,
+                                                : AppColors.homeLuxuryPurple,
                                           ),
                                         ),
                                         child: Row(
@@ -2963,8 +2939,8 @@ class _HomePageState extends State<HomePage> {
                                                         .person_add_alt_1_rounded,
                                               size: 14,
                                               color: isFollowingUser
-                                                  ? HomeLuxuryColors
-                                                        .textSecondary
+                                                  ? AppColors
+                                                        .homeLuxuryTextSecondaryAlt
                                                   : Colors.white,
                                             ),
                                             const SizedBox(width: 5),
@@ -2976,8 +2952,8 @@ class _HomePageState extends State<HomePage> {
                                                   : 'Follow',
                                               style: TextStyle(
                                                 color: isFollowingUser
-                                                    ? HomeLuxuryColors
-                                                          .textSecondary
+                                                    ? AppColors
+                                                          .homeLuxuryTextSecondaryAlt
                                                     : Colors.white,
                                                 fontSize: 10,
                                                 fontWeight: FontWeight.w900,
@@ -2990,10 +2966,11 @@ class _HomePageState extends State<HomePage> {
 
                                   PopupMenuButton<String>(
                                     padding: EdgeInsets.zero,
-                                    color: HomeLuxuryColors.cardLight,
+                                    color: AppColors.homeLuxuryCardLight,
                                     icon: const Icon(
                                       Icons.more_vert_rounded,
-                                      color: HomeLuxuryColors.textSecondary,
+                                      color:
+                                          AppColors.homeLuxuryTextSecondaryAlt,
                                     ),
                                     onSelected: (value) {
                                       if (value == 'report') {
@@ -3019,15 +2996,15 @@ class _HomePageState extends State<HomePage> {
                                                 Icon(
                                                   Icons.edit_rounded,
                                                   size: 18,
-                                                  color: HomeLuxuryColors
-                                                      .purpleLight,
+                                                  color: AppColors
+                                                      .homeLuxuryPurpleLight,
                                                 ),
                                                 SizedBox(width: 10),
                                                 Text(
                                                   'Edit',
                                                   style: TextStyle(
-                                                    color: HomeLuxuryColors
-                                                        .textPrimary,
+                                                    color: AppColors
+                                                        .homeLuxuryTextPrimary,
                                                   ),
                                                 ),
                                               ],
@@ -3071,15 +3048,15 @@ class _HomePageState extends State<HomePage> {
                                               Icon(
                                                 Icons.info_outline_rounded,
                                                 size: 18,
-                                                color: HomeLuxuryColors
-                                                    .textSecondary,
+                                                color: AppColors
+                                                    .homeLuxuryTextSecondaryAlt,
                                               ),
                                               SizedBox(width: 10),
                                               Text(
                                                 'Details',
                                                 style: TextStyle(
-                                                  color: HomeLuxuryColors
-                                                      .textPrimary,
+                                                  color: AppColors
+                                                      .homeLuxuryTextPrimary,
                                                 ),
                                               ),
                                             ],
@@ -3097,9 +3074,8 @@ class _HomePageState extends State<HomePage> {
                                               showDialog(
                                                 context: context,
                                                 builder: (context) => AlertDialog(
-                                                  backgroundColor:
-                                                      HomeLuxuryColors
-                                                          .cardLight,
+                                                  backgroundColor: AppColors
+                                                      .homeLuxuryCardLight,
                                                   shape: RoundedRectangleBorder(
                                                     borderRadius:
                                                         BorderRadius.circular(
@@ -3109,15 +3085,15 @@ class _HomePageState extends State<HomePage> {
                                                   title: const Text(
                                                     'Post details',
                                                     style: TextStyle(
-                                                      color: HomeLuxuryColors
-                                                          .textPrimary,
+                                                      color: AppColors
+                                                          .homeLuxuryTextPrimary,
                                                     ),
                                                   ),
                                                   content: Text(
                                                     'Posted: $formatted',
                                                     style: const TextStyle(
-                                                      color: HomeLuxuryColors
-                                                          .textSecondary,
+                                                      color: AppColors
+                                                          .homeLuxuryTextSecondaryAlt,
                                                     ),
                                                   ),
                                                   actions: [
@@ -3129,9 +3105,8 @@ class _HomePageState extends State<HomePage> {
                                                       child: const Text(
                                                         'OK',
                                                         style: TextStyle(
-                                                          color:
-                                                              HomeLuxuryColors
-                                                                  .purpleLight,
+                                                          color: AppColors
+                                                              .homeLuxuryPurpleLight,
                                                         ),
                                                       ),
                                                     ),
@@ -3162,8 +3137,9 @@ class _HomePageState extends State<HomePage> {
                                               : Icons.thumb_down_alt_outlined;
                                           final Color iconColor =
                                               showInterestedAction
-                                              ? HomeLuxuryColors.pink
-                                              : HomeLuxuryColors.textSecondary;
+                                              ? AppColors.homeLuxuryPink
+                                              : AppColors
+                                                    .homeLuxuryTextSecondaryAlt;
                                           final String successMessage =
                                               showInterestedAction
                                               ? 'Saved as interested'
@@ -3181,8 +3157,8 @@ class _HomePageState extends State<HomePage> {
                                                 Text(
                                                   label,
                                                   style: const TextStyle(
-                                                    color: HomeLuxuryColors
-                                                        .textPrimary,
+                                                    color: AppColors
+                                                        .homeLuxuryTextPrimary,
                                                   ),
                                                 ),
                                               ],
@@ -3247,14 +3223,14 @@ class _HomePageState extends State<HomePage> {
                                               Icon(
                                                 Icons.bookmark_border_rounded,
                                                 size: 18,
-                                                color: HomeLuxuryColors.gold,
+                                                color: AppColors.homeLuxuryGold,
                                               ),
                                               SizedBox(width: 10),
                                               Text(
                                                 'Save Post',
                                                 style: TextStyle(
-                                                  color: HomeLuxuryColors
-                                                      .textPrimary,
+                                                  color: AppColors
+                                                      .homeLuxuryTextPrimary,
                                                 ),
                                               ),
                                             ],
@@ -3270,14 +3246,15 @@ class _HomePageState extends State<HomePage> {
                                               Icon(
                                                 Icons.flag_outlined,
                                                 size: 18,
-                                                color: HomeLuxuryColors.orange,
+                                                color:
+                                                    AppColors.homeLuxuryOrange,
                                               ),
                                               SizedBox(width: 10),
                                               Text(
                                                 'Report',
                                                 style: TextStyle(
-                                                  color: HomeLuxuryColors
-                                                      .textPrimary,
+                                                  color: AppColors
+                                                      .homeLuxuryTextPrimary,
                                                 ),
                                               ),
                                             ],
@@ -3292,8 +3269,8 @@ class _HomePageState extends State<HomePage> {
                                                     : Icons
                                                           .visibility_off_outlined,
                                                 size: 18,
-                                                color: HomeLuxuryColors
-                                                    .textSecondary,
+                                                color: AppColors
+                                                    .homeLuxuryTextSecondaryAlt,
                                               ),
                                               const SizedBox(width: 10),
                                               Text(
@@ -3301,8 +3278,8 @@ class _HomePageState extends State<HomePage> {
                                                     ? 'Unhide Post'
                                                     : 'Hide Post',
                                                 style: const TextStyle(
-                                                  color: HomeLuxuryColors
-                                                      .textPrimary,
+                                                  color: AppColors
+                                                      .homeLuxuryTextPrimary,
                                                 ),
                                               ),
                                             ],
@@ -3338,7 +3315,7 @@ class _HomePageState extends State<HomePage> {
                                 text: post['caption'].toString(),
                                 maxLines: 2,
                                 style: const TextStyle(
-                                  color: HomeLuxuryColors.textPrimary,
+                                  color: AppColors.homeLuxuryTextPrimary,
                                   fontSize: 16,
                                   fontWeight: FontWeight.w900,
                                   letterSpacing: -0.25,
@@ -3353,7 +3330,7 @@ class _HomePageState extends State<HomePage> {
                                 child: Text(
                                   post['description'].toString(),
                                   style: const TextStyle(
-                                    color: HomeLuxuryColors.textSecondary,
+                                    color: AppColors.homeLuxuryTextSecondaryAlt,
                                     fontSize: 13,
                                     height: 1.45,
                                     fontWeight: FontWeight.w400,
@@ -3371,7 +3348,7 @@ class _HomePageState extends State<HomePage> {
                             width: double.infinity,
                             padding: const EdgeInsets.all(18),
                             decoration: BoxDecoration(
-                              color: HomeLuxuryColors.cardLight.withValues(
+                              color: AppColors.homeLuxuryCardLight.withValues(
                                 alpha: 0.55,
                               ),
                               borderRadius: BorderRadius.circular(18),
@@ -3383,7 +3360,7 @@ class _HomePageState extends State<HomePage> {
                               children: [
                                 Icon(
                                   Icons.visibility_off_rounded,
-                                  color: HomeLuxuryColors.textMuted,
+                                  color: AppColors.homeLuxuryTextMutedAlt,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 12),
@@ -3395,7 +3372,8 @@ class _HomePageState extends State<HomePage> {
                                       const Text(
                                         'Hidden content',
                                         style: TextStyle(
-                                          color: HomeLuxuryColors.textPrimary,
+                                          color:
+                                              AppColors.homeLuxuryTextPrimary,
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
@@ -3403,7 +3381,8 @@ class _HomePageState extends State<HomePage> {
                                       Text(
                                         'This post is hidden from the image preview. Tap Unhide to restore it.',
                                         style: TextStyle(
-                                          color: HomeLuxuryColors.textSecondary,
+                                          color: AppColors
+                                              .homeLuxuryTextSecondaryAlt,
                                           fontSize: 12,
                                           height: 1.4,
                                         ),
@@ -3452,16 +3431,16 @@ class _HomePageState extends State<HomePage> {
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: const SystemUiOverlayStyle(
-          statusBarColor: HomeLuxuryColors.background,
+          statusBarColor: Colors.black,
           statusBarIconBrightness: Brightness.light,
           statusBarBrightness: Brightness.dark,
-          systemNavigationBarColor: HomeLuxuryColors.background,
+          systemNavigationBarColor: Colors.black,
           systemNavigationBarIconBrightness: Brightness.light,
         ),
         child: Theme(
           data: _buildHomeLuxuryTheme(context),
           child: Scaffold(
-            backgroundColor: HomeLuxuryColors.background,
+            backgroundColor: Colors.black,
             body: Stack(
               children: [
                 _buildLuxuryBackground(),
@@ -3562,62 +3541,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildLuxuryBottomNavigation() {
-    return SafeArea(
-      top: false,
-      child: Container(
-        height: 72,
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
-        decoration: BoxDecoration(
-          color: HomeLuxuryColors.card,
-          borderRadius: BorderRadius.circular(23),
-          border: Border.all(color: HomeLuxuryColors.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.40),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: _buildLuxuryNavItem(
-                index: 0,
-                icon: Icons.home_outlined,
-                activeIcon: Icons.home_rounded,
-                label: 'Home',
-              ),
-            ),
-            Expanded(
-              child: _buildLuxuryNavItem(
-                index: 1,
-                icon: Icons.movie_outlined,
-                activeIcon: Icons.movie_rounded,
-                label: 'Reels',
-              ),
-            ),
-            Expanded(child: _buildUploadNavItem()),
-            Expanded(
-              child: _buildLuxuryNavItem(
-                index: 3,
-                icon: Icons.group_outlined,
-                activeIcon: Icons.group_rounded,
-                label: 'Friends',
-              ),
-            ),
-            Expanded(
-              child: _buildLuxuryNavItem(
-                index: 4,
-                icon: Icons.chat_bubble_outline_rounded,
-                activeIcon: Icons.chat_bubble_rounded,
-                label: 'Message',
-              ),
-            ),
-          ],
-        ),
-      ),
+    return MainBottomNavigation(
+      currentIndex: _currentIndex,
+      onTap: _onTabTapped,
     );
   }
 
@@ -3628,9 +3554,9 @@ class _HomePageState extends State<HomePage> {
       barrierColor: Colors.black.withValues(alpha: 0.72),
       builder: (dialogContext) => UploadErrorDialog(
         message: message,
-        accentColor: HomeLuxuryColors.purple,
-        borderColor: HomeLuxuryColors.purpleLight,
-        iconColor: HomeLuxuryColors.pink,
+        accentColor: AppColors.homeLuxuryPurple,
+        borderColor: AppColors.homeLuxuryPurpleLight,
+        iconColor: AppColors.homeLuxuryPink,
         buttonForegroundColor: Colors.white,
       ),
     );
@@ -3652,10 +3578,10 @@ class _HomePageState extends State<HomePage> {
           content: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: HomeLuxuryColors.card,
+              color: AppColors.homeLuxuryCard,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
-                color: HomeLuxuryColors.green.withValues(alpha: 0.42),
+                color: AppColors.homeLuxuryGreen.withValues(alpha: 0.42),
               ),
               boxShadow: [
                 BoxShadow(
@@ -3671,12 +3597,12 @@ class _HomePageState extends State<HomePage> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: HomeLuxuryColors.green.withValues(alpha: 0.14),
+                    color: AppColors.homeLuxuryGreen.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
                     Icons.check_circle_rounded,
-                    color: HomeLuxuryColors.green,
+                    color: AppColors.homeLuxuryGreen,
                     size: 20,
                   ),
                 ),
@@ -3685,7 +3611,7 @@ class _HomePageState extends State<HomePage> {
                   child: Text(
                     'Congratulations! Your $label uploaded successfully.',
                     style: const TextStyle(
-                      color: HomeLuxuryColors.textPrimary,
+                      color: AppColors.homeLuxuryTextPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       height: 1.35,
@@ -3713,12 +3639,12 @@ class _HomePageState extends State<HomePage> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
         decoration: BoxDecoration(
-          color: HomeLuxuryColors.card.withValues(alpha: 0.98),
+          color: AppColors.homeLuxuryCard.withValues(alpha: 0.98),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: isFailed
                 ? Colors.redAccent.withValues(alpha: 0.45)
-                : HomeLuxuryColors.purpleLight.withValues(alpha: 0.35),
+                : AppColors.homeLuxuryPurpleLight.withValues(alpha: 0.35),
           ),
           boxShadow: [
             BoxShadow(
@@ -3740,7 +3666,7 @@ class _HomePageState extends State<HomePage> {
                   size: 18,
                   color: isFailed
                       ? Colors.redAccent
-                      : HomeLuxuryColors.purpleLight,
+                      : AppColors.homeLuxuryPurpleLight,
                 ),
                 const SizedBox(width: 9),
                 Expanded(
@@ -3749,7 +3675,7 @@ class _HomePageState extends State<HomePage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: HomeLuxuryColors.textPrimary,
+                      color: AppColors.homeLuxuryTextPrimary,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),
@@ -3760,7 +3686,7 @@ class _HomePageState extends State<HomePage> {
                   style: TextStyle(
                     color: isFailed
                         ? Colors.redAccent
-                        : HomeLuxuryColors.textSecondary,
+                        : AppColors.homeLuxuryTextSecondaryAlt,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                   ),
@@ -3775,107 +3701,11 @@ class _HomePageState extends State<HomePage> {
                 value: isFailed ? null : status.progress,
                 backgroundColor: Colors.white.withValues(alpha: 0.08),
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  isFailed ? Colors.redAccent : HomeLuxuryColors.purpleLight,
+                  isFailed ? Colors.redAccent : AppColors.homeLuxuryPurpleLight,
                 ),
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLuxuryNavItem({
-    required int index,
-    required IconData icon,
-    required IconData activeIcon,
-    required String label,
-  }) {
-    final isSelected = _currentIndex == index;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => _onTabTapped(index),
-        borderRadius: BorderRadius.circular(18),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              width: isSelected ? 38 : 31,
-              height: 31,
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? HomeLuxuryColors.purple.withValues(alpha: 0.16)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                isSelected ? activeIcon : icon,
-                size: isSelected ? 21 : 20,
-                color: isSelected
-                    ? HomeLuxuryColors.purpleLight
-                    : HomeLuxuryColors.textMuted,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                color: isSelected
-                    ? HomeLuxuryColors.textPrimary
-                    : HomeLuxuryColors.textMuted,
-                fontSize: 9.5,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUploadNavItem() {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => _onTabTapped(2),
-        borderRadius: BorderRadius.circular(22),
-        child: SizedBox(
-          height: 64,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 43,
-                height: 43,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(15),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [HomeLuxuryColors.purple, HomeLuxuryColors.pink],
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.15),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: HomeLuxuryColors.purple.withValues(alpha: 0.35),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.add_rounded,
-                  color: Colors.white,
-                  size: 27,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -3893,11 +3723,11 @@ class _HomePageState extends State<HomePage> {
               height: 76,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: HomeLuxuryColors.purple.withValues(alpha: 0.10),
+                color: AppColors.homeLuxuryPurple.withValues(alpha: 0.10),
               ),
               child: const Icon(
                 Icons.chat_bubble_outline_rounded,
-                color: HomeLuxuryColors.purpleLight,
+                color: AppColors.homeLuxuryPurpleLight,
                 size: 34,
               ),
             ),
@@ -3905,7 +3735,7 @@ class _HomePageState extends State<HomePage> {
             const Text(
               'Start the conversation',
               style: TextStyle(
-                color: HomeLuxuryColors.textPrimary,
+                color: AppColors.homeLuxuryTextPrimary,
                 fontSize: 17,
                 fontWeight: FontWeight.w900,
               ),
@@ -3915,7 +3745,7 @@ class _HomePageState extends State<HomePage> {
               'Be the first person to share your thoughts.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: HomeLuxuryColors.textSecondary,
+                color: AppColors.homeLuxuryTextSecondaryAlt,
                 fontSize: 11,
                 height: 1.45,
               ),
@@ -3944,18 +3774,18 @@ class _HomePageState extends State<HomePage> {
           decoration: const BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
-              colors: [HomeLuxuryColors.purple, HomeLuxuryColors.pink],
+              colors: [AppColors.homeLuxuryPurple, AppColors.homeLuxuryPink],
             ),
           ),
           child: CircleAvatar(
-            backgroundColor: HomeLuxuryColors.cardLight,
+            backgroundColor: AppColors.homeLuxuryCardLight,
             backgroundImage: hasImage
                 ? _safeNetworkImageProvider(profilePicture)
                 : null,
             child: !hasImage
                 ? const Icon(
                     Icons.person_rounded,
-                    color: HomeLuxuryColors.textSecondary,
+                    color: AppColors.homeLuxuryTextSecondaryAlt,
                     size: 20,
                   )
                 : null,
@@ -3966,7 +3796,7 @@ class _HomePageState extends State<HomePage> {
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
             decoration: BoxDecoration(
-              color: HomeLuxuryColors.card,
+              color: AppColors.homeLuxuryCard,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(5),
                 topRight: Radius.circular(17),
@@ -3987,7 +3817,7 @@ class _HomePageState extends State<HomePage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: HomeLuxuryColors.textPrimary,
+                          color: AppColors.homeLuxuryTextPrimary,
                           fontSize: 12,
                           fontWeight: FontWeight.w900,
                         ),
@@ -4003,7 +3833,7 @@ class _HomePageState extends State<HomePage> {
                 Text(
                   comment,
                   style: const TextStyle(
-                    color: HomeLuxuryColors.textSecondary,
+                    color: AppColors.homeLuxuryTextSecondaryAlt,
                     fontSize: 12,
                     height: 1.4,
                   ),
@@ -4014,7 +3844,7 @@ class _HomePageState extends State<HomePage> {
                     Text(
                       'Like',
                       style: TextStyle(
-                        color: HomeLuxuryColors.textMuted,
+                        color: AppColors.homeLuxuryTextMutedAlt,
                         fontSize: 9,
                         fontWeight: FontWeight.w700,
                       ),
@@ -4023,7 +3853,7 @@ class _HomePageState extends State<HomePage> {
                     Text(
                       'Reply',
                       style: TextStyle(
-                        color: HomeLuxuryColors.textMuted,
+                        color: AppColors.homeLuxuryTextMutedAlt,
                         fontSize: 9,
                         fontWeight: FontWeight.w700,
                       ),
@@ -4039,75 +3869,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildLuxuryBackground() {
-    return IgnorePointer(
-      child: Stack(
-        children: [
-          const Positioned.fill(
-            child: ColoredBox(color: HomeLuxuryColors.background),
-          ),
-
-          Positioned(
-            top: -130,
-            left: -120,
-            child: Container(
-              width: 310,
-              height: 310,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: HomeLuxuryColors.purple.withValues(alpha: 0.12),
-                boxShadow: [
-                  BoxShadow(
-                    color: HomeLuxuryColors.purple.withValues(alpha: 0.10),
-                    blurRadius: 100,
-                    spreadRadius: 25,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          Positioned(
-            top: 320,
-            right: -150,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: HomeLuxuryColors.cyan.withValues(alpha: 0.06),
-                boxShadow: [
-                  BoxShadow(
-                    color: HomeLuxuryColors.cyan.withValues(alpha: 0.06),
-                    blurRadius: 100,
-                    spreadRadius: 20,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          Positioned(
-            bottom: 80,
-            left: -150,
-            child: Container(
-              width: 290,
-              height: 290,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: HomeLuxuryColors.pink.withValues(alpha: 0.05),
-                boxShadow: [
-                  BoxShadow(
-                    color: HomeLuxuryColors.pink.withValues(alpha: 0.05),
-                    blurRadius: 90,
-                    spreadRadius: 20,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return const ColoredBox(color: Colors.black);
   }
 
   Widget _buildLuxuryTopBar() {
@@ -4117,7 +3879,7 @@ class _HomePageState extends State<HomePage> {
       height: 72 + topInset,
       padding: EdgeInsets.fromLTRB(10, topInset, 18, 0),
       decoration: BoxDecoration(
-        color: HomeLuxuryColors.background.withValues(alpha: 0.94),
+        color: AppColors.homeLuxuryBackground.withValues(alpha: 0.94),
         border: Border(
           bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
         ),
@@ -4144,11 +3906,14 @@ class _HomePageState extends State<HomePage> {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [HomeLuxuryColors.purple, HomeLuxuryColors.pink],
+                    colors: [
+                      AppColors.homeLuxuryPurple,
+                      AppColors.homeLuxuryPink,
+                    ],
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: HomeLuxuryColors.purple.withValues(alpha: 0.30),
+                      color: AppColors.homeLuxuryPurple.withValues(alpha: 0.30),
                       blurRadius: 18,
                       offset: const Offset(0, 8),
                     ),
@@ -4180,7 +3945,7 @@ class _HomePageState extends State<HomePage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: HomeLuxuryColors.textPrimary,
+                      color: AppColors.homeLuxuryTextPrimary,
                       fontSize: 21,
                       fontWeight: FontWeight.w900,
                       letterSpacing: -0.5,
@@ -4194,7 +3959,7 @@ class _HomePageState extends State<HomePage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: HomeLuxuryColors.textSecondary,
+                      color: AppColors.homeLuxuryTextSecondaryAlt,
                       fontSize: 10,
                       fontWeight: FontWeight.w500,
                       letterSpacing: 0.2,
@@ -4236,7 +4001,7 @@ class _HomePageState extends State<HomePage> {
             icon: Icons.explore_rounded,
             tooltip: 'Adventure',
             gradient: const LinearGradient(
-              colors: [HomeLuxuryColors.purple, HomeLuxuryColors.pink],
+              colors: [AppColors.homeLuxuryPurple, AppColors.homeLuxuryPink],
             ),
             onPressed: () {
               Navigator.push(
@@ -4285,7 +4050,7 @@ class _HomePageState extends State<HomePage> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: gradient == null ? HomeLuxuryColors.card : null,
+              color: gradient == null ? AppColors.homeLuxuryCard : null,
               gradient: gradient,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
@@ -4297,7 +4062,9 @@ class _HomePageState extends State<HomePage> {
                   ? null
                   : [
                       BoxShadow(
-                        color: HomeLuxuryColors.purple.withValues(alpha: 0.22),
+                        color: AppColors.homeLuxuryPurple.withValues(
+                          alpha: 0.22,
+                        ),
                         blurRadius: 14,
                         offset: const Offset(0, 6),
                       ),
@@ -4318,10 +4085,10 @@ class _HomePageState extends State<HomePage> {
                       width: 7,
                       height: 7,
                       decoration: BoxDecoration(
-                        color: HomeLuxuryColors.pink,
+                        color: AppColors.homeLuxuryPink,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: HomeLuxuryColors.card,
+                          color: AppColors.homeLuxuryCard,
                           width: 1.5,
                         ),
                       ),
@@ -4344,18 +4111,18 @@ class _HomePageState extends State<HomePage> {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: HomeLuxuryColors.purpleLight.withValues(alpha: 0.75),
+          color: AppColors.homeLuxuryPurpleLight.withValues(alpha: 0.75),
           width: 1.5,
         ),
       ),
       child: ClipOval(
         child: profileImageUrl == null
             ? const ColoredBox(
-                color: HomeLuxuryColors.cardLight,
+                color: AppColors.homeLuxuryCardLight,
                 child: Center(
                   child: Icon(
                     Icons.person_outline_rounded,
-                    color: HomeLuxuryColors.textSecondary,
+                    color: AppColors.homeLuxuryTextSecondaryAlt,
                     size: 18,
                   ),
                 ),
@@ -4365,11 +4132,11 @@ class _HomePageState extends State<HomePage> {
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) {
                   return const ColoredBox(
-                    color: HomeLuxuryColors.cardLight,
+                    color: AppColors.homeLuxuryCardLight,
                     child: Center(
                       child: Icon(
                         Icons.person_outline_rounded,
-                        color: HomeLuxuryColors.textSecondary,
+                        color: AppColors.homeLuxuryTextSecondaryAlt,
                         size: 18,
                       ),
                     ),
@@ -4401,7 +4168,7 @@ class _HomePageState extends State<HomePage> {
     return _LoadingShimmer(
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(0, 8, 0, 96),
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 10),
         children: List.generate(
           2,
           (index) => Card(
@@ -4410,8 +4177,8 @@ class _HomePageState extends State<HomePage> {
             child: Container(
               decoration: const BoxDecoration(
                 border: Border(
-                  left: BorderSide(color: HomeLuxuryColors.cardBorder),
-                  right: BorderSide(color: HomeLuxuryColors.cardBorder),
+                  left: BorderSide(color: AppColors.homeLuxuryCardBorder),
+                  right: BorderSide(color: AppColors.homeLuxuryCardBorder),
                 ),
               ),
               child: Column(
@@ -4550,9 +4317,9 @@ class _HomePageState extends State<HomePage> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
         decoration: BoxDecoration(
-          color: HomeLuxuryColors.cardLight.withValues(alpha: 0.72),
+          color: AppColors.homeLuxuryCardLight.withValues(alpha: 0.72),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: HomeLuxuryColors.cardBorder),
+          border: Border.all(color: AppColors.homeLuxuryCardBorder),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -4562,14 +4329,14 @@ class _HomePageState extends State<HomePage> {
               height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2.2,
-                color: HomeLuxuryColors.purpleLight,
+                color: AppColors.homeLuxuryPurpleLight,
               ),
             ),
             const SizedBox(width: 12),
             Text(
               'Loading next 4 posts...',
               style: TextStyle(
-                color: HomeLuxuryColors.textSecondary,
+                color: AppColors.homeLuxuryTextSecondaryAlt,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
@@ -4602,227 +4369,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildLuxuryErrorState() {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 70),
-      children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(24, 30, 24, 26),
-          decoration: BoxDecoration(
-            color: HomeLuxuryColors.card,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(
-              color: HomeLuxuryColors.orange.withValues(alpha: 0.18),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 30,
-                offset: const Offset(0, 16),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 82,
-                height: 82,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: HomeLuxuryColors.orange.withValues(alpha: 0.10),
-                  border: Border.all(
-                    color: HomeLuxuryColors.orange.withValues(alpha: 0.18),
-                  ),
-                ),
-                child: Icon(
-                  _isOffline ? Icons.wifi_off_rounded : Icons.cloud_off_rounded,
-                  size: 37,
-                  color: HomeLuxuryColors.orange,
-                ),
-              ),
-
-              const SizedBox(height: 22),
-
-              Text(
-                _isOffline ? 'You are offline' : 'Unable to load your feed',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: HomeLuxuryColors.textPrimary,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.4,
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              Text(
-                _loadErrorMessage ?? 'Something went wrong.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: HomeLuxuryColors.textSecondary,
-                  fontSize: 13,
-                  height: 1.5,
-                ),
-              ),
-
-              const SizedBox(height: 25),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _loadPosts,
-                  icon: const Icon(Icons.refresh_rounded, size: 20),
-                  label: const Text(
-                    'Try Again',
-                    style: TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: HomeLuxuryColors.purple,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(17),
-                    ),
-                  ),
-                ),
-              ),
-
-              if (_isOffline) ...[
-                const SizedBox(height: 11),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: OutlinedButton.icon(
-                    onPressed: _openSettings,
-                    icon: const Icon(Icons.settings_rounded, size: 19),
-                    label: const Text(
-                      'Open Network Settings',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: HomeLuxuryColors.textPrimary,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.10),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(17),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLuxuryEmptyState() {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 70),
-      children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(24, 32, 24, 27),
-          decoration: BoxDecoration(
-            color: HomeLuxuryColors.card,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(
-              color: HomeLuxuryColors.purple.withValues(alpha: 0.18),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: HomeLuxuryColors.purple.withValues(alpha: 0.08),
-                blurRadius: 35,
-                offset: const Offset(0, 18),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 90,
-                height: 90,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      HomeLuxuryColors.purple.withValues(alpha: 0.22),
-                      HomeLuxuryColors.pink.withValues(alpha: 0.10),
-                    ],
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.08),
-                  ),
-                ),
-                child: const Icon(
-                  Icons.dynamic_feed_rounded,
-                  size: 42,
-                  color: HomeLuxuryColors.purpleLight,
-                ),
-              ),
-
-              const SizedBox(height: 23),
-
-              const Text(
-                'Your next scene starts here',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: HomeLuxuryColors.textPrimary,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.4,
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              const Text(
-                'New posts from creators and friends will appear here. '
-                'Refresh the feed to discover something amazing.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: HomeLuxuryColors.textSecondary,
-                  fontSize: 13,
-                  height: 1.5,
-                ),
-              ),
-
-              const SizedBox(height: 25),
-
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _loadPosts,
-                  icon: const Icon(Icons.explore_rounded, size: 20),
-                  label: const Text(
-                    'Explore Feed',
-                    style: TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: HomeLuxuryColors.purple,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(17),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   ThemeData _buildHomeLuxuryTheme(BuildContext context) {
     final currentTheme = Theme.of(context);
 
@@ -4830,7 +4376,7 @@ class _HomePageState extends State<HomePage> {
       scaffoldBackgroundColor: Colors.transparent,
 
       cardTheme: CardThemeData(
-        color: HomeLuxuryColors.card,
+        color: AppColors.homeLuxuryCard,
         elevation: 0,
         shadowColor: Colors.black.withValues(alpha: 0.30),
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -4843,7 +4389,7 @@ class _HomePageState extends State<HomePage> {
       dividerColor: Colors.white.withValues(alpha: 0.07),
 
       popupMenuTheme: PopupMenuThemeData(
-        color: HomeLuxuryColors.cardLight,
+        color: AppColors.homeLuxuryCardLight,
         elevation: 14,
         shadowColor: Colors.black.withValues(alpha: 0.45),
         shape: RoundedRectangleBorder(
@@ -4851,22 +4397,24 @@ class _HomePageState extends State<HomePage> {
           side: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
         ),
         textStyle: const TextStyle(
-          color: HomeLuxuryColors.textPrimary,
+          color: AppColors.homeLuxuryTextPrimary,
           fontSize: 13,
           fontWeight: FontWeight.w600,
         ),
       ),
 
       textTheme: currentTheme.textTheme.apply(
-        bodyColor: HomeLuxuryColors.textPrimary,
-        displayColor: HomeLuxuryColors.textPrimary,
+        bodyColor: AppColors.homeLuxuryTextPrimary,
+        displayColor: AppColors.homeLuxuryTextPrimary,
       ),
 
-      iconTheme: const IconThemeData(color: HomeLuxuryColors.textSecondary),
+      iconTheme: const IconThemeData(
+        color: AppColors.homeLuxuryTextSecondaryAlt,
+      ),
 
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: HomeLuxuryColors.purple,
+          backgroundColor: AppColors.homeLuxuryPurple,
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(
@@ -4876,9 +4424,9 @@ class _HomePageState extends State<HomePage> {
       ),
 
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: HomeLuxuryColors.cardLight,
+        backgroundColor: AppColors.homeLuxuryCardLight,
         contentTextStyle: const TextStyle(
-          color: HomeLuxuryColors.textPrimary,
+          color: AppColors.homeLuxuryTextPrimary,
           fontWeight: FontWeight.w600,
         ),
         behavior: SnackBarBehavior.floating,
@@ -4931,21 +4479,21 @@ class _HomePageState extends State<HomePage> {
 
                       if (imageUrl == null) {
                         return Container(
-                          color: HomeLuxuryColors.cardLight,
+                          color: AppColors.homeLuxuryCardLight,
                           alignment: Alignment.center,
                           child: const Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 Icons.broken_image_outlined,
-                                color: HomeLuxuryColors.textMuted,
+                                color: AppColors.homeLuxuryTextMutedAlt,
                                 size: 42,
                               ),
                               SizedBox(height: 10),
                               Text(
                                 'Scene could not be loaded',
                                 style: TextStyle(
-                                  color: HomeLuxuryColors.textMuted,
+                                  color: AppColors.homeLuxuryTextMutedAlt,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -4963,7 +4511,7 @@ class _HomePageState extends State<HomePage> {
                           );
                         },
                         child: Container(
-                          color: HomeLuxuryColors.cardLight,
+                          color: AppColors.homeLuxuryCardLight,
                           child: Image.network(
                             imageUrl,
                             width: double.infinity,
@@ -5001,7 +4549,7 @@ class _HomePageState extends State<HomePage> {
                               }
 
                               return Container(
-                                color: HomeLuxuryColors.cardLight,
+                                color: AppColors.homeLuxuryCardLight,
                                 alignment: Alignment.center,
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -5012,7 +4560,7 @@ class _HomePageState extends State<HomePage> {
                                       child: CircularProgressIndicator(
                                         value: loadingValue,
                                         strokeWidth: 2.5,
-                                        color: HomeLuxuryColors.purpleLight,
+                                        color: AppColors.homeLuxuryPurpleLight,
                                         backgroundColor: Colors.white
                                             .withValues(alpha: 0.08),
                                       ),
@@ -5021,7 +4569,7 @@ class _HomePageState extends State<HomePage> {
                                     const Text(
                                       'Loading scene...',
                                       style: TextStyle(
-                                        color: HomeLuxuryColors.textMuted,
+                                        color: AppColors.homeLuxuryTextMutedAlt,
                                         fontSize: 10,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -5032,21 +4580,21 @@ class _HomePageState extends State<HomePage> {
                             },
                             errorBuilder: (context, error, stackTrace) {
                               return Container(
-                                color: HomeLuxuryColors.cardLight,
+                                color: AppColors.homeLuxuryCardLight,
                                 alignment: Alignment.center,
                                 child: const Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
                                       Icons.broken_image_outlined,
-                                      color: HomeLuxuryColors.textMuted,
+                                      color: AppColors.homeLuxuryTextMutedAlt,
                                       size: 42,
                                     ),
                                     SizedBox(height: 10),
                                     Text(
                                       'Scene could not be loaded',
                                       style: TextStyle(
-                                        color: HomeLuxuryColors.textMuted,
+                                        color: AppColors.homeLuxuryTextMutedAlt,
                                         fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -5217,7 +4765,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: HomeLuxuryColors.pink.withValues(
+                            color: AppColors.homeLuxuryPink.withValues(
                               alpha: 0.38,
                             ),
                             blurRadius: 30,
@@ -5227,7 +4775,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       child: const Icon(
                         Icons.favorite_rounded,
-                        color: HomeLuxuryColors.pink,
+                        color: AppColors.homeLuxuryPink,
                         size: 52,
                       ),
                     ),
@@ -5301,12 +4849,12 @@ class _HomePageState extends State<HomePage> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: HomeLuxuryColors.textSecondary),
+          Icon(icon, size: 12, color: AppColors.homeLuxuryTextSecondaryAlt),
           const SizedBox(width: 5),
           Text(
             label,
             style: const TextStyle(
-              color: HomeLuxuryColors.textSecondary,
+              color: AppColors.homeLuxuryTextSecondaryAlt,
               fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
@@ -5350,8 +4898,8 @@ class _HomePageState extends State<HomePage> {
                     : Icons.favorite_border_rounded,
                 label: allowLikes && likesCount > 0 ? '$likesCount' : 'Like',
                 color: isLiked
-                    ? HomeLuxuryColors.pink
-                    : HomeLuxuryColors.textSecondary,
+                    ? AppColors.homeLuxuryPink
+                    : AppColors.homeLuxuryTextSecondaryAlt,
                 isActive: isLiked,
                 onTap: () {
                   _likePost(postId, postIndex);
@@ -5367,7 +4915,7 @@ class _HomePageState extends State<HomePage> {
                 label: allowComments && commentsCount > 0
                     ? '$commentsCount'
                     : 'Comment',
-                color: HomeLuxuryColors.textSecondary,
+                color: AppColors.homeLuxuryTextSecondaryAlt,
                 onTap: () {
                   if (!allowComments) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -5388,7 +4936,7 @@ class _HomePageState extends State<HomePage> {
               child: _buildLuxuryActionButton(
                 icon: Icons.ios_share_rounded,
                 label: allowShare && sharesCount > 0 ? '$sharesCount' : 'Share',
-                color: HomeLuxuryColors.textSecondary,
+                color: AppColors.homeLuxuryTextSecondaryAlt,
                 onTap: () {
                   if (!allowShare) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -5412,8 +4960,8 @@ class _HomePageState extends State<HomePage> {
                     : Icons.bookmark_border_rounded,
                 label: savesCount > 0 ? '$savesCount' : 'Save',
                 color: isSaved
-                    ? HomeLuxuryColors.purpleLight
-                    : HomeLuxuryColors.textSecondary,
+                    ? AppColors.homeLuxuryPurpleLight
+                    : AppColors.homeLuxuryTextSecondaryAlt,
                 isActive: isSaved,
                 onTap: () {
                   _togglePostSave(postId, postIndex);
@@ -5550,8 +5098,8 @@ class _PostTileState extends State<PostTile> {
                 ? Icons.thumb_up_alt_outlined
                 : Icons.thumb_down_alt_outlined;
             final Color iconColor = isNotInterested
-                ? HomeLuxuryColors.pink
-                : HomeLuxuryColors.textSecondary;
+                ? AppColors.homeLuxuryPink
+                : AppColors.homeLuxuryTextSecondaryAlt;
             final String action = isNotInterested
                 ? 'interested'
                 : 'not-interested';
@@ -5578,7 +5126,7 @@ class _PostTileState extends State<PostTile> {
                         title: Text(
                           label,
                           style: const TextStyle(
-                            color: HomeLuxuryColors.textPrimary,
+                            color: AppColors.homeLuxuryTextPrimary,
                           ),
                         ),
                         onTap: () {
@@ -6006,7 +5554,7 @@ class _LuxuryImagePreviewPageState extends State<_LuxuryImagePreviewPage> {
 
                           return const Center(
                             child: CircularProgressIndicator(
-                              color: HomeLuxuryColors.purpleLight,
+                              color: AppColors.homeLuxuryPurpleLight,
                               strokeWidth: 2.5,
                             ),
                           );

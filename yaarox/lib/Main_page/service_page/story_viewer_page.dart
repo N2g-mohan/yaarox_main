@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../Api_services/story_service.dart';
 import '../../Api_services/message_service.dart';
@@ -35,10 +36,6 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
   bool _isDisliked = false;
   bool _isReacting = false;
 
-  static const Color _luxuryGold = Color(0xFFD9B66F);
-  static const Color _lightGold = Color(0xFFF4D99B);
-  static const Color _textPrimary = Color(0xFFF8F6F1);
-  static const Color _textSecondary = Color(0xFFC7C8CF);
   static const Duration _storyDuration = Duration(seconds: 15);
 
   @override
@@ -315,7 +312,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
   ) async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF15171D),
+      backgroundColor: AppColors.storyViewerBackgroundDeepCharcoal,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -443,10 +440,14 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: _lightGold,
+                      color: AppColors.darkGoldGoldLight,
                     ),
                   )
-                : const Icon(Icons.send_rounded, color: _lightGold, size: 20),
+                : const Icon(
+                    Icons.send_rounded,
+                    color: AppColors.darkGoldGoldLight,
+                    size: 20,
+                  ),
           ),
         ],
       ),
@@ -492,14 +493,14 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
         }
 
         return Container(
-          color: const Color(0xFF090A0E),
+          color: AppColors.storyViewerAccentDeepBlack,
           child: const Center(
             child: SizedBox(
               width: 32,
               height: 32,
               child: CircularProgressIndicator(
                 strokeWidth: 2.4,
-                color: _luxuryGold,
+                color: AppColors.darkGoldGold,
               ),
             ),
           ),
@@ -509,7 +510,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
         return Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(
-              colors: [Color(0xFF11131A), Color(0xFF08090D)],
+              colors: [AppColors.storyViewerGradientDeepCharcoal, AppColors.storyViewerGradientDeepBlack],
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
             ),
@@ -571,7 +572,10 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                     height: isActive ? 4 : 3,
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [_luxuryGold, _lightGold],
+                        colors: [
+                          AppColors.darkGoldGold,
+                          AppColors.darkGoldGoldLight,
+                        ],
                         begin: Alignment.centerLeft,
                         end: Alignment.centerRight,
                       ),
@@ -579,7 +583,9 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                       boxShadow: isActive
                           ? [
                               BoxShadow(
-                                color: _luxuryGold.withValues(alpha: 0.38),
+                                color: AppColors.darkGoldGold.withValues(
+                                  alpha: 0.38,
+                                ),
                                 blurRadius: 8,
                               ),
                             ]
@@ -603,13 +609,13 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: const LinearGradient(
-              colors: [_luxuryGold, _lightGold],
+              colors: [AppColors.darkGoldGold, AppColors.darkGoldGoldLight],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             boxShadow: [
               BoxShadow(
-                color: _luxuryGold.withValues(alpha: 0.24),
+                color: AppColors.darkGoldGold.withValues(alpha: 0.24),
                 blurRadius: 16,
                 offset: const Offset(0, 7),
               ),
@@ -617,7 +623,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
           ),
           child: CircleAvatar(
             radius: 21,
-            backgroundColor: const Color(0xFF15171D),
+            backgroundColor: AppColors.storyViewerBackgroundDeepCharcoal,
             backgroundImage: _resolveImage(image),
           ),
         ),
@@ -632,7 +638,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: _textPrimary,
+                  color: AppColors.darkGoldTextPrimaryAlt2,
                   fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.1,
@@ -643,7 +649,9 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
               Text(
                 'Story',
                 style: TextStyle(
-                  color: _textSecondary.withValues(alpha: 0.82),
+                  color: AppColors.darkGoldTextSecondaryAlt.withValues(
+                    alpha: 0.82,
+                  ),
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
                   shadows: const [Shadow(color: Colors.black54, blurRadius: 7)],
@@ -677,7 +685,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
               ),
               child: const Icon(
                 Icons.close_rounded,
-                color: _textPrimary,
+                color: AppColors.darkGoldTextPrimaryAlt2,
                 size: 23,
               ),
             ),
@@ -722,15 +730,15 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                   width: 33,
                   height: 33,
                   decoration: BoxDecoration(
-                    color: _luxuryGold.withValues(alpha: 0.14),
+                    color: AppColors.darkGoldGold.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(11),
                     border: Border.all(
-                      color: _luxuryGold.withValues(alpha: 0.22),
+                      color: AppColors.darkGoldGold.withValues(alpha: 0.22),
                     ),
                   ),
                   child: const Icon(
                     Icons.auto_awesome_rounded,
-                    color: _luxuryGold,
+                    color: AppColors.darkGoldGold,
                     size: 17,
                   ),
                 ),
@@ -741,7 +749,7 @@ class _StoryViewerPageState extends State<StoryViewerPage> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.darkGoldTextPrimaryAlt2,
                       fontSize: 19,
                       fontWeight: FontWeight.w800,
                       height: 1.25,

@@ -4,11 +4,13 @@ import User from '../models/User.js';
 import Post from '../models/Post.js';
 import Reel from '../models/Reel.js';
 import Report from '../models/Report.js';
+import Message from '../models/Message.js';
 import ChallengeTemplate from '../models/ChallengeTemplate.js';
 import AuditLog from '../models/AuditLog.js';
 import DailyAnalytics from '../models/DailyAnalytics.js';
 import { buildUserContentCountUpdate } from '../utils/userContentCounts.js';
 import { normalizeVerificationStatus, isVerifiedStatus } from '../utils/verificationStatus.js';
+import { isSystemSuperAdmin } from '../middlewares/auth.js';
 
 const getJwtSecret = () => {
   const jwtSecret = process.env.JWT_SECRET;
@@ -18,8 +20,8 @@ const getJwtSecret = () => {
   return jwtSecret;
 };
 
-const generateToken = (userId) => {
-  return jwt.sign({ id: userId }, getJwtSecret(), {
+const generateToken = (userId, authVersion = 0) => {
+  return jwt.sign({ id: userId, authVersion }, getJwtSecret(), {
     expiresIn: '30d',
   });
 };
@@ -53,7 +55,7 @@ export const adminLogin = async (req, res) => {
 
     const user = await User.findOne({
       $or: [{ username: identifier }, { email: identifier }],
-    }).select('+password');
+    }).select('+password +authVersion');
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid admin credentials' });
@@ -73,7 +75,7 @@ export const adminLogin = async (req, res) => {
       return res.status(403).json({ success: false, message: `Admin account is ${user.status}` });
     }
 
-    const token = generateToken(user._id);
+    const token = generateToken(user._id, user.authVersion || 0);
 
     req.user = user;
     await createAudit(req, 'ADMIN_LOGIN', 'Auth', user._id.toString(), 'Successful login');
@@ -180,7 +182,17 @@ export const getUsers = async (req, res) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || '10', 10)));
     const skip = (page - 1) * limit;
 
-    const { search, role, roleType, isStaff, status, isVerified, sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
+    const {
+      search,
+      role,
+      roleType,
+      isStaff,
+      status,
+      accountStatus,
+      isVerified,
+      sortBy = 'createdAt',
+      sortOrder = 'desc',
+    } = req.query;
 
     const filter = {};
 
@@ -215,6 +227,11 @@ export const getUsers = async (req, res) => {
       filter.role = role;
     }
     if (status) filter.status = status;
+    if (accountStatus === 'deactivated') {
+      filter.accountStatus = 'deactivated';
+    } else if (accountStatus === 'active') {
+      filter.accountStatus = { $ne: 'deactivated' };
+    }
     if (isVerified !== undefined && isVerified !== '') {
       filter.isVerified = isVerified === 'true';
     }
@@ -222,13 +239,20 @@ export const getUsers = async (req, res) => {
     const sortOptions = {};
     sortOptions[sortBy] = sortOrder === 'asc' ? 1 : -1;
 
+    const canViewDeactivationReasons =
+      req.user?.role === 'admin' || isSystemSuperAdmin(req.user);
+    const userProjection = canViewDeactivationReasons
+      ? '-password +deactivationReason +customDeactivationReason'
+      : '-password';
+
     const [users, total] = await Promise.all([
       User.find(filter)
-        .select('-password')
+        .setOptions({ includeDeactivatedAccounts: true })
+        .select(userProjection)
         .sort(sortOptions)
         .skip(skip)
         .limit(limit),
-      User.countDocuments(filter),
+      User.countDocuments(filter).setOptions({ includeDeactivatedAccounts: true }),
     ]);
 
     return res.status(200).json({
@@ -251,7 +275,15 @@ export const getUsers = async (req, res) => {
 export const getUserById = async (req, res) => {
   try {
     const { userId } = req.params;
-    const user = await User.findById(userId).select('-password');
+    const canViewDeactivationReasons =
+      req.user?.role === 'admin' || isSystemSuperAdmin(req.user);
+    const user = await User.findById(userId)
+      .setOptions({ includeDeactivatedAccounts: true })
+      .select(
+        canViewDeactivationReasons
+          ? '-password +deactivationReason +customDeactivationReason'
+          : '-password',
+      );
 
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
@@ -286,7 +318,8 @@ export const updateUserStatus = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid status value' });
     }
 
-    const user = await User.findById(userId);
+    const user = await User.findById(userId)
+      .setOptions({ includeDeactivatedAccounts: true });
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
@@ -785,6 +818,11 @@ export const getReports = async (req, res) => {
           repObj.targetContent = await Post.findById(repObj.contentId).populate('userId', 'username profilePicture');
         } else if (repObj.contentType === 'reel') {
           repObj.targetContent = await Reel.findById(repObj.contentId).populate('userId', 'username profilePicture');
+        } else if (repObj.contentType === 'group') {
+          repObj.targetContent = await Message.findOne({
+            _id: repObj.contentId,
+            isGroup: true,
+          }).select('groupName groupImage groupMembers');
         }
         return repObj;
       })

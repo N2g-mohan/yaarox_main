@@ -1,27 +1,15 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
-import 'animated_logo.dart';
-import 'aurora_background.dart';
-import 'loading_indicator.dart';
-import 'particles.dart';
-import 'wave_painter.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class SplashScreen extends StatefulWidget {
-  final Widget nextScreen;
-
-  const SplashScreen({super.key, required this.nextScreen});
+  const SplashScreen({super.key});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _fadeController;
-
+class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
@@ -37,162 +25,152 @@ class _SplashScreenState extends State<SplashScreen>
         systemNavigationBarIconBrightness: Brightness.light,
       ),
     );
-
-    _fadeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    )..forward();
-
-    Timer(const Duration(seconds: 3), () {
-      if (!mounted) return;
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => widget.nextScreen),
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    _fadeController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenSize = MediaQuery.sizeOf(context);
+
     return Scaffold(
-      backgroundColor: Colors.black,
-
-      body: FadeTransition(
-        opacity: CurvedAnimation(
-          parent: _fadeController,
-          curve: Curves.easeOut,
-        ),
-
-        child: Stack(
-          children: [
-            //--------------------------------------------------
-            // Animated Aurora Background
-            //--------------------------------------------------
-            const AuroraBackground(),
-
-            //--------------------------------------------------
-            // Floating Particles
-            //--------------------------------------------------
-            const Positioned.fill(
-              child: IgnorePointer(child: FloatingParticles()),
-            ),
-
-            //--------------------------------------------------
-            // Soft Overlay
-            //--------------------------------------------------
-            IgnorePointer(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: .08),
-                      Colors.black.withValues(alpha: .22),
-                    ],
-                  ),
+      backgroundColor: const Color(0xFF080A12),
+      body: Stack(
+        children: [
+          const Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF0B0E18),
+                    Color(0xFF06070C),
+                    Color(0xFF080B14),
+                  ],
                 ),
               ),
             ),
-
-            //--------------------------------------------------
-            // Bottom Wave
-            //--------------------------------------------------
-            const Align(alignment: Alignment.bottomCenter, child: SplashWave()),
-
-            //--------------------------------------------------
-            // Main Content
-            //--------------------------------------------------
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: SizedBox(
-                  width: double.infinity,
+          ),
+          Positioned(
+            top: -screenSize.width * 0.74,
+            left: -screenSize.width * 0.74,
+            child: _buildSplashArc(
+              screenSize.width * 1.36,
+              const Color(0xFF0E111B),
+            ),
+          ),
+          Positioned(
+            top: -screenSize.width * 0.61,
+            left: -screenSize.width * 0.61,
+            child: _buildSplashArc(
+              screenSize.width * 1.08,
+              const Color(0xFF090B13),
+            ),
+          ),
+          Positioned(
+            right: -screenSize.width * 0.80,
+            bottom: -screenSize.width * 0.96,
+            child: _buildSplashArc(
+              screenSize.width * 1.36,
+              const Color(0xFF0E111B),
+            ),
+          ),
+          Positioned(
+            right: -screenSize.width * 0.65,
+            bottom: -screenSize.width * 0.78,
+            child: _buildSplashArc(
+              screenSize.width * 1.08,
+              const Color(0xFF090B13),
+            ),
+          ),
+          SafeArea(
+            child: Center(
+              child: Transform.translate(
+                offset: Offset(0, -screenSize.height * 0.10),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Spacer(),
-
-                      //--------------------------------------------------
-                      // Logo
-                      //--------------------------------------------------
-                      const AnimatedLogo(),
-
-                      const SizedBox(height: 25),
-
-                      //--------------------------------------------------
-                      // App Name
-                      //--------------------------------------------------
-                      ShaderMask(
-                        shaderCallback: (bounds) {
-                          return const LinearGradient(
-                            colors: [
-                              Colors.white,
-                              Color(0xffE4D3FF),
-                              Color(0xff8A63FF),
-                            ],
-                          ).createShader(bounds);
-                        },
-
-                        child: const Text(
-                          "YAAROX",
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 40,
-                            letterSpacing: 8,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
+                      Image.asset(
+                        'assets/images/purpleyaaro_transparnt.png',
+                        width: 156,
+                        height: 156,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
                       ),
-
-                      const SizedBox(height: 16),
-
-                      Text(
-                        "Adventure • Friends • Explore",
+                      const SizedBox(height: 12),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(
+                              text: 'YAARO',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                            TextSpan(
+                              text: 'X',
+                              style: TextStyle(color: AppColors.darkGoldGold),
+                            ),
+                          ],
+                        ),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: .55),
-                          fontSize: 14,
-                          letterSpacing: 2,
+                        style: const TextStyle(
+                          fontSize: 48,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 4,
+                          height: 1,
                         ),
                       ),
-
-                      const Spacer(),
-
-                      //--------------------------------------------------
-                      // Loader
-                      //--------------------------------------------------
-                      const LuxuryLoadingIndicator(),
-
-                      const SizedBox(height: 20),
-
-                      Text(
-                        "Loading new experiences...",
-
-                        style: TextStyle(
-                          color: Colors.white30,
-                          fontSize: 12,
-                          letterSpacing: 1.5,
+                      const SizedBox(height: 14),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(
+                              text: 'Create ',
+                              style: TextStyle(color: Color(0xFFA8ABB5)),
+                            ),
+                            TextSpan(
+                              text: '•',
+                              style: TextStyle(color: AppColors.darkGoldGold),
+                            ),
+                            const TextSpan(
+                              text: ' Challenge ',
+                              style: TextStyle(color: Color(0xFFA8ABB5)),
+                            ),
+                            TextSpan(
+                              text: '•',
+                              style: TextStyle(color: AppColors.darkGoldGold),
+                            ),
+                            const TextSpan(
+                              text: ' Connect',
+                              style: TextStyle(color: Color(0xFFA8ABB5)),
+                            ),
+                          ],
+                        ),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          letterSpacing: 1.1,
                         ),
                       ),
-
-                      const SizedBox(height: 120),
                     ],
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSplashArc(double diameter, Color color) {
+    return Container(
+      width: diameter,
+      height: diameter,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.035)),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 import 'camera_manager.dart';
 import 'camera_service.dart';
@@ -25,8 +26,6 @@ class CameraPreviewWidget extends StatefulWidget {
 }
 
 class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
-  static const Color _luxuryGold = Color(0xFFD9B56D);
-  static const Color _softGold = Color(0xFFF4D89B);
 
   Offset? _focusPoint;
   bool _showFocusIndicator = false;
@@ -248,9 +247,11 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
         width: 72,
         height: 72,
         decoration: BoxDecoration(
-          color: const Color(0xFF12151B),
+          color: AppColors.cameraSurfaceBlack,
           borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: _luxuryGold.withValues(alpha: 0.18)),
+          border: Border.all(
+            color: AppColors.cameraGold.withValues(alpha: 0.18),
+          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.42),
@@ -263,8 +264,8 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
           padding: EdgeInsets.all(23),
           child: CircularProgressIndicator(
             strokeWidth: 2.2,
-            color: _luxuryGold,
-            backgroundColor: Color(0x22FFFFFF),
+            color: AppColors.cameraGold,
+            backgroundColor: AppColors.cameraControlsBackgroundOverlayWhite,
           ),
         ),
       ),
@@ -336,10 +337,13 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
                   Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: _softGold, width: 1.4),
+                      border: Border.all(
+                        color: AppColors.cameraGoldSoft,
+                        width: 1.4,
+                      ),
                       boxShadow: [
                         BoxShadow(
-                          color: _luxuryGold.withValues(alpha: 0.22),
+                          color: AppColors.cameraGold.withValues(alpha: 0.22),
                           blurRadius: 15,
                           spreadRadius: 1,
                         ),
@@ -351,7 +355,7 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
                     width: 5,
                     height: 5,
                     decoration: const BoxDecoration(
-                      color: _softGold,
+                      color: AppColors.cameraGoldSoft,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -362,7 +366,7 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
                       width: 15,
                       height: 2,
                       decoration: BoxDecoration(
-                        color: _softGold,
+                        color: AppColors.cameraGoldSoft,
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
@@ -374,7 +378,7 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
                       width: 15,
                       height: 2,
                       decoration: BoxDecoration(
-                        color: _softGold,
+                        color: AppColors.cameraGoldSoft,
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
@@ -386,7 +390,7 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
                       width: 2,
                       height: 15,
                       decoration: BoxDecoration(
-                        color: _softGold,
+                        color: AppColors.cameraGoldSoft,
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
@@ -398,7 +402,7 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
                       width: 2,
                       height: 15,
                       decoration: BoxDecoration(
-                        color: _softGold,
+                        color: AppColors.cameraGoldSoft,
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
@@ -432,7 +436,7 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF111318).withValues(alpha: 0.78),
+                  color: AppColors.cameraPreviewAccentDeepCharcoal.withValues(alpha: 0.78),
                   borderRadius: BorderRadius.circular(100),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.10),
@@ -448,7 +452,11 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.zoom_in_rounded, color: _softGold, size: 17),
+                    Icon(
+                      Icons.zoom_in_rounded,
+                      color: AppColors.cameraGoldSoft,
+                      size: 17,
+                    ),
                     SizedBox(width: 7),
                     Text(
                       'Pinch to zoom',
@@ -479,9 +487,11 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
             decoration: BoxDecoration(
-              color: const Color(0xFF12151B),
+              color: AppColors.cameraSurfaceBlack,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _luxuryGold.withValues(alpha: 0.20)),
+              border: Border.all(
+                color: AppColors.cameraGold.withValues(alpha: 0.20),
+              ),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.38),
@@ -498,7 +508,7 @@ class _CameraPreviewWidgetState extends State<CameraPreviewWidget> {
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: _luxuryGold,
+                    color: AppColors.cameraGold,
                   ),
                 ),
                 SizedBox(width: 11),

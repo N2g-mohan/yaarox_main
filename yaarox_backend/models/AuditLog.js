@@ -5,7 +5,18 @@ const AuditLogSchema = new mongoose.Schema(
     adminId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      index: true,
+    },
+    actorId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true,
+    },
+    actorType: {
+      type: String,
+      enum: ['admin', 'user'],
+      default: 'admin',
       index: true,
     },
     adminUsername: {

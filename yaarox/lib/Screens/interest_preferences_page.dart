@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 import '../Api_services/interest_service.dart';
 import '../Models/interest_categories.dart';
@@ -19,12 +20,12 @@ class InterestPreferencesPage extends StatefulWidget {
 }
 
 class _InterestPreferencesPageState extends State<InterestPreferencesPage> {
-  static const background = Color(0xFF090A10);
-  static const surface = Color(0xFF12141E);
-  static const gold = Color(0xFFFFC95C);
-  static const purple = Color(0xFF8B5CF6);
-  static const primaryText = Color(0xFFF5F6FA);
-  static const secondaryText = Color(0xFFA3A6B4);
+  static const background = AppColors.homeLuxuryBackground;
+  static const surface = AppColors.homeLuxuryCard;
+  static const gold = AppColors.homeLuxuryGold;
+  static const purple = AppColors.luxuryPurple;
+  static const primaryText = AppColors.homeLuxuryTextPrimary;
+  static const secondaryText = AppColors.homeLuxuryTextSecondaryAlt;
 
   final InterestService _service = InterestService();
   late Set<String> _selected;

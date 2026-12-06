@@ -17,6 +17,7 @@ export const Users = () => {
   // Filters — NO roleFilter here, Users page always shows roleType=user only
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [accountStatusFilter, setAccountStatusFilter] = useState('');
   const [verifiedFilter, setVerifiedFilter] = useState('');
 
   // Modals
@@ -45,6 +46,7 @@ export const Users = () => {
         roleType: 'user',   // 🔒 Always filter to regular users only
         ...(search ? { search } : {}),
         ...(statusFilter ? { status: statusFilter } : {}),
+        ...(accountStatusFilter ? { accountStatus: accountStatusFilter } : {}),
         ...(verifiedFilter !== '' ? { isVerified: verifiedFilter } : {}),
       };
 
@@ -59,7 +61,7 @@ export const Users = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter, verifiedFilter]);
+  }, [page, search, statusFilter, accountStatusFilter, verifiedFilter]);
 
   useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
@@ -190,6 +192,17 @@ export const Users = () => {
 
           <select
             className="select-field"
+            style={{ width: '165px' }}
+            value={accountStatusFilter}
+            onChange={(e) => { setAccountStatusFilter(e.target.value); setPage(1); }}
+          >
+            <option value="">All Account States</option>
+            <option value="active">Account Active</option>
+            <option value="deactivated">Deactivated</option>
+          </select>
+
+          <select
+            className="select-field"
             style={{ width: '145px' }}
             value={verifiedFilter}
             onChange={(e) => { setVerifiedFilter(e.target.value); setPage(1); }}
@@ -199,10 +212,10 @@ export const Users = () => {
             <option value="false">Unverified</option>
           </select>
 
-          {(search || statusFilter || verifiedFilter) && (
+          {(search || statusFilter || accountStatusFilter || verifiedFilter) && (
             <button
               className="btn btn-secondary btn-sm"
-              onClick={() => { setSearch(''); setStatusFilter(''); setVerifiedFilter(''); setPage(1); }}
+              onClick={() => { setSearch(''); setStatusFilter(''); setAccountStatusFilter(''); setVerifiedFilter(''); setPage(1); }}
             >
               <X size={14} /> Clear
             </button>
@@ -218,6 +231,7 @@ export const Users = () => {
               <th>User</th>
               <th>Email</th>
               <th>Status</th>
+              <th>Account</th>
               <th>Verified</th>
               <th>Joined</th>
               <th>Actions</th>
@@ -226,7 +240,7 @@ export const Users = () => {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
+                <td colSpan="7" style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>
                   Loading users...
                 </td>
               </tr>
@@ -280,6 +294,12 @@ export const Users = () => {
                       <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: statusColor(user.status) }} />
                       {user.status || 'active'}
                     </span>
+                  </td>
+
+                  <td>
+                    <Badge variant={user.accountStatus === 'deactivated' ? 'banned' : 'active'}>
+                      {user.accountStatus || 'active'}
+                    </Badge>
                   </td>
 
                   {/* Verified */}
@@ -492,6 +512,27 @@ export const Users = () => {
                 <span style={{ fontFamily: 'monospace' }}>{selectedUser._id}</span></div>
               <div><span style={{ color: 'var(--text-muted)' }}>Joined: </span>
                 {selectedUser.createdAt ? new Date(selectedUser.createdAt).toLocaleString() : '—'}</div>
+              <div><span style={{ color: 'var(--text-muted)' }}>Account status: </span>
+                {selectedUser.accountStatus || 'active'}</div>
+              {selectedUser.deactivatedAt && (
+                <>
+                  <div><span style={{ color: 'var(--text-muted)' }}>Deactivated: </span>
+                    {selectedUser.deactivatedAt ? new Date(selectedUser.deactivatedAt).toLocaleString() : '—'}</div>
+                  {(selectedUser.deactivationReason || selectedUser.customDeactivationReason) && (
+                    <div><span style={{ color: 'var(--text-muted)' }}>Reason: </span>
+                      {selectedUser.deactivationReason || '—'}
+                      {selectedUser.customDeactivationReason
+                        ? ` — ${selectedUser.customDeactivationReason}`
+                        : ''}</div>
+                  )}
+                  <div><span style={{ color: 'var(--text-muted)' }}>Reactivated: </span>
+                    {selectedUser.reactivatedAt ? new Date(selectedUser.reactivatedAt).toLocaleString() : '—'}</div>
+                  <div><span style={{ color: 'var(--text-muted)' }}>Next deactivation allowed: </span>
+                    {selectedUser.nextDeactivationAllowedAt
+                      ? new Date(selectedUser.nextDeactivationAllowedAt).toLocaleString()
+                      : '—'}</div>
+                </>
+              )}
             </div>
 
             {selectedUser.bio && (

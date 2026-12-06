@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
@@ -41,16 +42,6 @@ class _ProfilePageState extends State<ProfilePage> {
   // Luxury UI Theme
   // ============================================================
 
-  static const Color _luxuryBackground = Color(0xFF070A12);
-  static const Color _luxurySurface = Color(0xFF111827);
-  static const Color _luxurySurfaceLight = Color(0xFF1A2234);
-  static const Color _luxuryPrimary = Color(0xFFFFB547);
-  static const Color _luxuryGold = Color(0xFFFFD28A);
-  static const Color _luxuryPurple = Color(0xFF8B5CF6);
-  static const Color _luxuryBlue = Color(0xFF4F8CFF);
-  static const Color _luxuryTextPrimary = Color(0xFFF8FAFC);
-  static const Color _luxuryTextSecondary = Color(0xFF94A3B8);
-  static const Color _luxuryBorder = Color(0xFF263248);
 
   final int _currentIndex = -1; // Profile is outside the main tab selection
   int _selectedTabIndex = 0; // 0: Posts, 1: Reels, 2: Tags, 3: Saved
@@ -415,13 +406,13 @@ class _ProfilePageState extends State<ProfilePage> {
       _showLuxurySnackBar(
         message: 'Followed successfully!',
         icon: Icons.person_add_alt_1_rounded,
-        accentColor: const Color(0xFF4ADE80),
+        accentColor: AppColors.profileAccentGreen,
       );
     } else {
       _showLuxurySnackBar(
         message: response.error ?? 'Failed to follow user',
         icon: Icons.error_outline_rounded,
-        accentColor: const Color(0xFFFF6B6B),
+        accentColor: AppColors.charcoalDanger,
       );
     }
   }
@@ -444,13 +435,13 @@ class _ProfilePageState extends State<ProfilePage> {
       _showLuxurySnackBar(
         message: 'Unfollowed successfully',
         icon: Icons.person_remove_alt_1_rounded,
-        accentColor: _luxuryGold,
+        accentColor: AppColors.luxuryGold,
       );
     } else {
       _showLuxurySnackBar(
         message: response.error ?? 'Failed to unfollow user',
         icon: Icons.error_outline_rounded,
-        accentColor: const Color(0xFFFF6B6B),
+        accentColor: AppColors.charcoalDanger,
       );
     }
   }
@@ -494,7 +485,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _showLuxurySnackBar(
         message: 'Uploading profile picture...',
         icon: Icons.cloud_upload_rounded,
-        accentColor: _luxuryBlue,
+        accentColor: AppColors.luxuryBlue,
         duration: const Duration(seconds: 10),
       );
     }
@@ -511,7 +502,7 @@ class _ProfilePageState extends State<ProfilePage> {
           _showLuxurySnackBar(
             message: 'Profile picture updated successfully',
             icon: Icons.check_circle_outline_rounded,
-            accentColor: const Color(0xFF4ADE80),
+            accentColor: AppColors.profileAccentGreen,
           );
         }
       } else {
@@ -519,7 +510,7 @@ class _ProfilePageState extends State<ProfilePage> {
           _showLuxurySnackBar(
             message: response.error ?? 'Unable to update profile picture',
             icon: Icons.error_outline_rounded,
-            accentColor: const Color(0xFFFF6B6B),
+            accentColor: AppColors.charcoalDanger,
           );
         }
       }
@@ -528,7 +519,7 @@ class _ProfilePageState extends State<ProfilePage> {
         _showLuxurySnackBar(
           message: 'Upload failed: $e',
           icon: Icons.error_outline_rounded,
-          accentColor: const Color(0xFFFF6B6B),
+          accentColor: AppColors.charcoalDanger,
         );
       }
     }
@@ -537,7 +528,7 @@ class _ProfilePageState extends State<ProfilePage> {
   void _showLuxurySnackBar({
     required String message,
     IconData icon = Icons.info_outline_rounded,
-    Color accentColor = _luxuryPrimary,
+    Color accentColor = AppColors.luxuryPrimary,
     Duration duration = const Duration(seconds: 3),
   }) {
     if (!mounted) return;
@@ -555,7 +546,7 @@ class _ProfilePageState extends State<ProfilePage> {
           content: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: const Color(0xFF151D2D),
+              color: AppColors.profileAccentDarkBlueShade2,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: accentColor.withValues(alpha: 0.32)),
               boxShadow: [
@@ -582,7 +573,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   child: Text(
                     message,
                     style: const TextStyle(
-                      color: _luxuryTextPrimary,
+                      color: AppColors.luxuryTextPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       height: 1.35,
@@ -598,7 +589,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Widget _buildAuthenticationLoadingScreen() {
     return Scaffold(
-      backgroundColor: _luxuryBackground,
+      backgroundColor: AppColors.luxuryBackground,
       body: Stack(
         children: [_buildLuxuryBackground(), _buildProfileSkeleton()],
       ),
@@ -654,7 +645,7 @@ class _ProfilePageState extends State<ProfilePage> {
       child: IgnorePointer(
         ignoring: true,
         child: Container(
-          color: _luxuryBackground,
+          color: AppColors.luxuryBackground,
           child: _buildProfileSkeleton(),
         ),
       ),
@@ -671,9 +662,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color(0xFF090D18),
-                  Color(0xFF070A12),
-                  Color(0xFF0B1020),
+                  AppColors.profileAccentDeepNavy,
+                  AppColors.luxuryBackground,
+                  AppColors.profileAccentDeepBlue,
                 ],
               ),
             ),
@@ -688,10 +679,10 @@ class _ProfilePageState extends State<ProfilePage> {
               height: 280,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: _luxuryPurple.withValues(alpha: 0.12),
+                color: AppColors.luxuryPurple.withValues(alpha: 0.12),
                 boxShadow: [
                   BoxShadow(
-                    color: _luxuryPurple.withValues(alpha: 0.10),
+                    color: AppColors.luxuryPurple.withValues(alpha: 0.10),
                     blurRadius: 100,
                     spreadRadius: 30,
                   ),
@@ -708,10 +699,10 @@ class _ProfilePageState extends State<ProfilePage> {
               height: 260,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: _luxuryPrimary.withValues(alpha: 0.08),
+                color: AppColors.luxuryPrimary.withValues(alpha: 0.08),
                 boxShadow: [
                   BoxShadow(
-                    color: _luxuryPrimary.withValues(alpha: 0.08),
+                    color: AppColors.luxuryPrimary.withValues(alpha: 0.08),
                     blurRadius: 100,
                     spreadRadius: 20,
                   ),
@@ -743,7 +734,7 @@ class _ProfilePageState extends State<ProfilePage> {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
             ),
-            child: Icon(icon, size: 21, color: _luxuryTextPrimary),
+            child: Icon(icon, size: 21, color: AppColors.luxuryTextPrimary),
           ),
         ),
       ),
@@ -771,11 +762,15 @@ class _ProfilePageState extends State<ProfilePage> {
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [_luxuryGold, _luxuryPrimary, _luxuryGold],
+                colors: [
+                  AppColors.luxuryGold,
+                  AppColors.luxuryPrimary,
+                  AppColors.luxuryGold,
+                ],
               ),
               boxShadow: [
                 BoxShadow(
-                  color: _luxuryPrimary.withValues(alpha: 0.25),
+                  color: AppColors.luxuryPrimary.withValues(alpha: 0.25),
                   blurRadius: 24,
                   spreadRadius: 2,
                 ),
@@ -785,11 +780,11 @@ class _ProfilePageState extends State<ProfilePage> {
               padding: const EdgeInsets.all(3),
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
-                color: _luxuryBackground,
+                color: AppColors.luxuryBackground,
               ),
               child: CircleAvatar(
                 radius: 45,
-                backgroundColor: const Color(0xFF63B944),
+                backgroundColor: AppColors.profileBackgroundGreen,
                 backgroundImage: hasProfilePicture
                     ? NetworkImage(
                         getAbsoluteImageUrl(userProfile['profilePicture']),
@@ -832,12 +827,15 @@ class _ProfilePageState extends State<ProfilePage> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: const LinearGradient(
-                    colors: [_luxuryPrimary, Color(0xFFFF8A3D)],
+                    colors: [AppColors.luxuryPrimary, AppColors.profileGradientOrange],
                   ),
-                  border: Border.all(color: _luxuryBackground, width: 3),
+                  border: Border.all(
+                    color: AppColors.luxuryBackground,
+                    width: 3,
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: _luxuryPrimary.withValues(alpha: 0.35),
+                      color: AppColors.luxuryPrimary.withValues(alpha: 0.35),
                       blurRadius: 10,
                     ),
                   ],
@@ -873,7 +871,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: _luxuryTextPrimary,
+                  color: AppColors.luxuryTextPrimary,
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
                   letterSpacing: 0.2,
@@ -885,7 +883,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: _luxuryTextSecondary,
+                  color: AppColors.luxuryTextSecondary,
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
                 ),
@@ -921,7 +919,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _buildVerifiedBadge() {
     return const Icon(
       Icons.verified_rounded,
-      color: Color(0xFF43D5ED),
+      color: AppColors.homeLuxuryCyan,
       size: 18,
     );
   }
@@ -954,7 +952,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: _luxuryTextPrimary,
+                        color: AppColors.luxuryTextPrimary,
                         fontSize: 25,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.4,
@@ -966,7 +964,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFFD8B8A0),
+                        color: AppColors.profileTextLightOrange,
                         fontSize: 14,
                         height: 1.4,
                         fontWeight: FontWeight.w500,
@@ -981,7 +979,7 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: 22),
           Container(
             decoration: BoxDecoration(
-              color: _luxurySurface.withValues(alpha: 0.68),
+              color: AppColors.luxurySurface.withValues(alpha: 0.68),
               borderRadius: BorderRadius.circular(17),
               border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
             ),
@@ -1073,8 +1071,8 @@ class _ProfilePageState extends State<ProfilePage> {
               label: const Text('Edit Profile'),
               style: ElevatedButton.styleFrom(
                 elevation: 0,
-                backgroundColor: _luxuryPrimary,
-                foregroundColor: const Color(0xFF15100A),
+                backgroundColor: AppColors.luxuryPrimary,
+                foregroundColor: AppColors.profileForegroundDeepBlack,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(15),
                 ),
@@ -1096,8 +1094,8 @@ class _ProfilePageState extends State<ProfilePage> {
               label: const Text('Analytics'),
               style: OutlinedButton.styleFrom(
                 elevation: 0,
-                foregroundColor: _luxuryPrimary,
-                side: const BorderSide(color: _luxuryBorder),
+                foregroundColor: AppColors.luxuryPrimary,
+                side: const BorderSide(color: AppColors.luxuryBorder),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(15),
                 ),
@@ -1131,7 +1129,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
     final action = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: const Color(0xFF0B1220),
+      backgroundColor: AppColors.profileBackgroundDeepBlue,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -1153,7 +1151,10 @@ class _ProfilePageState extends State<ProfilePage> {
               const SizedBox(height: 8),
               const Text(
                 'Choose how you want to view your creator insights.',
-                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+                style: TextStyle(
+                  color: AppColors.luxuryTextSecondary,
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 18),
               _analyticsOptionTile(
@@ -1293,7 +1294,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
               ),
               decoration: const BoxDecoration(
-                color: Color(0xFF11141D),
+                color: AppColors.darkGoldSurface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
               child: Column(
@@ -1372,7 +1373,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
                           return Container(
                             decoration: BoxDecoration(
-                              color: const Color(0xFF131A28),
+                              color: AppColors.profileAccentDarkBlueShade1,
                               borderRadius: BorderRadius.circular(18),
                               border: Border.all(color: Colors.white12),
                             ),
@@ -1383,7 +1384,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                               leading: CircleAvatar(
                                 radius: 24,
-                                backgroundColor: const Color(0xFF161D29),
+                                backgroundColor: AppColors.profileBackgroundDarkBlue,
                                 backgroundImage: profilePicture.isNotEmpty
                                     ? NetworkImage(
                                         getAbsoluteImageUrl(profilePicture),
@@ -1407,7 +1408,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                   ? Text(
                                       fullName,
                                       style: const TextStyle(
-                                        color: Color(0xFF94A3B8),
+                                        color: AppColors.luxuryTextSecondary,
                                         fontSize: 13,
                                       ),
                                     )
@@ -1452,15 +1453,15 @@ class _ProfilePageState extends State<ProfilePage> {
       child: ListTile(
         onTap: () => Navigator.pop(context, value),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        tileColor: const Color(0xFF111827),
+        tileColor: AppColors.luxurySurface,
         leading: Container(
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: const Color(0xFF293048),
+            color: AppColors.profileAccentMutedBlue,
             borderRadius: BorderRadius.circular(14),
           ),
-          child: Icon(icon, color: _luxuryPrimary, size: 22),
+          child: Icon(icon, color: AppColors.luxuryPrimary, size: 22),
         ),
         title: Text(
           title,
@@ -1472,7 +1473,10 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
         subtitle: Text(
           subtitle,
-          style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
+          style: const TextStyle(
+            color: AppColors.luxuryTextSecondary,
+            fontSize: 13,
+          ),
         ),
       ),
     );
@@ -1481,7 +1485,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _showSelectContentAnalyticsDialog() async {
     final selectedType = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: const Color(0xFF0B1220),
+      backgroundColor: AppColors.profileBackgroundDeepBlue,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -1527,7 +1531,7 @@ class _ProfilePageState extends State<ProfilePage> {
     if (!mounted) return;
     final itemId = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: const Color(0xFF0B1220),
+      backgroundColor: AppColors.profileBackgroundDeepBlue,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -1554,7 +1558,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         ? 'No posts available yet.'
                         : 'No reels available yet.',
                     style: const TextStyle(
-                      color: Color(0xFF94A3B8),
+                      color: AppColors.luxuryTextSecondary,
                       fontSize: 14,
                     ),
                   ),
@@ -1575,7 +1579,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    tileColor: const Color(0xFF111827),
+                    tileColor: AppColors.luxurySurface,
                     title: Text(
                       title,
                       maxLines: 1,
@@ -1584,7 +1588,9 @@ class _ProfilePageState extends State<ProfilePage> {
                     ),
                     subtitle: Text(
                       '$views views',
-                      style: const TextStyle(color: Color(0xFF94A3B8)),
+                      style: const TextStyle(
+                        color: AppColors.luxuryTextSecondary,
+                      ),
                     ),
                   );
                 }),
@@ -1635,7 +1641,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   label: const Text('Message'),
                   style: ElevatedButton.styleFrom(
                     elevation: 0,
-                    backgroundColor: _luxuryPurple,
+                    backgroundColor: AppColors.luxuryPurple,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(15),
@@ -1665,14 +1671,14 @@ class _ProfilePageState extends State<ProfilePage> {
                   style: ElevatedButton.styleFrom(
                     elevation: 0,
                     backgroundColor: _otherUserIsFollowing
-                        ? _luxurySurfaceLight
-                        : _luxuryPrimary,
+                        ? AppColors.luxurySurfaceLight
+                        : AppColors.luxuryPrimary,
                     foregroundColor: _otherUserIsFollowing
-                        ? _luxuryTextPrimary
-                        : const Color(0xFF15100A),
+                        ? AppColors.luxuryTextPrimary
+                        : AppColors.profileForegroundDeepBlack,
                     side: BorderSide(
                       color: _otherUserIsFollowing
-                          ? _luxuryBorder
+                          ? AppColors.luxuryBorder
                           : Colors.transparent,
                     ),
                     shape: RoundedRectangleBorder(
@@ -1714,20 +1720,20 @@ class _ProfilePageState extends State<ProfilePage> {
               width: 28,
               height: 28,
               decoration: BoxDecoration(
-                color: _luxuryBlue.withValues(alpha: 0.12),
+                color: AppColors.luxuryBlue.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
                 Icons.visibility_outlined,
                 size: 15,
-                color: _luxuryBlue,
+                color: AppColors.luxuryBlue,
               ),
             ),
             const SizedBox(width: 9),
             const Text(
               'View-only profile',
               style: TextStyle(
-                color: _luxuryTextSecondary,
+                color: AppColors.luxuryTextSecondary,
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),
@@ -1752,13 +1758,13 @@ class _ProfilePageState extends State<ProfilePage> {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: _luxuryPrimary.withValues(alpha: 0.12),
+                color: AppColors.luxuryPrimary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(13),
                 border: Border.all(
-                  color: _luxuryPrimary.withValues(alpha: 0.18),
+                  color: AppColors.luxuryPrimary.withValues(alpha: 0.18),
                 ),
               ),
-              child: Icon(icon, size: 19, color: _luxuryPrimary),
+              child: Icon(icon, size: 19, color: AppColors.luxuryPrimary),
             ),
           if (icon != null) const SizedBox(width: 11),
           Expanded(
@@ -1768,7 +1774,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 Text(
                   title,
                   style: const TextStyle(
-                    color: _luxuryTextPrimary,
+                    color: AppColors.luxuryTextPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
                   ),
@@ -1778,7 +1784,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   Text(
                     subtitle,
                     style: const TextStyle(
-                      color: _luxuryTextSecondary,
+                      color: AppColors.luxuryTextSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -1801,7 +1807,7 @@ class _ProfilePageState extends State<ProfilePage> {
       margin: const EdgeInsets.fromLTRB(16, 18, 16, 10),
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 42),
       decoration: BoxDecoration(
-        color: _luxurySurface.withValues(alpha: 0.82),
+        color: AppColors.luxurySurface.withValues(alpha: 0.82),
         borderRadius: BorderRadius.circular(26),
         border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
@@ -1815,20 +1821,22 @@ class _ProfilePageState extends State<ProfilePage> {
               shape: BoxShape.circle,
               gradient: LinearGradient(
                 colors: [
-                  _luxuryPrimary.withValues(alpha: 0.18),
-                  _luxuryPurple.withValues(alpha: 0.12),
+                  AppColors.luxuryPrimary.withValues(alpha: 0.18),
+                  AppColors.luxuryPurple.withValues(alpha: 0.12),
                 ],
               ),
-              border: Border.all(color: _luxuryPrimary.withValues(alpha: 0.18)),
+              border: Border.all(
+                color: AppColors.luxuryPrimary.withValues(alpha: 0.18),
+              ),
             ),
-            child: Icon(icon, size: 30, color: _luxuryPrimary),
+            child: Icon(icon, size: 30, color: AppColors.luxuryPrimary),
           ),
           const SizedBox(height: 17),
           Text(
             title,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: _luxuryTextPrimary,
+              color: AppColors.luxuryTextPrimary,
               fontSize: 17,
               fontWeight: FontWeight.w800,
             ),
@@ -1838,7 +1846,7 @@ class _ProfilePageState extends State<ProfilePage> {
             subtitle,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              color: _luxuryTextSecondary,
+              color: AppColors.luxuryTextSecondary,
               fontSize: 13,
               height: 1.45,
             ),
@@ -1861,7 +1869,7 @@ class _ProfilePageState extends State<ProfilePage> {
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: _luxurySurface.withValues(alpha: 0.90),
+        color: AppColors.luxurySurface.withValues(alpha: 0.90),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
@@ -1887,7 +1895,10 @@ class _ProfilePageState extends State<ProfilePage> {
                 decoration: BoxDecoration(
                   gradient: isSelected
                       ? const LinearGradient(
-                          colors: [_luxuryPrimary, Color(0xFFFF8A3D)],
+                          colors: [
+                            AppColors.luxuryPrimary,
+                            AppColors.profileGradientOrange,
+                          ],
                         )
                       : null,
                   color: isSelected ? null : Colors.transparent,
@@ -1895,7 +1906,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   boxShadow: isSelected
                       ? [
                           BoxShadow(
-                            color: _luxuryPrimary.withValues(alpha: 0.22),
+                            color: AppColors.luxuryPrimary.withValues(
+                              alpha: 0.22,
+                            ),
                             blurRadius: 14,
                             offset: const Offset(0, 6),
                           ),
@@ -1909,16 +1922,16 @@ class _ProfilePageState extends State<ProfilePage> {
                       tab['icon'] as IconData,
                       size: 20,
                       color: isSelected
-                          ? const Color(0xFF17110A)
-                          : _luxuryTextSecondary,
+                          ? AppColors.profileAccentDeepBlack
+                          : AppColors.luxuryTextSecondary,
                     ),
                     const SizedBox(height: 3),
                     Text(
                       tab['label'].toString(),
                       style: TextStyle(
                         color: isSelected
-                            ? const Color(0xFF17110A)
-                            : _luxuryTextSecondary,
+                            ? AppColors.profileAccentDeepBlack
+                            : AppColors.luxuryTextSecondary,
                         fontSize: 10,
                         fontWeight: isSelected
                             ? FontWeight.w800
@@ -1937,7 +1950,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Widget _buildLuxuryLoginRequiredScreen() {
     return Scaffold(
-      backgroundColor: _luxuryBackground,
+      backgroundColor: AppColors.luxuryBackground,
       body: Stack(
         children: [
           _buildLuxuryBackground(),
@@ -1961,7 +1974,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       const Text(
                         'Profile',
                         style: TextStyle(
-                          color: _luxuryTextPrimary,
+                          color: AppColors.luxuryTextPrimary,
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
                         ),
@@ -1979,7 +1992,9 @@ class _ProfilePageState extends State<ProfilePage> {
                         constraints: const BoxConstraints(maxWidth: 430),
                         padding: const EdgeInsets.fromLTRB(24, 34, 24, 28),
                         decoration: BoxDecoration(
-                          color: _luxurySurface.withValues(alpha: 0.90),
+                          color: AppColors.luxurySurface.withValues(
+                            alpha: 0.90,
+                          ),
                           borderRadius: BorderRadius.circular(30),
                           border: Border.all(
                             color: Colors.white.withValues(alpha: 0.08),
@@ -2010,16 +2025,22 @@ class _ProfilePageState extends State<ProfilePage> {
                                 shape: BoxShape.circle,
                                 gradient: LinearGradient(
                                   colors: [
-                                    _luxuryPrimary.withValues(alpha: 0.18),
-                                    _luxuryPurple.withValues(alpha: 0.18),
+                                    AppColors.luxuryPrimary.withValues(
+                                      alpha: 0.18,
+                                    ),
+                                    AppColors.luxuryPurple.withValues(
+                                      alpha: 0.18,
+                                    ),
                                   ],
                                 ),
                                 border: Border.all(
-                                  color: _luxuryPrimary.withValues(alpha: 0.25),
+                                  color: AppColors.luxuryPrimary.withValues(
+                                    alpha: 0.25,
+                                  ),
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: _luxuryPrimary.withValues(
+                                    color: AppColors.luxuryPrimary.withValues(
                                       alpha: 0.14,
                                     ),
                                     blurRadius: 28,
@@ -2029,7 +2050,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               child: const Icon(
                                 Icons.lock_person_rounded,
                                 size: 43,
-                                color: _luxuryPrimary,
+                                color: AppColors.luxuryPrimary,
                               ),
                             ),
 
@@ -2039,7 +2060,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               'Login Required',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: _luxuryTextPrimary,
+                                color: AppColors.luxuryTextPrimary,
                                 fontSize: 25,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: -0.5,
@@ -2052,7 +2073,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               'Please login to view your profile, posts, reels and saved memories.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: _luxuryTextSecondary,
+                                color: AppColors.luxuryTextSecondary,
                                 fontSize: 14,
                                 height: 1.55,
                               ),
@@ -2063,7 +2084,7 @@ class _ProfilePageState extends State<ProfilePage> {
                             Container(
                               padding: const EdgeInsets.all(15),
                               decoration: BoxDecoration(
-                                color: _luxurySurfaceLight.withValues(
+                                color: AppColors.luxurySurfaceLight.withValues(
                                   alpha: 0.72,
                                 ),
                                 borderRadius: BorderRadius.circular(18),
@@ -2076,14 +2097,14 @@ class _ProfilePageState extends State<ProfilePage> {
                                   Icon(
                                     Icons.verified_user_outlined,
                                     size: 21,
-                                    color: _luxuryBlue,
+                                    color: AppColors.luxuryBlue,
                                   ),
                                   SizedBox(width: 12),
                                   Expanded(
                                     child: Text(
                                       'Your account keeps your profile and activity secure.',
                                       style: TextStyle(
-                                        color: _luxuryTextSecondary,
+                                        color: AppColors.luxuryTextSecondary,
                                         fontSize: 12,
                                         height: 1.4,
                                       ),
@@ -2111,8 +2132,8 @@ class _ProfilePageState extends State<ProfilePage> {
                                 label: const Text('Go to Login'),
                                 style: ElevatedButton.styleFrom(
                                   elevation: 0,
-                                  backgroundColor: _luxuryPrimary,
-                                  foregroundColor: const Color(0xFF17110A),
+                                  backgroundColor: AppColors.luxuryPrimary,
+                                  foregroundColor: AppColors.profileAccentDeepBlack,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(17),
                                   ),
@@ -2154,7 +2175,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
     // ✅ If logged in - show normal profile
     return Scaffold(
-      backgroundColor: _luxuryBackground,
+      backgroundColor: AppColors.luxuryBackground,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         elevation: 0,
@@ -2186,7 +2207,7 @@ class _ProfilePageState extends State<ProfilePage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: _luxuryTextPrimary,
+                      color: AppColors.luxuryTextPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.2,
@@ -2203,7 +2224,7 @@ class _ProfilePageState extends State<ProfilePage> {
             Text(
               _isCurrentUserProfile ? 'Your profile' : 'Yaarox member',
               style: const TextStyle(
-                color: _luxuryTextSecondary,
+                color: AppColors.luxuryTextSecondary,
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
               ),
@@ -2231,8 +2252,8 @@ class _ProfilePageState extends State<ProfilePage> {
           SafeArea(
             bottom: false,
             child: RefreshIndicator(
-              color: _luxuryPrimary,
-              backgroundColor: _luxurySurface,
+              color: AppColors.luxuryPrimary,
+              backgroundColor: AppColors.luxurySurface,
               onRefresh: _refreshProfileContent,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -2369,10 +2390,10 @@ class _ProfilePageState extends State<ProfilePage> {
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) {
                         return Container(
-                          color: _luxurySurfaceLight,
+                          color: AppColors.luxurySurfaceLight,
                           child: const Icon(
                             Icons.image_not_supported_rounded,
-                            color: _luxuryTextSecondary,
+                            color: AppColors.luxuryTextSecondary,
                           ),
                         );
                       },
@@ -2383,7 +2404,7 @@ class _ProfilePageState extends State<ProfilePage> {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Color(0x33000000)],
+                          colors: [Colors.transparent, AppColors.messageBorderOverlayBlackShade1],
                         ),
                       ),
                     ),
@@ -2514,7 +2535,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Container(color: _luxurySurfaceLight),
+                    Container(color: AppColors.luxurySurfaceLight),
 
                     if (thumbnailUrl != null)
                       Image.network(
@@ -2524,7 +2545,7 @@ class _ProfilePageState extends State<ProfilePage> {
                           return const Center(
                             child: Icon(
                               Icons.video_library_rounded,
-                              color: _luxuryTextSecondary,
+                              color: AppColors.luxuryTextSecondary,
                               size: 34,
                             ),
                           );
@@ -2534,7 +2555,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       const Center(
                         child: Icon(
                           Icons.video_library_rounded,
-                          color: _luxuryTextSecondary,
+                          color: AppColors.luxuryTextSecondary,
                           size: 34,
                         ),
                       ),
@@ -2545,9 +2566,9 @@ class _ProfilePageState extends State<ProfilePage> {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            Color(0x11000000),
+                            AppColors.profileAccentOverlayBlack,
                             Colors.transparent,
-                            Color(0x88000000),
+                            AppColors.profileAccentGlowBlack,
                           ],
                         ),
                       ),
@@ -2737,19 +2758,19 @@ class _ProfilePageState extends State<ProfilePage> {
                               fit: BoxFit.cover,
                               errorBuilder: (context, error, stackTrace) {
                                 return Container(
-                                  color: _luxurySurfaceLight,
+                                  color: AppColors.luxurySurfaceLight,
                                   child: const Icon(
                                     Icons.video_library_rounded,
-                                    color: _luxuryTextSecondary,
+                                    color: AppColors.luxuryTextSecondary,
                                   ),
                                 );
                               },
                             )
                           : Container(
-                              color: _luxurySurfaceLight,
+                              color: AppColors.luxurySurfaceLight,
                               child: const Icon(
                                 Icons.video_library_rounded,
-                                color: _luxuryTextSecondary,
+                                color: AppColors.luxuryTextSecondary,
                               ),
                             ))
                     else
@@ -2758,10 +2779,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) {
                           return Container(
-                            color: _luxurySurfaceLight,
+                            color: AppColors.luxurySurfaceLight,
                             child: const Icon(
                               Icons.image_not_supported_rounded,
-                              color: _luxuryTextSecondary,
+                              color: AppColors.luxuryTextSecondary,
                             ),
                           );
                         },
@@ -2854,7 +2875,7 @@ class _ProfilePageState extends State<ProfilePage> {
             Text(
               'Saved Posts (${mySaved.length})',
               style: TextStyle(
-                color: _luxuryTextPrimary,
+                color: AppColors.luxuryTextPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 16,
               ),
@@ -2924,10 +2945,10 @@ class _ProfilePageState extends State<ProfilePage> {
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) {
                               return Container(
-                                color: _luxurySurfaceLight,
+                                color: AppColors.luxurySurfaceLight,
                                 child: const Icon(
                                   Icons.image_not_supported_rounded,
-                                  color: _luxuryTextSecondary,
+                                  color: AppColors.luxuryTextSecondary,
                                 ),
                               );
                             },
@@ -2944,7 +2965,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                               child: const Icon(
                                 Icons.bookmark_rounded,
-                                color: _luxuryGold,
+                                color: AppColors.luxuryGold,
                                 size: 14,
                               ),
                             ),
@@ -2962,7 +2983,7 @@ class _ProfilePageState extends State<ProfilePage> {
             Text(
               'Saved Reels (${mySavedReels.length})',
               style: TextStyle(
-                color: _luxuryTextPrimary,
+                color: AppColors.luxuryTextPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 16,
               ),
@@ -3019,10 +3040,10 @@ class _ProfilePageState extends State<ProfilePage> {
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) {
                               return Container(
-                                color: _luxurySurfaceLight,
+                                color: AppColors.luxurySurfaceLight,
                                 child: const Icon(
                                   Icons.play_circle_outline_rounded,
-                                  color: _luxuryTextSecondary,
+                                  color: AppColors.luxuryTextSecondary,
                                 ),
                               );
                             },
@@ -3039,7 +3060,7 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                               child: const Icon(
                                 Icons.video_library_rounded,
-                                color: _luxuryGold,
+                                color: AppColors.luxuryGold,
                                 size: 14,
                               ),
                             ),
@@ -3291,7 +3312,7 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                 MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
               ),
               decoration: const BoxDecoration(
-                color: Color(0xFF11141D),
+                color: AppColors.darkGoldSurface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
               ),
               child: Column(
@@ -3315,9 +3336,11 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                         horizontal: 16,
                       ),
                       hintText: 'Search followers or users',
-                      hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+                      hintStyle: const TextStyle(
+                        color: AppColors.luxuryTextSecondary,
+                      ),
                       filled: true,
-                      fillColor: const Color(0xFF1A2234),
+                      fillColor: AppColors.luxurySurfaceLight,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide.none,
@@ -3353,11 +3376,11 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
 
                               return Container(
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF131A28),
+                                  color: AppColors.profileAccentDarkBlueShade1,
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
                                     color: isSelected
-                                        ? const Color(0xFFFFB547)
+                                        ? AppColors.luxuryPrimary
                                         : Colors.white12,
                                   ),
                                 ),
@@ -3367,7 +3390,7 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                                   ),
                                   leading: CircleAvatar(
                                     radius: 22,
-                                    backgroundColor: const Color(0xFF161D29),
+                                    backgroundColor: AppColors.profileBackgroundDarkBlue,
                                     backgroundImage: imageUrl.isNotEmpty
                                         ? NetworkImage(
                                             getAbsoluteImageUrl(imageUrl),
@@ -3389,8 +3412,8 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                                   ),
                                   trailing: Checkbox(
                                     value: isSelected,
-                                    activeColor: const Color(0xFFFFB547),
-                                    checkColor: const Color(0xFF15100A),
+                                    activeColor: AppColors.luxuryPrimary,
+                                    checkColor: AppColors.profileForegroundDeepBlack,
                                     onChanged: (value) {
                                       if (userId.isEmpty) return;
                                       sheetState(() {
@@ -3426,8 +3449,8 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                           ? null
                           : sendToUsers,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFFB547),
-                        foregroundColor: const Color(0xFF15100A),
+                        backgroundColor: AppColors.luxuryPrimary,
+                        foregroundColor: AppColors.profileForegroundDeepBlack,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(15),
                         ),
@@ -3468,7 +3491,7 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
             MediaQuery.viewInsetsOf(sheetContext).bottom + 20,
           ),
           decoration: const BoxDecoration(
-            color: Color(0xFF11141D),
+            color: AppColors.darkGoldSurface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: Column(
@@ -3491,7 +3514,9 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                         const SizedBox(height: 4),
                         Text(
                           widget.profileName,
-                          style: const TextStyle(color: Color(0xFF94A3B8)),
+                          style: const TextStyle(
+                            color: AppColors.luxuryTextSecondary,
+                          ),
                         ),
                       ],
                     ),
@@ -3510,7 +3535,7 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                 child: Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF161B27),
+                    color: AppColors.profileAccentDarkCharcoal,
                     borderRadius: BorderRadius.circular(24),
                   ),
                   child: QrImageView(
@@ -3529,7 +3554,7 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                   vertical: 14,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF131A28),
+                  color: AppColors.profileAccentDarkBlueShade1,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
@@ -3549,7 +3574,7 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                       onPressed: _copyProfileLink,
                       icon: const Icon(
                         Icons.copy_rounded,
-                        color: Color(0xFFFFB547),
+                        color: AppColors.luxuryPrimary,
                       ),
                     ),
                   ],
@@ -3564,7 +3589,7 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                       icon: const Icon(Icons.share_rounded),
                       label: const Text('Share externally'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF4F8CFF),
+                        backgroundColor: AppColors.luxuryBlue,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(15),
@@ -3579,8 +3604,8 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                       icon: const Icon(Icons.chat_rounded),
                       label: const Text('Share in chat'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFFB547),
-                        foregroundColor: const Color(0xFF15100A),
+                        backgroundColor: AppColors.luxuryPrimary,
+                        foregroundColor: AppColors.profileForegroundDeepBlack,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(15),
                         ),
@@ -3614,18 +3639,18 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
         0,
         0,
       ),
-      color: const Color(0xFF1A2234),
+      color: AppColors.luxurySurfaceLight,
       elevation: 20,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFF263248)),
+        side: const BorderSide(color: AppColors.luxuryBorder),
       ),
       items: [
         PopupMenuItem(
           value: 'share',
           child: const ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.share_rounded, color: Color(0xFFFFB547)),
+            leading: Icon(Icons.share_rounded, color: AppColors.luxuryPrimary),
             title: Text('Share Profile', style: TextStyle(color: Colors.white)),
           ),
         ),
@@ -3639,7 +3664,7 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                   : (isHiddenFromCurrentUser
                         ? Icons.visibility_off_rounded
                         : Icons.visibility_rounded),
-              color: const Color(0xFF8B5CF6),
+              color: AppColors.luxuryPurple,
             ),
             title: Text(
               widget.isCurrentUserProfile
@@ -3679,9 +3704,9 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
         onPressed: () => _showPopupMenu(context),
         style: OutlinedButton.styleFrom(
           padding: EdgeInsets.zero,
-          backgroundColor: const Color(0xFF1A2234),
+          backgroundColor: AppColors.luxurySurfaceLight,
           foregroundColor: Colors.white,
-          side: const BorderSide(color: Color(0xFF263248)),
+          side: const BorderSide(color: AppColors.luxuryBorder),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(15),
           ),

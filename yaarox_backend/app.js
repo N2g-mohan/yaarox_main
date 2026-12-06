@@ -7,6 +7,7 @@ import postRoutes from './routes/postRoutes.js';
 import reelRoutes from './routes/reelRoutes.js';
 import storyRoutes from './routes/storyRoutes.js';
 import feedbackRoutes from './routes/feedbackRoutes.js';
+import accountLifecycleRoutes from './routes/accountLifecycleRoutes.js';
 import legalRoutes from './routes/legalRoutes.js';
 import { cleanupExpiredStories } from './controllers/storyController.js';
 import challengeRoutes from './routes/challengeRoutes.js';
@@ -86,6 +87,7 @@ app.use('/api/posts', postRoutes);
 app.use('/api/reels', reelRoutes);
 app.use('/api/stories', storyRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/account', accountLifecycleRoutes);
 app.use('/api/legal-links', legalRoutes);
 
 const storyCleanupTimer = setInterval(() => {

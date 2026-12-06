@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import '../../Api_services/reel_service.dart';
@@ -29,13 +30,6 @@ class ReelInfoPage extends StatefulWidget {
 
 class _ReelInfoPageState extends State<ReelInfoPage> {
   static const int _maxCaptionLength = 200;
-  static const Color _background = Color(0xFF090A0D);
-  static const Color _surface = Color(0xFF121419);
-  static const Color _surfaceSoft = Color(0xFF191C22);
-  static const Color _gold = Color(0xFFD8B56B);
-  static const Color _goldSoft = Color(0xFFF2D79B);
-  static const Color _muted = Color(0xFF9EA3AD);
-  static const Color _danger = Color(0xFFFF6B6B);
 
   final TextEditingController _captionController = TextEditingController();
   final TextEditingController _locationController = TextEditingController();
@@ -227,10 +221,10 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
       barrierColor: Colors.black.withValues(alpha: 0.74),
       builder: (_) => UploadErrorDialog(
         message: message,
-        accentColor: _gold,
-        borderColor: _gold,
-        iconColor: _danger,
-        buttonForegroundColor: _background,
+        accentColor: AppColors.charcoalGoldAlt,
+        borderColor: AppColors.charcoalGoldAlt,
+        iconColor: AppColors.charcoalDanger,
+        buttonForegroundColor: AppColors.charcoalBackground,
       ),
     );
   }
@@ -274,7 +268,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
 
     final result = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: _surface,
+      backgroundColor: AppColors.charcoalSurfaceAlt,
       barrierColor: Colors.black.withValues(alpha: 0.75),
       isDismissible: true,
       shape: const RoundedRectangleBorder(
@@ -293,13 +287,15 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                   width: 58,
                   height: 58,
                   decoration: BoxDecoration(
-                    color: _gold.withValues(alpha: 0.12),
+                    color: AppColors.charcoalGoldAlt.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
-                    border: Border.all(color: _gold.withValues(alpha: 0.25)),
+                    border: Border.all(
+                      color: AppColors.charcoalGoldAlt.withValues(alpha: 0.25),
+                    ),
                   ),
                   child: const Icon(
                     Icons.movie_edit,
-                    color: _goldSoft,
+                    color: AppColors.charcoalGoldSoftAlt,
                     size: 29,
                   ),
                 ),
@@ -316,7 +312,10 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 const Text(
                   'You have unsaved changes. Save them as a draft before leaving.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: _muted, height: 1.45),
+                  style: TextStyle(
+                    color: AppColors.charcoalTextMuted,
+                    height: 1.45,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 _sheetActionButton(
@@ -335,8 +334,10 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                       Navigator.pop(sheetContext, 'discard');
                     },
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: _danger,
-                      side: BorderSide(color: _danger.withValues(alpha: 0.45)),
+                      foregroundColor: AppColors.charcoalDanger,
+                      side: BorderSide(
+                        color: AppColors.charcoalDanger.withValues(alpha: 0.45),
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
@@ -353,7 +354,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                   },
                   child: const Text(
                     'Continue editing',
-                    style: TextStyle(color: _muted),
+                    style: TextStyle(color: AppColors.charcoalTextMuted),
                   ),
                 ),
               ],
@@ -417,10 +418,10 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
         }
       },
       child: Scaffold(
-        backgroundColor: _background,
+        backgroundColor: AppColors.charcoalBackground,
         extendBodyBehindAppBar: false,
         appBar: AppBar(
-          backgroundColor: _background,
+          backgroundColor: AppColors.charcoalBackground,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           centerTitle: false,
@@ -451,7 +452,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
               Text(
                 'Create something unforgettable',
                 style: TextStyle(
-                  color: _muted,
+                  color: AppColors.charcoalTextMuted,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w500,
                 ),
@@ -748,21 +749,24 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: _danger.withValues(alpha: 0.10),
+                      color: AppColors.charcoalDanger.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: _danger.withValues(alpha: 0.34),
+                        color: AppColors.charcoalDanger.withValues(alpha: 0.34),
                       ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.error_outline_rounded, color: _danger),
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          color: AppColors.charcoalDanger,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             _errorMessage!,
                             style: const TextStyle(
-                              color: Color(0xFFFFB1B1),
+                              color: AppColors.reelInfoTextLightRed,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -776,7 +780,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
         ),
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
-            color: _background,
+            color: AppColors.charcoalBackground,
             border: Border(
               top: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
             ),
@@ -796,11 +800,18 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 height: 56,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [_goldSoft, _gold]),
+                    gradient: const LinearGradient(
+                      colors: [
+                        AppColors.charcoalGoldSoftAlt,
+                        AppColors.charcoalGoldAlt,
+                      ],
+                    ),
                     borderRadius: BorderRadius.circular(18),
                     boxShadow: [
                       BoxShadow(
-                        color: _gold.withValues(alpha: 0.22),
+                        color: AppColors.charcoalGoldAlt.withValues(
+                          alpha: 0.22,
+                        ),
                         blurRadius: 22,
                         offset: const Offset(0, 10),
                       ),
@@ -890,7 +901,9 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
               decoration: BoxDecoration(
                 color: Colors.black,
                 borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: _gold.withValues(alpha: 0.22)),
+                border: Border.all(
+                  color: AppColors.charcoalGoldAlt.withValues(alpha: 0.22),
+                ),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.45),
@@ -940,7 +953,8 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                                   color: Colors.black.withValues(alpha: 0.52),
                                   shape: BoxShape.circle,
                                   border: Border.all(
-                                    color: _goldSoft.withValues(alpha: 0.55),
+                                    color: AppColors.charcoalGoldSoftAlt
+                                        .withValues(alpha: 0.55),
                                   ),
                                   boxShadow: [
                                     BoxShadow(
@@ -978,7 +992,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                                     vertical: 5,
                                   ),
                                   colors: VideoProgressColors(
-                                    playedColor: _goldSoft,
+                                    playedColor: AppColors.charcoalGoldSoftAlt,
                                     bufferedColor: Colors.white.withValues(
                                       alpha: 0.28,
                                     ),
@@ -996,7 +1010,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                         width: 32,
                         height: 32,
                         child: CircularProgressIndicator(
-                          color: _goldSoft,
+                          color: AppColors.charcoalGoldSoftAlt,
                           strokeWidth: 2.5,
                         ),
                       ),
@@ -1019,7 +1033,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: _goldSoft),
+          Icon(icon, size: 15, color: AppColors.charcoalGoldSoftAlt),
           const SizedBox(width: 6),
           Text(
             label,
@@ -1038,7 +1052,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: _surface,
+        color: AppColors.charcoalSurfaceAlt,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
@@ -1059,7 +1073,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
             ),
             decoration: const InputDecoration(
               hintText: 'Write a caption...',
-              hintStyle: TextStyle(color: _muted),
+              hintStyle: TextStyle(color: AppColors.charcoalTextMuted),
               border: InputBorder.none,
               counterText: '',
               contentPadding: EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -1069,12 +1083,16 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 13),
             child: Row(
               children: [
-                const Icon(Icons.auto_awesome_rounded, size: 15, color: _gold),
+                const Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 15,
+                  color: AppColors.charcoalGoldAlt,
+                ),
                 const SizedBox(width: 6),
                 const Text(
                   'Make it meaningful',
                   style: TextStyle(
-                    color: _muted,
+                    color: AppColors.charcoalTextMuted,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                   ),
@@ -1083,7 +1101,9 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 Text(
                   '$captionLength / $_maxCaptionLength',
                   style: TextStyle(
-                    color: captionLength > 2100 ? _danger : _muted,
+                    color: captionLength > 2100
+                        ? AppColors.charcoalDanger
+                        : AppColors.charcoalTextMuted,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -1110,11 +1130,13 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: _gold.withValues(alpha: 0.12),
+              color: AppColors.charcoalGoldAlt.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _gold.withValues(alpha: 0.18)),
+              border: Border.all(
+                color: AppColors.charcoalGoldAlt.withValues(alpha: 0.18),
+              ),
             ),
-            child: Icon(icon, color: _goldSoft, size: 20),
+            child: Icon(icon, color: AppColors.charcoalGoldSoftAlt, size: 20),
           ),
           const SizedBox(width: 11),
           Expanded(
@@ -1133,7 +1155,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 Text(
                   subtitle,
                   style: const TextStyle(
-                    color: _muted,
+                    color: AppColors.charcoalTextMuted,
                     fontSize: 12.5,
                     height: 1.35,
                   ),
@@ -1150,7 +1172,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: _surface,
+        color: AppColors.charcoalSurfaceAlt,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
         boxShadow: [
@@ -1210,7 +1232,10 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: _muted, fontSize: 12.5),
+                      style: const TextStyle(
+                        color: AppColors.charcoalTextMuted,
+                        fontSize: 12.5,
+                      ),
                     ),
                   ],
                 ),
@@ -1218,7 +1243,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
               const SizedBox(width: 8),
               const Icon(
                 Icons.arrow_forward_ios_rounded,
-                color: _muted,
+                color: AppColors.charcoalTextMuted,
                 size: 14,
               ),
             ],
@@ -1233,11 +1258,11 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
       width: 42,
       height: 42,
       decoration: BoxDecoration(
-        color: _surfaceSoft,
+        color: AppColors.charcoalSurfaceSoftAlt,
         borderRadius: BorderRadius.circular(13),
         border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
       ),
-      child: Icon(icon, color: _goldSoft, size: 21),
+      child: Icon(icon, color: AppColors.charcoalGoldSoftAlt, size: 21),
     );
   }
 
@@ -1268,7 +1293,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _surface,
+      backgroundColor: AppColors.charcoalSurfaceAlt,
       barrierColor: Colors.black.withValues(alpha: 0.70),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -1307,10 +1332,12 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
                   hintText: hint,
-                  hintStyle: const TextStyle(color: _muted),
+                  hintStyle: const TextStyle(
+                    color: AppColors.charcoalTextMuted,
+                  ),
                   filled: true,
-                  fillColor: _surfaceSoft,
-                  prefixIcon: Icon(icon, color: _goldSoft),
+                  fillColor: AppColors.charcoalSurfaceSoftAlt,
+                  prefixIcon: Icon(icon, color: AppColors.charcoalGoldSoftAlt),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide.none,
@@ -1323,7 +1350,9 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(color: _gold),
+                    borderSide: const BorderSide(
+                      color: AppColors.charcoalGoldAlt,
+                    ),
                   ),
                 ),
               ),
@@ -1387,7 +1416,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: _surface,
+      backgroundColor: AppColors.charcoalSurfaceAlt,
       barrierColor: Colors.black.withValues(alpha: 0.70),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -1412,7 +1441,10 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 const SizedBox(height: 8),
                 const Text(
                   'This field is required for every post and reel.',
-                  style: TextStyle(color: _muted, fontSize: 12.5),
+                  style: TextStyle(
+                    color: AppColors.charcoalTextMuted,
+                    fontSize: 12.5,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Flexible(
@@ -1428,12 +1460,14 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                           margin: const EdgeInsets.only(bottom: 10),
                           decoration: BoxDecoration(
                             color: selected
-                                ? _gold.withValues(alpha: 0.12)
-                                : _surfaceSoft,
+                                ? AppColors.charcoalGoldAlt.withValues(
+                                    alpha: 0.12,
+                                  )
+                                : AppColors.charcoalSurfaceSoftAlt,
                             borderRadius: BorderRadius.circular(15),
                             border: Border.all(
                               color: selected
-                                  ? _gold
+                                  ? AppColors.charcoalGoldAlt
                                   : Colors.white.withValues(alpha: 0.05),
                             ),
                           ),
@@ -1444,7 +1478,8 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                             ),
                             leading: CircleAvatar(
                               radius: 18,
-                              backgroundColor: _gold.withValues(alpha: 0.16),
+                              backgroundColor: AppColors.charcoalGoldAlt
+                                  .withValues(alpha: 0.16),
                               child: Text(
                                 emoji,
                                 style: const TextStyle(fontSize: 18),
@@ -1453,7 +1488,9 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                             title: Text(
                               title,
                               style: TextStyle(
-                                color: selected ? Colors.white : _muted,
+                                color: selected
+                                    ? Colors.white
+                                    : AppColors.charcoalTextMuted,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -1462,14 +1499,14 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                               style: TextStyle(
                                 color: selected
                                     ? Colors.white.withValues(alpha: 0.78)
-                                    : _muted,
+                                    : AppColors.charcoalTextMuted,
                                 fontSize: 12.5,
                               ),
                             ),
                             trailing: selected
                                 ? const Icon(
                                     Icons.check_circle_rounded,
-                                    color: _goldSoft,
+                                    color: AppColors.charcoalGoldSoftAlt,
                                   )
                                 : null,
                             onTap: () {
@@ -1496,7 +1533,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
   void _showPrivacySheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: _surface,
+      backgroundColor: AppColors.charcoalSurfaceAlt,
       barrierColor: Colors.black.withValues(alpha: 0.70),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -1536,7 +1573,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                           (option) => Container(
                             margin: const EdgeInsets.only(bottom: 8),
                             decoration: BoxDecoration(
-                              color: _surfaceSoft,
+                              color: AppColors.charcoalSurfaceSoftAlt,
                               borderRadius: BorderRadius.circular(15),
                               border: Border.all(
                                 color: Colors.white.withValues(alpha: 0.05),
@@ -1544,7 +1581,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                             ),
                             child: RadioListTile<String>(
                               value: option,
-                              activeColor: _goldSoft,
+                              activeColor: AppColors.charcoalGoldSoftAlt,
                               title: Text(
                                 option,
                                 style: const TextStyle(
@@ -1587,7 +1624,9 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
       height: 52,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [_goldSoft, _gold]),
+          gradient: const LinearGradient(
+            colors: [AppColors.charcoalGoldSoftAlt, AppColors.charcoalGoldAlt],
+          ),
           borderRadius: BorderRadius.circular(16),
         ),
         child: ElevatedButton.icon(
@@ -1642,7 +1681,7 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
                 Text(
                   subtitle,
                   style: const TextStyle(
-                    color: _muted,
+                    color: AppColors.charcoalTextMuted,
                     fontSize: 12.2,
                     height: 1.3,
                   ),
@@ -1655,9 +1694,9 @@ class _ReelInfoPageState extends State<ReelInfoPage> {
             value: value,
             onChanged: onChanged,
             activeThumbColor: Colors.black,
-            activeTrackColor: _goldSoft,
-            inactiveThumbColor: const Color(0xFF777B84),
-            inactiveTrackColor: const Color(0xFF292C33),
+            activeTrackColor: AppColors.charcoalGoldSoftAlt,
+            inactiveThumbColor: AppColors.reelInfoInactiveThumbGray,
+            inactiveTrackColor: AppColors.reelInfoInactiveTrackDarkCharcoal,
           ),
         ],
       ),

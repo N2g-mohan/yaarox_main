@@ -77,6 +77,18 @@ const normalizePost = (post) => {
           : { ...item, url: normalizedUrl };
       });
     }
+    if (Array.isArray(postObj.comments)) {
+      postObj.comments = postObj.comments.filter(
+        (comment) =>
+          comment.isAuthorDeactivated !== true && comment.userId != null,
+      );
+      postObj.comments.forEach((comment) => {
+        delete comment.isAuthorDeactivated;
+      });
+      postObj.commentsCount = postObj.comments.length;
+    }
+    delete postObj.isAuthorDeactivated;
+    delete postObj.deactivatedLikes;
     return postObj;
   } catch (e) {
     return post;

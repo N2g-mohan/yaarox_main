@@ -55,12 +55,16 @@ export const createMediaStorage = ({
     }
 
     assertSafeStorageKey(storageKey);
+    const isVideoResource = resourceType === 'video' || resourceType === 'audio';
+    const uploadOptions = resourceType === 'audio'
+      ? { folder, eager: [] }
+      : { folder };
     const uploadResult = file?.buffer
-      ? (resourceType === 'video'
-        ? await videoBufferUploader(file.buffer, { folder })
+      ? (isVideoResource
+        ? await videoBufferUploader(file.buffer, uploadOptions)
         : await imageBufferUploader(file.buffer, { folder }))
-      : (resourceType === 'video'
-        ? await videoUploader(filePath, { folder })
+      : (isVideoResource
+        ? await videoUploader(filePath, uploadOptions)
         : await imageUploader(filePath, { folder }));
     const publicUrl = config.cdnEnabled && config.cdnBaseUrl
       ? buildCdnUrl(config.cdnBaseUrl, storageKey)
@@ -90,7 +94,7 @@ export const createMediaStorage = ({
 
   const remove = async ({ provider = 'local', storageKey, resourceType = 'image', filePath } = {}) => {
     if (provider === 'cloudinary' && storageKey && cloudinaryConfigured) {
-      return deleteFromCloudinary(storageKey, resourceType);
+      return deleteFromCloudinary(storageKey, resourceType === 'audio' ? 'video' : resourceType);
     }
     if (provider === 'local' && filePath) {
       await fs.unlink(filePath).catch(() => {});

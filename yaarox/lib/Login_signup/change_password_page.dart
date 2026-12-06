@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import '../Api_services/auth_service.dart';
 
 class ChangePasswordPage extends StatefulWidget {
@@ -9,14 +10,6 @@ class ChangePasswordPage extends StatefulWidget {
 }
 
 class _ChangePasswordPageState extends State<ChangePasswordPage> {
-  static const Color _background = Color(0xFF070A13);
-  static const Color _surface = Color(0xFF111625);
-  static const Color _surfaceSoft = Color(0xFF171D30);
-  static const Color _purple = Color(0xFF8B5CF6);
-  static const Color _purpleSoft = Color(0xFFA78BFA);
-  static const Color _textPrimary = Color(0xFFF8F8FC);
-  static const Color _textSecondary = Color(0xFFA7AEC0);
-  static const Color _border = Color(0xFF283046);
 
   final TextEditingController _currentPasswordController =
       TextEditingController();
@@ -84,28 +77,34 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: _surfaceSoft,
+        backgroundColor: AppColors.midnightSurfaceSoft,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
-          side: const BorderSide(color: _border),
+          side: const BorderSide(color: AppColors.midnightBorder),
         ),
         title: Text(
           title,
           style: const TextStyle(
-            color: _textPrimary,
+            color: AppColors.midnightTextPrimary,
             fontWeight: FontWeight.w800,
           ),
         ),
         content: Text(
           message,
-          style: const TextStyle(color: _textSecondary, height: 1.45),
+          style: const TextStyle(
+            color: AppColors.midnightTextSecondary,
+            height: 1.45,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text(
               'OK',
-              style: TextStyle(color: _purpleSoft, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: AppColors.midnightPurpleSoft,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -122,9 +121,9 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: _surface,
+        color: AppColors.midnightSurface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _border),
+        border: Border.all(color: AppColors.midnightBorder),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.24),
@@ -137,20 +136,27 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
         controller: controller,
         obscureText: obscureText,
         style: const TextStyle(
-          color: _textPrimary,
+          color: AppColors.midnightTextPrimary,
           fontSize: 14,
           fontWeight: FontWeight.w600,
         ),
-        cursorColor: _purpleSoft,
+        cursorColor: AppColors.midnightPurpleSoft,
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: const TextStyle(color: _textSecondary, fontSize: 13),
+          labelStyle: const TextStyle(
+            color: AppColors.midnightTextSecondary,
+            fontSize: 13,
+          ),
           floatingLabelStyle: const TextStyle(
-            color: _purpleSoft,
+            color: AppColors.midnightPurpleSoft,
             fontSize: 13,
             fontWeight: FontWeight.w700,
           ),
-          prefixIcon: Icon(prefixIcon, color: _purpleSoft, size: 21),
+          prefixIcon: Icon(
+            prefixIcon,
+            color: AppColors.midnightPurpleSoft,
+            size: 21,
+          ),
           suffixIcon: suffixIcon,
           filled: true,
           fillColor: Colors.transparent,
@@ -164,7 +170,10 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(18),
-            borderSide: const BorderSide(color: _purple, width: 1.3),
+            borderSide: const BorderSide(
+              color: AppColors.luxuryPurple,
+              width: 1.3,
+            ),
           ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(18),
@@ -178,7 +187,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: AppColors.midnightBackground,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -200,7 +209,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 const Text(
                   'Secure your account',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.midnightTextPrimary,
                     fontSize: 30,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.8,
@@ -210,7 +219,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 const Text(
                   'Change your password using your current password for verification.',
                   style: TextStyle(
-                    color: _textSecondary,
+                    color: AppColors.midnightTextSecondary,
                     fontSize: 13.5,
                     height: 1.5,
                   ),
@@ -219,9 +228,9 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: _surface.withValues(alpha: 0.90),
+                    color: AppColors.midnightSurface.withValues(alpha: 0.90),
                     borderRadius: BorderRadius.circular(26),
-                    border: Border.all(color: _border),
+                    border: Border.all(color: AppColors.midnightBorder),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.30),
@@ -242,7 +251,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                             _isCurrentPasswordVisible
                                 ? Icons.visibility_rounded
                                 : Icons.visibility_off_rounded,
-                            color: _textSecondary,
+                            color: AppColors.midnightTextSecondary,
                             size: 21,
                           ),
                           onPressed: () => setState(
@@ -262,7 +271,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                             _isNewPasswordVisible
                                 ? Icons.visibility_rounded
                                 : Icons.visibility_off_rounded,
-                            color: _textSecondary,
+                            color: AppColors.midnightTextSecondary,
                             size: 21,
                           ),
                           onPressed: () => setState(
@@ -282,7 +291,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                             _isConfirmPasswordVisible
                                 ? Icons.visibility_rounded
                                 : Icons.visibility_off_rounded,
-                            color: _textSecondary,
+                            color: AppColors.midnightTextSecondary,
                             size: 21,
                           ),
                           onPressed: () => setState(
@@ -300,7 +309,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                               ? null
                               : _submitChangePassword,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: _purple,
+                            backgroundColor: AppColors.luxuryPurple,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(17),
                             ),

@@ -21,9 +21,18 @@ const ChatMessageSchema = new mongoose.Schema(
     receiverId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      required: false,
       index: true,
     },
+    readBy: [{
+      userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+      readAt: { type: Date, default: Date.now },
+    }],
+    reactions: [{
+      userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+      emoji: { type: String, required: true, maxlength: 16 },
+    }],
+    replyTo: { type: mongoose.Schema.Types.ObjectId, ref: 'ChatMessage', default: null },
     content: {
       type: String,
       default: '',
@@ -63,6 +72,8 @@ const ChatMessageSchema = new mongoose.Schema(
 ChatMessageSchema.index({ conversationId: 1, createdAt: -1 });
 ChatMessageSchema.index({ conversationId: 1, senderId: 1 });
 ChatMessageSchema.index({ conversationId: 1, receiverId: 1, isRead: 1 });
+ChatMessageSchema.index({ receiverId: 1, isRead: 1, createdAt: 1 });
+ChatMessageSchema.index({ conversationId: 1, 'readBy.userId': 1 });
 ChatMessageSchema.index({ conversationId: 1, clientMessageId: 1 }, { unique: true, sparse: true });
 
 ChatMessageSchema.pre('validate', function validateChatMessage(next) {

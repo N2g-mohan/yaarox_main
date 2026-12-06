@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:video_player/video_player.dart';
 import '../../Api_services/story_service.dart';
@@ -30,10 +31,10 @@ class _StoryUploadPageState extends State<StoryUploadPage> {
   int _expiryHours = 24;
   final TextEditingController _textController = TextEditingController();
 
-  static const _background = Color(0xFF080A12);
-  static const _surface = Color(0xFF15182A);
-  static const _purple = Color(0xFF8B5CF6);
-  static const _pink = Color(0xFFE85AC8);
+  static const _background = AppColors.storyUploadBackgroundDeepBlack;
+  static const _surface = AppColors.storyUploadSurfaceDarkBlue;
+  static const _purple = AppColors.luxuryPurple;
+  static const _pink = AppColors.storyUploadAccentPurple;
 
   @override
   void initState() {
@@ -674,10 +675,10 @@ class StoryMediaPickerPage extends StatefulWidget {
 }
 
 class _StoryMediaPickerPageState extends State<StoryMediaPickerPage> {
-  final Color _background = const Color(0xFF080A12);
-  final Color _surface = const Color(0xFF15182A);
-  final Color _purple = const Color(0xFF8B5CF6);
-  final Color _pink = const Color(0xFFE85AC8);
+  final Color _background = AppColors.storyUploadBackgroundDeepBlack;
+  final Color _surface = AppColors.storyUploadSurfaceDarkBlue;
+  final Color _purple = AppColors.luxuryPurple;
+  final Color _pink = AppColors.storyUploadAccentPurple;
 
   bool _loading = true;
   List<AssetEntity> _assets = const [];
@@ -784,7 +785,7 @@ class _StoryMediaPickerPageState extends State<StoryMediaPickerPage> {
               child: _loading
                   ? const Center(
                       child: CircularProgressIndicator(
-                        color: Color(0xFF8B5CF6),
+                        color: AppColors.luxuryPurple,
                       ),
                     )
                   : GridView.builder(

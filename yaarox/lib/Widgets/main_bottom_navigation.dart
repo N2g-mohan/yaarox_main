@@ -1,6 +1,11 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-class MainBottomNavigation extends StatelessWidget {
+import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
+import '../Api_services/message_service.dart';
+import 'unread_message_indicator.dart';
+
+class MainBottomNavigation extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
@@ -10,13 +15,18 @@ class MainBottomNavigation extends StatelessWidget {
     required this.onTap,
   });
 
-  static const _surface = Color(0xFF12141E);
-  static const _border = Color(0xFF252836);
-  static const _purple = Color(0xFF7557F6);
-  static const _purpleLight = Color(0xFFA58DFF);
-  static const _text = Color(0xFFF5F6FA);
-  static const _muted = Color(0xFF747A88);
-  static const _pink = Color(0xFFF05AB9);
+  @override
+  State<MainBottomNavigation> createState() => _MainBottomNavigationState();
+}
+
+class _MainBottomNavigationState extends State<MainBottomNavigation> {
+  static const _surface = AppColors.homeLuxuryCard;
+  static const _border = AppColors.homeLuxuryCardBorder;
+  static const _purple = AppColors.homeLuxuryPurple;
+  static const _purpleLight = AppColors.homeLuxuryPurpleLight;
+  static const _text = AppColors.homeLuxuryTextPrimary;
+  static const _muted = AppColors.navigationAccentBlue;
+  static const _pink = AppColors.homeLuxuryPink;
 
   static const _items = [
     (Icons.home_outlined, Icons.home_rounded, 'Home'),
@@ -25,6 +35,14 @@ class MainBottomNavigation extends StatelessWidget {
     (Icons.group_outlined, Icons.group_rounded, 'Friends'),
     (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Message'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final messageService = MessageService();
+    unawaited(messageService.refreshUnreadMessageCount());
+    messageService.startUnreadMessageEventStream();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,10 +69,10 @@ class MainBottomNavigation extends StatelessWidget {
             if (index == 2) return Expanded(child: _buildUploadButton());
 
             final item = _items[index];
-            final selected = index == currentIndex;
+            final selected = index == widget.currentIndex;
             return Expanded(
               child: GestureDetector(
-                onTap: () => onTap(index),
+                onTap: () => widget.onTap(index),
                 behavior: HitTestBehavior.opaque,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -69,11 +87,38 @@ class MainBottomNavigation extends StatelessWidget {
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(
-                        selected ? item.$2 : item.$1,
-                        size: selected ? 21 : 20,
-                        color: selected ? _purpleLight : _muted,
-                      ),
+                      child: index == 4
+                          ? ValueListenableBuilder<int>(
+                              valueListenable:
+                                  MessageService.unreadMessageCount,
+                              builder: (context, unreadCount, child) {
+                                return Stack(
+                                  clipBehavior: Clip.none,
+                                  alignment: Alignment.center,
+                                  children: [
+                                    Icon(
+                                      selected ? item.$2 : item.$1,
+                                      size: selected ? 21 : 20,
+                                      color: selected ? _purpleLight : _muted,
+                                    ),
+                                    if (unreadCount > 0)
+                                      Positioned(
+                                        top: -3,
+                                        right: -5,
+                                        child: const UnreadMessageIndicator(
+                                          isVisible: true,
+                                          borderColor: _surface,
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            )
+                          : Icon(
+                              selected ? item.$2 : item.$1,
+                              size: selected ? 21 : 20,
+                              color: selected ? _purpleLight : _muted,
+                            ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -98,7 +143,7 @@ class MainBottomNavigation extends StatelessWidget {
 
   Widget _buildUploadButton() {
     return GestureDetector(
-      onTap: () => onTap(2),
+      onTap: () => widget.onTap(2),
       behavior: HitTestBehavior.opaque,
       child: SizedBox(
         height: 64,

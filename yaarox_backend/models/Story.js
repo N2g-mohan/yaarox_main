@@ -8,6 +8,11 @@ const StorySchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    isAuthorDeactivated: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     mediaUrl: {
       type: String,
       required: true,
@@ -47,6 +52,10 @@ const StorySchema = new mongoose.Schema(
           ref: 'User',
           required: true,
         },
+        isAuthorDeactivated: {
+          type: Boolean,
+          default: false,
+        },
         text: {
           type: String,
           required: true,
@@ -63,6 +72,8 @@ const StorySchema = new mongoose.Schema(
     dislikes: { type: Number, default: 0 },
     likedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     dislikedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    deactivatedLikes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    deactivatedDislikes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     shares: { type: Number, default: 0 },
     expiresAt: {
       type: Date,

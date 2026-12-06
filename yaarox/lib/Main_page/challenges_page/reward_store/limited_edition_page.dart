@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class LimitedEditionPage extends StatelessWidget {
   final int userCoins;
@@ -12,41 +13,41 @@ class LimitedEditionPage extends StatelessWidget {
         'coins': 18000,
         'icon': Icons.checkroom_rounded,
         'isLimited': true,
-        'color': Color(0xFFFFD54F),
+        'color': AppColors.challengeCategoriesIconLightGold,
       },
       {
         'name': 'Yaarox Limited\nJacket',
         'coins': 25000,
         'icon': Icons.dry_cleaning_rounded,
         'isLimited': true,
-        'color': Color(0xFFFFD54F),
+        'color': AppColors.challengeCategoriesIconLightGold,
       },
       {
         'name': 'Yaarox Sneaker',
         'coins': 28000,
         'icon': Icons.directions_run_rounded,
         'isLimited': true,
-        'color': Color(0xFFFFD54F),
+        'color': AppColors.challengeCategoriesIconLightGold,
       },
       {
         'name': 'Yaarox Duffel Bag',
         'coins': 20000,
         'icon': Icons.luggage_rounded,
         'isLimited': true,
-        'color': Color(0xFFFFD54F),
+        'color': AppColors.challengeCategoriesIconLightGold,
       },
       {
         'name': 'Yaarox Limited Box',
         'coins': 35000,
         'icon': Icons.inventory_2_rounded,
         'isLimited': true,
-        'color': Color(0xFFFFD54F),
+        'color': AppColors.challengeCategoriesIconLightGold,
         'isWide': true,
       },
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0E),
+      backgroundColor: AppColors.storyViewerAccentDeepBlack,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -96,7 +97,7 @@ class LimitedEditionPage extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFF241E0A), Color(0xFF090A0E)],
+          colors: [AppColors.limitedRewardsGradientDarkGold, AppColors.storyViewerAccentDeepBlack],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -128,7 +129,7 @@ class LimitedEditionPage extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border:
-                      Border.all(color: const Color(0xFF2C3044), width: 1.5),
+                      Border.all(color: AppColors.rewardCategoriesBorderMutedBlue, width: 1.5),
                   image: const DecorationImage(
                     image: NetworkImage(
                       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200&auto=format&fit=crop',
@@ -147,21 +148,21 @@ class LimitedEditionPage extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF241E0A),
+                  color: AppColors.limitedRewardsGradientDarkGold,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                      color: const Color(0xFFFFD54F).withValues(alpha: 0.5),
+                      color: AppColors.challengeCategoriesIconLightGold.withValues(alpha: 0.5),
                       width: 1),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFFFD54F).withValues(alpha: 0.25),
+                      color: AppColors.challengeCategoriesIconLightGold.withValues(alpha: 0.25),
                       blurRadius: 14,
                       spreadRadius: 2,
                     ),
                   ],
                 ),
                 child: const Icon(Icons.stars_rounded,
-                    color: Color(0xFFFFD54F), size: 26),
+                    color: AppColors.challengeCategoriesIconLightGold, size: 26),
               ),
               const SizedBox(width: 14),
               Column(
@@ -178,7 +179,7 @@ class LimitedEditionPage extends StatelessWidget {
                   const Text(
                     '10,000+ Coins',
                     style: TextStyle(
-                      color: Color(0xFFFFD54F),
+                      color: AppColors.challengeCategoriesIconLightGold,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -205,9 +206,9 @@ class LimitedEditionPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFF14161F),
+        color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF232636), width: 1),
+        border: Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade3, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -218,12 +219,12 @@ class LimitedEditionPage extends StatelessWidget {
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
               ),
             ),
             child: const Center(
               child: Icon(Icons.star_rounded,
-                  color: Color(0xFF5D4037), size: 13),
+                  color: AppColors.socialCategoryBadgeBackgroundMutedRed, size: 13),
             ),
           ),
           const SizedBox(width: 6),
@@ -248,7 +249,7 @@ class LimitedEditionPage extends StatelessWidget {
       children: [
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF12100A),
+            color: AppColors.limitedRewardsAccentDeepBlack,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: color.withValues(alpha: 0.2),
@@ -322,19 +323,19 @@ class LimitedEditionPage extends StatelessWidget {
                           decoration: const BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: LinearGradient(
-                              colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                              colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
                             ),
                           ),
                           child: const Center(
                             child: Icon(Icons.star_rounded,
-                                color: Color(0xFF5D4037), size: 10),
+                                color: AppColors.socialCategoryBadgeBackgroundMutedRed, size: 10),
                           ),
                         ),
                         const SizedBox(width: 4),
                         Text(
                           '$coins',
                           style: const TextStyle(
-                            color: Color(0xFFFFD54F),
+                            color: AppColors.challengeCategoriesIconLightGold,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
@@ -357,7 +358,7 @@ class LimitedEditionPage extends StatelessWidget {
                   const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF7C4DFF), Color(0xFF9333EA)],
+                  colors: [AppColors.challengeAccentPurple, AppColors.rewardCategoriesGradientIndigo],
                 ),
                 borderRadius: BorderRadius.circular(6),
               ),
@@ -385,7 +386,7 @@ class LimitedEditionPage extends StatelessWidget {
         Container(
           height: 140,
           decoration: BoxDecoration(
-            color: const Color(0xFF12100A),
+            color: AppColors.limitedRewardsAccentDeepBlack,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: color.withValues(alpha: 0.2),
@@ -460,21 +461,21 @@ class LimitedEditionPage extends StatelessWidget {
                               shape: BoxShape.circle,
                               gradient: LinearGradient(
                                 colors: [
-                                  Color(0xFFFFD54F),
-                                  Color(0xFFFF8F00)
+                                  AppColors.challengeCategoriesIconLightGold,
+                                  AppColors.rewardCategoriesGradientOrange
                                 ],
                               ),
                             ),
                             child: const Center(
                               child: Icon(Icons.star_rounded,
-                                  color: Color(0xFF5D4037), size: 11),
+                                  color: AppColors.socialCategoryBadgeBackgroundMutedRed, size: 11),
                             ),
                           ),
                           const SizedBox(width: 5),
                           Text(
                             '$coins',
                             style: const TextStyle(
-                              color: Color(0xFFFFD54F),
+                              color: AppColors.challengeCategoriesIconLightGold,
                               fontSize: 14,
                               fontWeight: FontWeight.w800,
                             ),
@@ -487,7 +488,7 @@ class LimitedEditionPage extends StatelessWidget {
                             horizontal: 14, vertical: 8),
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
-                            colors: [Color(0xFF7C4DFF), Color(0xFF9333EA)],
+                            colors: [AppColors.challengeAccentPurple, AppColors.rewardCategoriesGradientIndigo],
                           ),
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -516,7 +517,7 @@ class LimitedEditionPage extends StatelessWidget {
                 const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF7C4DFF), Color(0xFF9333EA)],
+                colors: [AppColors.challengeAccentPurple, AppColors.rewardCategoriesGradientIndigo],
               ),
               borderRadius: BorderRadius.circular(6),
             ),
@@ -537,8 +538,8 @@ class LimitedEditionPage extends StatelessWidget {
   Widget _buildBottomNav(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF090A0E),
-        border: Border(top: BorderSide(color: Color(0xFF161822), width: 1)),
+        color: AppColors.storyViewerAccentDeepBlack,
+        border: Border(top: BorderSide(color: AppColors.rewardCategoriesBorderDarkCharcoalShade1, width: 1)),
       ),
       padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: Row(
@@ -560,7 +561,7 @@ class LimitedEditionPage extends StatelessWidget {
   Widget _buildNavItem(IconData icon, String label, bool isActive,
       {VoidCallback? onTap}) {
     final color =
-        isActive ? const Color(0xFF8B5CF6) : const Color(0xFF727485);
+        isActive ? AppColors.luxuryPurple : AppColors.challengeCategoriesIconBlue;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -587,10 +588,10 @@ class LimitedEditionPage extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const LinearGradient(
-            colors: [Color(0xFF6C38FF), Color(0xFF9333EA)]),
+            colors: [AppColors.sevenDayChallengeAccentIndigo, AppColors.rewardCategoriesGradientIndigo]),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF7C4DFF).withValues(alpha: 0.4),
+            color: AppColors.challengeAccentPurple.withValues(alpha: 0.4),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),

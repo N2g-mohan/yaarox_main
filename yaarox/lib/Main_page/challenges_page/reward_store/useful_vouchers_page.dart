@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class UsefulVouchersPage extends StatelessWidget {
   final int userCoins;
@@ -11,48 +12,48 @@ class UsefulVouchersPage extends StatelessWidget {
         'name': '₹100 Voucher',
         'brand': 'Amazon',
         'brandIcon': Icons.shopping_bag_rounded,
-        'brandColor': Color(0xFFFF9900),
+        'brandColor': AppColors.usefulVouchersAmazonBrandOrange,
         'coins': 3000,
       },
       {
         'name': '₹250 Voucher',
         'brand': 'Amazon',
         'brandIcon': Icons.shopping_bag_rounded,
-        'brandColor': Color(0xFFFF9900),
+        'brandColor': AppColors.usefulVouchersAmazonBrandOrange,
         'coins': 5000,
       },
       {
         'name': '₹500 Voucher',
         'brand': 'Flipkart',
         'brandIcon': Icons.store_rounded,
-        'brandColor': Color(0xFF2874F0),
+        'brandColor': AppColors.usefulVouchersFlipkartBrandBlue,
         'coins': 9000,
       },
       {
         'name': 'Zomato Voucher',
         'brand': 'Zomato',
         'brandIcon': Icons.delivery_dining_rounded,
-        'brandColor': Color(0xFFE23744),
+        'brandColor': AppColors.usefulVouchersZomatoBrandRed,
         'coins': 5000,
       },
       {
         'name': 'Swiggy Voucher',
         'brand': 'Swiggy',
         'brandIcon': Icons.fastfood_rounded,
-        'brandColor': Color(0xFFFC8019),
+        'brandColor': AppColors.usefulVouchersSwiggyBrandOrange,
         'coins': 5000,
       },
       {
         'name': 'Spotify Premium\n1 Month',
         'brand': 'Spotify',
         'brandIcon': Icons.music_note_rounded,
-        'brandColor': Color(0xFF1DB954),
+        'brandColor': AppColors.usefulVouchersSpotifyBrandGreen,
         'coins': 6000,
       },
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF090A0E),
+      backgroundColor: AppColors.storyViewerAccentDeepBlack,
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -118,10 +119,10 @@ class UsefulVouchersPage extends StatelessWidget {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF14161F),
+                    color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
                     shape: BoxShape.circle,
                     border:
-                        Border.all(color: const Color(0xFF232636), width: 1),
+                        Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade3, width: 1),
                   ),
                   child: const Icon(Icons.arrow_back_ios_rounded,
                       color: Colors.white, size: 16),
@@ -136,7 +137,7 @@ class UsefulVouchersPage extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border:
-                      Border.all(color: const Color(0xFF2C3044), width: 1.5),
+                      Border.all(color: AppColors.rewardCategoriesBorderMutedBlue, width: 1.5),
                   image: const DecorationImage(
                     image: NetworkImage(
                       'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200&auto=format&fit=crop',
@@ -153,14 +154,14 @@ class UsefulVouchersPage extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0D1524),
+                  color: AppColors.usefulVouchersAccentDeepBlueShade1,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                      color: const Color(0xFF2196F3).withValues(alpha: 0.5),
+                      color: AppColors.rewardCategoriesAccentBlue.withValues(alpha: 0.5),
                       width: 1),
                 ),
                 child: const Icon(Icons.confirmation_number_rounded,
-                    color: Color(0xFF2196F3), size: 26),
+                    color: AppColors.rewardCategoriesAccentBlue, size: 26),
               ),
               const SizedBox(width: 14),
               Column(
@@ -177,7 +178,7 @@ class UsefulVouchersPage extends StatelessWidget {
                   const Text(
                     '2,500 – 10,000 Coins',
                     style: TextStyle(
-                      color: Color(0xFF2196F3),
+                      color: AppColors.rewardCategoriesAccentBlue,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -204,9 +205,9 @@ class UsefulVouchersPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFF14161F),
+        color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF232636), width: 1),
+        border: Border.all(color: AppColors.challengeCategoriesBorderDarkBlueShade3, width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -217,12 +218,12 @@ class UsefulVouchersPage extends StatelessWidget {
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
               gradient: LinearGradient(
-                colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
               ),
             ),
             child: const Center(
               child: Icon(Icons.star_rounded,
-                  color: Color(0xFF5D4037), size: 13),
+                  color: AppColors.socialCategoryBadgeBackgroundMutedRed, size: 13),
             ),
           ),
           const SizedBox(width: 6),
@@ -248,7 +249,7 @@ class UsefulVouchersPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0E1020),
+        color: AppColors.usefulVouchersAccentDeepBlueShade2,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: brandColor.withValues(alpha: 0.2),
@@ -293,19 +294,19 @@ class UsefulVouchersPage extends StatelessWidget {
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                    colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
                   ),
                 ),
                 child: const Center(
                   child: Icon(Icons.star_rounded,
-                      color: Color(0xFF5D4037), size: 9),
+                      color: AppColors.socialCategoryBadgeBackgroundMutedRed, size: 9),
                 ),
               ),
               const SizedBox(width: 4),
               Text(
                 '$coins',
                 style: const TextStyle(
-                  color: Color(0xFFFFD54F),
+                  color: AppColors.challengeCategoriesIconLightGold,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -322,10 +323,10 @@ class UsefulVouchersPage extends StatelessWidget {
                 decoration: BoxDecoration(
                   gradient: canAfford
                       ? const LinearGradient(
-                          colors: [Color(0xFF7C4DFF), Color(0xFF9333EA)],
+                          colors: [AppColors.challengeAccentPurple, AppColors.rewardCategoriesGradientIndigo],
                         )
                       : null,
-                  color: canAfford ? null : const Color(0xFF1A1D2E),
+                  color: canAfford ? null : AppColors.usefulVouchersAccentDarkBlueShade1,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Center(
@@ -333,7 +334,7 @@ class UsefulVouchersPage extends StatelessWidget {
                     'Redeem',
                     style: TextStyle(
                       color:
-                          canAfford ? Colors.white : const Color(0xFF4A4D60),
+                          canAfford ? Colors.white : AppColors.usefulVouchersAccentMutedBlue,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
@@ -350,7 +351,7 @@ class UsefulVouchersPage extends StatelessWidget {
   void _showRedeemDialog(BuildContext context, Map<String, dynamic> voucher) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF12141D),
+      backgroundColor: AppColors.challengeCategoriesAccentDeepCharcoalShade2,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -363,7 +364,7 @@ class UsefulVouchersPage extends StatelessWidget {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFF2A2D3E),
+                color: AppColors.usefulVouchersAccentDarkBlueShade2,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -395,7 +396,7 @@ class UsefulVouchersPage extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1A1D2E),
+                        color: AppColors.usefulVouchersAccentDarkBlueShade1,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: const Center(
@@ -413,7 +414,7 @@ class UsefulVouchersPage extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [Color(0xFF7C4DFF), Color(0xFF9333EA)],
+                        colors: [AppColors.challengeAccentPurple, AppColors.rewardCategoriesGradientIndigo],
                       ),
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -437,8 +438,8 @@ class UsefulVouchersPage extends StatelessWidget {
   Widget _buildBottomNav(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF090A0E),
-        border: Border(top: BorderSide(color: Color(0xFF161822), width: 1)),
+        color: AppColors.storyViewerAccentDeepBlack,
+        border: Border(top: BorderSide(color: AppColors.rewardCategoriesBorderDarkCharcoalShade1, width: 1)),
       ),
       padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: Row(
@@ -460,7 +461,7 @@ class UsefulVouchersPage extends StatelessWidget {
   Widget _buildNavItem(IconData icon, String label, bool isActive,
       {VoidCallback? onTap}) {
     final color =
-        isActive ? const Color(0xFF8B5CF6) : const Color(0xFF727485);
+        isActive ? AppColors.luxuryPurple : AppColors.challengeCategoriesIconBlue;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -487,10 +488,10 @@ class UsefulVouchersPage extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const LinearGradient(
-            colors: [Color(0xFF6C38FF), Color(0xFF9333EA)]),
+            colors: [AppColors.sevenDayChallengeAccentIndigo, AppColors.rewardCategoriesGradientIndigo]),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF7C4DFF).withValues(alpha: 0.4),
+            color: AppColors.challengeAccentPurple.withValues(alpha: 0.4),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),

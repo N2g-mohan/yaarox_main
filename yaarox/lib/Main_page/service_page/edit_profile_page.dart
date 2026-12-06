@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import '../../Api_services/auth_service.dart';
 
 class EditProfilePage extends StatefulWidget {
@@ -20,15 +21,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   bool _isLoading = false;
   final AuthService authService = AuthService();
-
-  static const Color _background = Color(0xFF07090F);
-  static const Color _surface = Color(0xFF11141D);
-  static const Color _surfaceLight = Color(0xFF181C27);
-  static const Color _primaryGold = Color(0xFFD9B66F);
-  static const Color _lightGold = Color(0xFFF4D99B);
-  static const Color _textPrimary = Color(0xFFF5F3EE);
-  static const Color _textSecondary = Color(0xFFA9ADBA);
-  static const Color _borderColor = Color(0xFF2A2E3A);
 
   @override
   void initState() {
@@ -118,7 +110,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final double bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: AppColors.darkGoldBackground,
       resizeToAvoidBottomInset: true,
       body: Stack(
         children: [
@@ -191,10 +183,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(
-                      color: _surface.withValues(alpha: 0.88),
+                      color: AppColors.darkGoldSurface.withValues(alpha: 0.88),
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: _primaryGold.withValues(alpha: 0.18),
+                        color: AppColors.darkGoldGold.withValues(alpha: 0.18),
                       ),
                       boxShadow: [
                         BoxShadow(
@@ -206,7 +198,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     ),
                     child: const Icon(
                       Icons.arrow_back_ios_new_rounded,
-                      color: _textPrimary,
+                      color: AppColors.darkGoldTextPrimaryAlt,
                       size: 19,
                     ),
                   ),
@@ -220,7 +212,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 Text(
                   'EDIT PROFILE',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimaryAlt,
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.7,
@@ -237,15 +229,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  color: _surface.withValues(alpha: 0.55),
+                  color: AppColors.darkGoldSurface.withValues(alpha: 0.55),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: _borderColor.withValues(alpha: 0.65),
+                    color: AppColors.darkGoldBorderAlt.withValues(alpha: 0.65),
                   ),
                 ),
                 child: const Icon(
                   Icons.manage_accounts_rounded,
-                  color: _primaryGold,
+                  color: AppColors.darkGoldGold,
                   size: 21,
                 ),
               ),
@@ -263,14 +255,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            _surfaceLight.withValues(alpha: 0.96),
-            _surface.withValues(alpha: 0.94),
+            AppColors.darkGoldSurfaceLight.withValues(alpha: 0.96),
+            AppColors.darkGoldSurface.withValues(alpha: 0.94),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: _primaryGold.withValues(alpha: 0.18)),
+        border: Border.all(
+          color: AppColors.darkGoldGold.withValues(alpha: 0.18),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.30),
@@ -278,7 +272,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             offset: const Offset(0, 16),
           ),
           BoxShadow(
-            color: _primaryGold.withValues(alpha: 0.035),
+            color: AppColors.darkGoldGold.withValues(alpha: 0.035),
             blurRadius: 28,
             spreadRadius: 2,
           ),
@@ -292,14 +286,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
             height: 60,
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [_lightGold, _primaryGold.withValues(alpha: 0.82)],
+                colors: [
+                  AppColors.darkGoldGoldLight,
+                  AppColors.darkGoldGold.withValues(alpha: 0.82),
+                ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(21),
               boxShadow: [
                 BoxShadow(
-                  color: _primaryGold.withValues(alpha: 0.24),
+                  color: AppColors.darkGoldGold.withValues(alpha: 0.24),
                   blurRadius: 24,
                   offset: const Offset(0, 10),
                 ),
@@ -307,7 +304,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             ),
             child: const Icon(
               Icons.person_outline_rounded,
-              color: Color(0xFF17130B),
+              color: AppColors.cameraControlsIconDeepBlack,
               size: 29,
             ),
           ),
@@ -319,7 +316,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 Text(
                   'Personal information',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimaryAlt,
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
                     height: 1.2,
@@ -329,7 +326,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 Text(
                   'Keep your profile polished and let people know more about you.',
                   style: TextStyle(
-                    color: _textSecondary,
+                    color: AppColors.darkGoldTextSecondary,
                     fontSize: 13,
                     fontWeight: FontWeight.w400,
                     height: 1.5,
@@ -348,9 +345,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 24),
       decoration: BoxDecoration(
-        color: _surface.withValues(alpha: 0.94),
+        color: AppColors.darkGoldSurface.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: _borderColor.withValues(alpha: 0.78)),
+        border: Border.all(
+          color: AppColors.darkGoldBorderAlt.withValues(alpha: 0.78),
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.28),
@@ -435,11 +434,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: _primaryGold.withValues(alpha: 0.10),
+                color: AppColors.darkGoldGold.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: _primaryGold.withValues(alpha: 0.16)),
+                border: Border.all(
+                  color: AppColors.darkGoldGold.withValues(alpha: 0.16),
+                ),
               ),
-              child: Icon(icon, color: _primaryGold, size: 18),
+              child: Icon(icon, color: AppColors.darkGoldGold, size: 18),
             ),
             const SizedBox(width: 11),
             Expanded(
@@ -449,7 +450,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   Text(
                     label,
                     style: const TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.darkGoldTextPrimaryAlt,
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.1,
@@ -459,7 +460,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   Text(
                     description,
                     style: TextStyle(
-                      color: _textSecondary.withValues(alpha: 0.78),
+                      color: AppColors.darkGoldTextSecondary.withValues(
+                        alpha: 0.78,
+                      ),
                       fontSize: 11.5,
                       fontWeight: FontWeight.w400,
                     ),
@@ -478,10 +481,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
           textInputAction: textInputAction,
           keyboardType: keyboardType,
           textCapitalization: textCapitalization,
-          cursorColor: _primaryGold,
+          cursorColor: AppColors.darkGoldGold,
           cursorRadius: const Radius.circular(10),
           style: const TextStyle(
-            color: _textPrimary,
+            color: AppColors.darkGoldTextPrimaryAlt,
             fontSize: 14.5,
             fontWeight: FontWeight.w500,
             height: 1.4,
@@ -489,17 +492,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
           decoration: InputDecoration(
             hintText: hintText,
             hintStyle: TextStyle(
-              color: _textSecondary.withValues(alpha: 0.55),
+              color: AppColors.darkGoldTextSecondary.withValues(alpha: 0.55),
               fontSize: 14,
               fontWeight: FontWeight.w400,
             ),
             counterStyle: TextStyle(
-              color: _textSecondary.withValues(alpha: 0.70),
+              color: AppColors.darkGoldTextSecondary.withValues(alpha: 0.70),
               fontSize: 11,
               fontWeight: FontWeight.w500,
             ),
             filled: true,
-            fillColor: _background.withValues(alpha: 0.58),
+            fillColor: AppColors.darkGoldBackground.withValues(alpha: 0.58),
             contentPadding: EdgeInsets.symmetric(
               horizontal: 17,
               vertical: isMultiline ? 17 : 16,
@@ -507,29 +510,35 @@ class _EditProfilePageState extends State<EditProfilePage> {
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(17),
               borderSide: BorderSide(
-                color: _borderColor.withValues(alpha: 0.92),
+                color: AppColors.darkGoldBorderAlt.withValues(alpha: 0.92),
                 width: 1,
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(17),
-              borderSide: const BorderSide(color: _primaryGold, width: 1.35),
+              borderSide: const BorderSide(
+                color: AppColors.darkGoldGold,
+                width: 1.35,
+              ),
             ),
             disabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(17),
               borderSide: BorderSide(
-                color: _borderColor.withValues(alpha: 0.45),
+                color: AppColors.darkGoldBorderAlt.withValues(alpha: 0.45),
                 width: 1,
               ),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(17),
-              borderSide: const BorderSide(color: Color(0xFFE97878), width: 1),
+              borderSide: const BorderSide(
+                color: AppColors.editProfileBorderRed,
+                width: 1,
+              ),
             ),
             focusedErrorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(17),
               borderSide: const BorderSide(
-                color: Color(0xFFE97878),
+                color: AppColors.editProfileBorderRed,
                 width: 1.35,
               ),
             ),
@@ -549,13 +558,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: _primaryGold.withValues(alpha: 0.10),
+                color: AppColors.darkGoldGold.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: _primaryGold.withValues(alpha: 0.16)),
+                border: Border.all(
+                  color: AppColors.darkGoldGold.withValues(alpha: 0.16),
+                ),
               ),
               child: const Icon(
                 Icons.wc_rounded,
-                color: _primaryGold,
+                color: AppColors.darkGoldGold,
                 size: 18,
               ),
             ),
@@ -567,7 +578,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   Text(
                     'Gender',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.darkGoldTextPrimaryAlt,
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.1,
@@ -577,7 +588,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   Text(
                     'Optional detail for your profile',
                     style: TextStyle(
-                      color: _textSecondary,
+                      color: AppColors.darkGoldTextSecondary,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w400,
                     ),
@@ -594,12 +605,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
           decoration: InputDecoration(
             hintText: 'Select gender',
             hintStyle: TextStyle(
-              color: _textSecondary.withValues(alpha: 0.55),
+              color: AppColors.darkGoldTextSecondary.withValues(alpha: 0.55),
               fontSize: 14,
               fontWeight: FontWeight.w400,
             ),
             filled: true,
-            fillColor: _background.withValues(alpha: 0.58),
+            fillColor: AppColors.darkGoldBackground.withValues(alpha: 0.58),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 17,
               vertical: 16,
@@ -607,22 +618,25 @@ class _EditProfilePageState extends State<EditProfilePage> {
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(17),
               borderSide: BorderSide(
-                color: _borderColor.withValues(alpha: 0.92),
+                color: AppColors.darkGoldBorderAlt.withValues(alpha: 0.92),
                 width: 1,
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(17),
-              borderSide: const BorderSide(color: _primaryGold, width: 1.35),
+              borderSide: const BorderSide(
+                color: AppColors.darkGoldGold,
+                width: 1.35,
+              ),
             ),
           ),
-          dropdownColor: _surfaceLight,
+          dropdownColor: AppColors.darkGoldSurfaceLight,
           style: const TextStyle(
-            color: _textPrimary,
+            color: AppColors.darkGoldTextPrimaryAlt,
             fontSize: 14.5,
             fontWeight: FontWeight.w500,
           ),
-          iconEnabledColor: _primaryGold,
+          iconEnabledColor: AppColors.darkGoldGold,
           items: const [
             DropdownMenuItem(value: 'Male', child: Text('Male')),
             DropdownMenuItem(value: 'Female', child: Text('Female')),
@@ -652,13 +666,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: _primaryGold.withValues(alpha: 0.10),
+                color: AppColors.darkGoldGold.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: _primaryGold.withValues(alpha: 0.16)),
+                border: Border.all(
+                  color: AppColors.darkGoldGold.withValues(alpha: 0.16),
+                ),
               ),
               child: const Icon(
                 Icons.cake_rounded,
-                color: _primaryGold,
+                color: AppColors.darkGoldGold,
                 size: 18,
               ),
             ),
@@ -670,7 +686,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   Text(
                     'Date of birth',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.darkGoldTextPrimaryAlt,
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.1,
@@ -680,7 +696,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                   Text(
                     'Optional detail kept private in your profile',
                     style: TextStyle(
-                      color: _textSecondary,
+                      color: AppColors.darkGoldTextSecondary,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w400,
                     ),
@@ -695,9 +711,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
           controller: _dobController,
           readOnly: true,
           enabled: !_isLoading,
-          cursorColor: _primaryGold,
+          cursorColor: AppColors.darkGoldGold,
           style: const TextStyle(
-            color: _textPrimary,
+            color: AppColors.darkGoldTextPrimaryAlt,
             fontSize: 14.5,
             fontWeight: FontWeight.w500,
             height: 1.4,
@@ -705,12 +721,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
           decoration: InputDecoration(
             hintText: 'Select date of birth',
             hintStyle: TextStyle(
-              color: _textSecondary.withValues(alpha: 0.55),
+              color: AppColors.darkGoldTextSecondary.withValues(alpha: 0.55),
               fontSize: 14,
               fontWeight: FontWeight.w400,
             ),
             filled: true,
-            fillColor: _background.withValues(alpha: 0.58),
+            fillColor: AppColors.darkGoldBackground.withValues(alpha: 0.58),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 17,
               vertical: 16,
@@ -718,19 +734,22 @@ class _EditProfilePageState extends State<EditProfilePage> {
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(17),
               borderSide: BorderSide(
-                color: _borderColor.withValues(alpha: 0.92),
+                color: AppColors.darkGoldBorderAlt.withValues(alpha: 0.92),
                 width: 1,
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(17),
-              borderSide: const BorderSide(color: _primaryGold, width: 1.35),
+              borderSide: const BorderSide(
+                color: AppColors.darkGoldGold,
+                width: 1.35,
+              ),
             ),
             suffixIcon: IconButton(
               onPressed: _isLoading ? null : _pickDateOfBirth,
               icon: const Icon(
                 Icons.calendar_today_rounded,
-                color: _primaryGold,
+                color: AppColors.darkGoldGold,
               ),
             ),
           ),
@@ -750,13 +769,13 @@ class _EditProfilePageState extends State<EditProfilePage> {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: const ColorScheme.dark(
-              primary: _EditProfilePageState._primaryGold,
-              onPrimary: Color(0xFF17130B),
-              surface: _EditProfilePageState._surface,
-              onSurface: _EditProfilePageState._textPrimary,
+              primary: AppColors.darkGoldGold,
+              onPrimary: AppColors.cameraControlsIconDeepBlack,
+              surface: AppColors.darkGoldSurface,
+              onSurface: AppColors.darkGoldTextPrimaryAlt,
             ),
             dialogTheme: const DialogThemeData(
-              backgroundColor: _EditProfilePageState._surface,
+              backgroundColor: AppColors.darkGoldSurface,
             ),
           ),
           child: child!,
@@ -779,7 +798,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         gradient: LinearGradient(
           colors: [
             Colors.transparent,
-            _borderColor.withValues(alpha: 0.90),
+            AppColors.darkGoldBorderAlt.withValues(alpha: 0.90),
             Colors.transparent,
           ],
         ),
@@ -794,14 +813,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            _primaryGold.withValues(alpha: 0.095),
-            _surface.withValues(alpha: 0.92),
+            AppColors.darkGoldGold.withValues(alpha: 0.095),
+            AppColors.darkGoldSurface.withValues(alpha: 0.92),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(21),
-        border: Border.all(color: _primaryGold.withValues(alpha: 0.20)),
+        border: Border.all(
+          color: AppColors.darkGoldGold.withValues(alpha: 0.20),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -810,12 +831,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: _primaryGold.withValues(alpha: 0.13),
+              color: AppColors.darkGoldGold.withValues(alpha: 0.13),
               borderRadius: BorderRadius.circular(13),
             ),
             child: const Icon(
               Icons.auto_awesome_rounded,
-              color: _primaryGold,
+              color: AppColors.darkGoldGold,
               size: 19,
             ),
           ),
@@ -827,7 +848,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 Text(
                   'Profile insights',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.darkGoldTextPrimaryAlt,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -836,7 +857,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 Text(
                   'Followers, Following, and Posts are auto-managed by the system.',
                   style: TextStyle(
-                    color: _textSecondary,
+                    color: AppColors.darkGoldTextSecondary,
                     fontSize: 12,
                     fontWeight: FontWeight.w400,
                     height: 1.45,
@@ -883,11 +904,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
       child: OutlinedButton(
         onPressed: _isLoading ? null : () => Navigator.pop(context),
         style: OutlinedButton.styleFrom(
-          foregroundColor: _textPrimary,
-          disabledForegroundColor: _textSecondary.withValues(alpha: 0.45),
-          backgroundColor: _surface.withValues(alpha: 0.72),
-          disabledBackgroundColor: _surface.withValues(alpha: 0.40),
-          side: BorderSide(color: _borderColor.withValues(alpha: 0.95)),
+          foregroundColor: AppColors.darkGoldTextPrimaryAlt,
+          disabledForegroundColor: AppColors.darkGoldTextSecondary.withValues(
+            alpha: 0.45,
+          ),
+          backgroundColor: AppColors.darkGoldSurface.withValues(alpha: 0.72),
+          disabledBackgroundColor: AppColors.darkGoldSurface.withValues(
+            alpha: 0.40,
+          ),
+          side: BorderSide(
+            color: AppColors.darkGoldBorderAlt.withValues(alpha: 0.95),
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
@@ -913,12 +940,12 @@ class _EditProfilePageState extends State<EditProfilePage> {
         gradient: _isLoading
             ? LinearGradient(
                 colors: [
-                  _primaryGold.withValues(alpha: 0.45),
-                  _lightGold.withValues(alpha: 0.35),
+                  AppColors.darkGoldGold.withValues(alpha: 0.45),
+                  AppColors.darkGoldGoldLight.withValues(alpha: 0.35),
                 ],
               )
             : const LinearGradient(
-                colors: [_primaryGold, _lightGold],
+                colors: [AppColors.darkGoldGold, AppColors.darkGoldGoldLight],
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
               ),
@@ -927,7 +954,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
             ? []
             : [
                 BoxShadow(
-                  color: _primaryGold.withValues(alpha: 0.24),
+                  color: AppColors.darkGoldGold.withValues(alpha: 0.24),
                   blurRadius: 24,
                   offset: const Offset(0, 11),
                 ),
@@ -952,7 +979,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           child: CircularProgressIndicator(
                             strokeWidth: 2.2,
                             valueColor: AlwaysStoppedAnimation<Color>(
-                              Color(0xFF17130B),
+                              AppColors.cameraControlsIconDeepBlack,
                             ),
                           ),
                         ),
@@ -960,7 +987,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         Text(
                           'Saving...',
                           style: TextStyle(
-                            color: Color(0xFF17130B),
+                            color: AppColors.cameraControlsIconDeepBlack,
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.2,
@@ -974,14 +1001,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       children: [
                         Icon(
                           Icons.check_circle_outline_rounded,
-                          color: Color(0xFF17130B),
+                          color: AppColors.cameraControlsIconDeepBlack,
                           size: 20,
                         ),
                         SizedBox(width: 9),
                         Text(
                           'Save Changes',
                           style: TextStyle(
-                            color: Color(0xFF17130B),
+                            color: AppColors.cameraControlsIconDeepBlack,
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.2,
@@ -1007,7 +1034,11 @@ class _LuxuryBackground extends StatelessWidget {
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [Color(0xFF07090F), Color(0xFF0C0F17), Color(0xFF07090F)],
+              colors: [
+                AppColors.darkGoldBackground,
+                AppColors.editProfileAccentDeepBlack,
+                AppColors.darkGoldBackground,
+              ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -1025,7 +1056,7 @@ class _LuxuryBackground extends StatelessWidget {
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 colors: [
-                  _EditProfilePageState._primaryGold.withValues(alpha: 0.12),
+                  AppColors.darkGoldGold.withValues(alpha: 0.12),
                   Colors.transparent,
                 ],
               ),
@@ -1043,7 +1074,7 @@ class _LuxuryBackground extends StatelessWidget {
               shape: BoxShape.circle,
               gradient: RadialGradient(
                 colors: [
-                  const Color(0xFF6C63FF).withValues(alpha: 0.075),
+                  AppColors.chatAccentBlue.withValues(alpha: 0.075),
                   Colors.transparent,
                 ],
               ),
@@ -1065,15 +1096,12 @@ class _GoldIndicator extends StatelessWidget {
       height: 3,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [
-            _EditProfilePageState._primaryGold,
-            _EditProfilePageState._lightGold,
-          ],
+          colors: [AppColors.darkGoldGold, AppColors.darkGoldGoldLight],
         ),
         borderRadius: BorderRadius.circular(100),
         boxShadow: [
           BoxShadow(
-            color: _EditProfilePageState._primaryGold.withValues(alpha: 0.35),
+            color: AppColors.darkGoldGold.withValues(alpha: 0.35),
             blurRadius: 8,
           ),
         ],

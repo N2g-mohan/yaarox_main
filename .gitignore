@@ -79,6 +79,8 @@ GoogleService-Info.plist
 # =========================
 /yaarox_backend/tests/
 **/tests/
+!/yaarox_backend/tests/
+!/yaarox_backend/tests/accountLifecycle.test.js
 
 # =========================
 # Build / Cache / Coverage

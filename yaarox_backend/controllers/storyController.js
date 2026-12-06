@@ -10,6 +10,17 @@ const normalizeStory = (story) => {
   if (value.userId?.profilePicture && value.userId.profilePicture.startsWith('/')) {
     value.userId.profilePicture = value.userId.profilePicture.replace(/\\/g, '/');
   }
+  if (Array.isArray(value.replies)) {
+    value.replies = value.replies.filter(
+      (reply) => reply.isAuthorDeactivated !== true && reply.userId != null,
+    );
+    value.replies.forEach((reply) => {
+      delete reply.isAuthorDeactivated;
+    });
+  }
+  delete value.isAuthorDeactivated;
+  delete value.deactivatedLikes;
+  delete value.deactivatedDislikes;
   return value;
 };
 
@@ -80,6 +91,7 @@ export const getStories = async (req, res) => {
     const stories = await Story.find({
       userId: { $in: visibleUserIds },
       expiresAt: { $gt: new Date() },
+      isAuthorDeactivated: { $ne: true },
     })
       .populate('userId', 'username fullName profilePicture')
       .populate('replies.userId', 'username fullName profilePicture')
@@ -110,7 +122,11 @@ export const addStoryReply = async (req, res) => {
       return res.status(400).json({ error: 'Reply must be between 1 and 500 characters' });
     }
 
-    const story = await Story.findOne({ _id: storyId, expiresAt: { $gt: new Date() } });
+    const story = await Story.findOne({
+      _id: storyId,
+      expiresAt: { $gt: new Date() },
+      isAuthorDeactivated: { $ne: true },
+    });
     if (!story) return res.status(404).json({ error: 'Story not found or expired' });
 
     story.replies.push({ userId, text });
@@ -136,7 +152,11 @@ export const reactToStory = async (req, res) => {
       return res.status(400).json({ error: 'Action must be like or dislike' });
     }
 
-    const story = await Story.findOne({ _id: storyId, expiresAt: { $gt: new Date() } });
+    const story = await Story.findOne({
+      _id: storyId,
+      expiresAt: { $gt: new Date() },
+      isAuthorDeactivated: { $ne: true },
+    });
     if (!story) return res.status(404).json({ error: 'Story not found or expired' });
 
     const liked = story.likedBy.some((id) => id.toString() === userId);
@@ -185,7 +205,11 @@ export const shareStory = async (req, res) => {
       return res.status(400).json({ error: 'Invalid story id' });
     }
     const story = await Story.findOneAndUpdate(
-      { _id: storyId, expiresAt: { $gt: new Date() } },
+      {
+        _id: storyId,
+        expiresAt: { $gt: new Date() },
+        isAuthorDeactivated: { $ne: true },
+      },
       { $inc: { shares: 1 } },
       { new: true },
     );
@@ -205,7 +229,11 @@ export const deleteStory = async (req, res) => {
       return res.status(400).json({ error: 'Invalid story id' });
     }
 
-    const story = await Story.findOne({ _id: storyId, userId });
+    const story = await Story.findOne({
+      _id: storyId,
+      userId,
+      isAuthorDeactivated: { $ne: true },
+    });
     if (!story) return res.status(404).json({ error: 'Story not found' });
 
     await Story.deleteOne({ _id: storyId });

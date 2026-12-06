@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../profile_page.dart';
 import '../reward_store/reward_store_page.dart';
@@ -81,12 +82,12 @@ class _UserProfileHeaderAvatarState extends State<UserProfileHeaderAvatar> {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(
-            color: const Color(0xFF8B5CF6).withValues(alpha: 0.6),
+            color: AppColors.luxuryPurple.withValues(alpha: 0.6),
             width: 1.5,
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF7C4DFF).withValues(alpha: 0.2),
+              color: AppColors.challengeAccentPurple.withValues(alpha: 0.2),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -109,12 +110,12 @@ class _UserProfileHeaderAvatarState extends State<UserProfileHeaderAvatar> {
   Widget _buildInitialAvatar(String name) {
     final initial = name.isNotEmpty ? name[0].toUpperCase() : 'U';
     return Container(
-      color: const Color(0xFF1E1530),
+      color: AppColors.challengeUserHeaderAccentDarkIndigo,
       child: Center(
         child: Text(
           initial,
           style: const TextStyle(
-            color: Color(0xFFB388FF),
+            color: AppColors.techCodingCodeDebugPopularAccentIndigo,
             fontWeight: FontWeight.w800,
             fontSize: 14,
           ),
@@ -193,15 +194,15 @@ class _LiveTokenChipWidgetState extends State<LiveTokenChipWidget> {
           vertical: widget.showStoreSubtitle ? 4 : 5,
         ),
         decoration: BoxDecoration(
-          color: const Color(0xFF14161F),
+          color: AppColors.challengeCategoriesBackgroundDeepCharcoal,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: const Color(0xFF7C4DFF).withValues(alpha: 0.6),
+            color: AppColors.challengeAccentPurple.withValues(alpha: 0.6),
             width: 1,
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF7C4DFF).withValues(alpha: 0.15),
+              color: AppColors.challengeAccentPurple.withValues(alpha: 0.15),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -216,12 +217,12 @@ class _LiveTokenChipWidgetState extends State<LiveTokenChipWidget> {
                 height: 22,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: const Color(0xFF7C4DFF).withValues(alpha: 0.25),
+                  color: AppColors.challengeAccentPurple.withValues(alpha: 0.25),
                 ),
                 child: const Center(
                   child: Icon(
                     Icons.storefront_rounded,
-                    color: Color(0xFFB388FF),
+                    color: AppColors.techCodingCodeDebugPopularAccentIndigo,
                     size: 13,
                   ),
                 ),
@@ -241,7 +242,7 @@ class _LiveTokenChipWidgetState extends State<LiveTokenChipWidget> {
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
-                          colors: [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                          colors: [AppColors.challengeCategoriesIconLightGold, AppColors.rewardCategoriesGradientOrange],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
@@ -249,7 +250,7 @@ class _LiveTokenChipWidgetState extends State<LiveTokenChipWidget> {
                       child: Center(
                         child: Icon(
                           Icons.star_rounded,
-                          color: const Color(0xFF5D4037),
+                          color: AppColors.socialCategoryBadgeBackgroundMutedRed,
                           size: widget.showStoreSubtitle ? 10 : 13,
                         ),
                       ),
@@ -269,7 +270,7 @@ class _LiveTokenChipWidgetState extends State<LiveTokenChipWidget> {
                   const Text(
                     'Reward Store',
                     style: TextStyle(
-                      color: Color(0xFFB388FF),
+                      color: AppColors.techCodingCodeDebugPopularAccentIndigo,
                       fontSize: 9,
                       fontWeight: FontWeight.w600,
                       height: 1.0,

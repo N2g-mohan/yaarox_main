@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 
 class AuroraBackground extends StatefulWidget {
   const AuroraBackground({super.key});
@@ -47,11 +48,11 @@ class _AuroraBackgroundState extends State<AuroraBackground>
                   end: Alignment.bottomCenter,
 
                   colors: [
-                    Color(0xff090B1F),
+                    AppColors.splashAuroraAccentDeepBlue,
 
-                    Color(0xff050714),
+                    AppColors.splashAuroraAccentDeepNavy,
 
-                    Color(0xff000000),
+                    AppColors.splashAuroraAccentDeepBlack,
                   ],
                 ),
               ),

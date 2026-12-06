@@ -3,7 +3,7 @@ import api from '../api/axiosInstance';
 import Badge from '../components/Badge';
 import Pagination from '../components/Pagination';
 import Modal from '../components/Modal';
-import { ShieldAlert, CheckCircle2, XCircle, FileText, Video } from 'lucide-react';
+import { ShieldAlert, CheckCircle2, XCircle, FileText, Video, Users } from 'lucide-react';
 
 export const Reports = () => {
   const [reports, setReports] = useState([]);
@@ -140,7 +140,7 @@ export const Reports = () => {
                   </td>
                   <td>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.8rem', textTransform: 'uppercase', fontWeight: 600, color: report.contentType === 'post' ? 'var(--accent-info)' : 'var(--accent-secondary)' }}>
-                      {report.contentType === 'post' ? <FileText size={14} /> : <Video size={14} />}
+                      {report.contentType === 'post' ? <FileText size={14} /> : report.contentType === 'group' ? <Users size={14} /> : <Video size={14} />}
                       {report.contentType}
                     </span>
                   </td>
@@ -155,8 +155,12 @@ export const Reports = () => {
                   <td style={{ maxWidth: '240px' }}>
                     {report.targetContent ? (
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-primary)', backgroundColor: 'var(--bg-input)', padding: '0.5rem', borderRadius: 'var(--radius-sm)' }}>
-                        <div style={{ fontWeight: 600, fontSize: '0.75rem', color: 'var(--text-muted)' }}>Author: @{report.targetContent.userId?.username || 'Unknown'}</div>
-                        <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{report.targetContent.caption || 'Content text'}</div>
+                        <div style={{ fontWeight: 600, fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          {report.contentType === 'group' ? 'Reported group' : `Author: @${report.targetContent.userId?.username || 'Unknown'}`}
+                        </div>
+                        <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {report.contentType === 'group' ? report.targetContent.groupName : report.targetContent.caption || 'Content text'}
+                        </div>
                       </div>
                     ) : (
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>[Content deleted]</span>

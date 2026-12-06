@@ -1,9 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../Api_services/auth_service.dart';
 import '../Api_services/user_service.dart';
+import '../Api_services/message_service.dart';
 import '../Login_signup/login_page.dart';
 import '../Login_signup/change_password_page.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +15,7 @@ import '../Models/interest_categories.dart';
 import 'interest_preferences_page.dart';
 import '../Api_services/feedback_service.dart';
 import '../Screens/chat_page.dart';
+import 'account_lifecycle_page.dart';
 import 'legal_pages.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -25,15 +28,6 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  static const Color _background = Color(0xFF090A0D);
-  static const Color _surface = Color(0xFF121318);
-  static const Color _surfaceSoft = Color(0xFF181A20);
-  static const Color _gold = Color(0xFFD7B46A);
-  static const Color _goldSoft = Color(0xFFF0D494);
-  static const Color _textPrimary = Color(0xFFF6F2E8);
-  static const Color _textSecondary = Color(0xFFA8A8AE);
-  static const Color _danger = Color(0xFFFF6B6B);
-
   String accountType = 'Private account';
   String messagePermission = 'All';
   String likesPermission = 'Friends';
@@ -53,6 +47,7 @@ class _SettingsPageState extends State<SettingsPage> {
   bool biometricLock = false;
   bool screenshotProtection = false;
   bool seenStatus = true;
+  String _groupAddPrivacy = 'everyone';
   bool autoDeleteChats = false;
   String _chatDisappearingLabel = 'Off';
   int? _chatAutoDeleteMinutes;
@@ -109,6 +104,26 @@ class _SettingsPageState extends State<SettingsPage> {
           prefs.getString('chat_auto_delete_label') ?? 'Off';
       _chatAutoDeleteMinutes = prefs.getInt('chat_auto_delete_minutes');
     });
+    final groupPrivacy = await MessageService().getGroupPrivacy();
+    if (mounted && groupPrivacy.success) {
+      final settings = groupPrivacy.data?['groupPrivacy'];
+      if (settings is Map && settings['canBeAddedBy'] is String) {
+        setState(() => _groupAddPrivacy = settings['canBeAddedBy'] as String);
+      }
+    }
+  }
+
+  Future<void> _updateGroupAddPrivacy(String value) async {
+    final previousValue = _groupAddPrivacy;
+    setState(() => _groupAddPrivacy = value);
+    final response = await MessageService().updateGroupPrivacy(value);
+    if (!mounted) return;
+    if (!response.success) {
+      setState(() => _groupAddPrivacy = previousValue);
+      _showMessage(response.error ?? 'Unable to update group privacy.');
+      return;
+    }
+    _showMessage('Group invitation privacy updated.');
   }
 
   Future<void> _saveChatSettings() async {
@@ -235,9 +250,11 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
                 decoration: BoxDecoration(
-                  color: _surface,
+                  color: AppColors.charcoalSurface,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: _gold.withValues(alpha: 0.16)),
+                  border: Border.all(
+                    color: AppColors.charcoalGold.withValues(alpha: 0.16),
+                  ),
                 ),
                 child: SingleChildScrollView(
                   child: Column(
@@ -247,7 +264,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       Text(
                         isBug ? 'Report a bug' : 'Give feedback',
                         style: const TextStyle(
-                          color: _textPrimary,
+                          color: AppColors.charcoalTextPrimary,
                           fontSize: 20,
                           fontWeight: FontWeight.w900,
                         ),
@@ -258,7 +275,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             ? 'Tell us what went wrong. A screenshot helps us reproduce it faster.'
                             : 'Tell us what feels good, what feels difficult, and how we can improve.',
                         style: const TextStyle(
-                          color: _textSecondary,
+                          color: AppColors.charcoalTextSecondary,
                           fontSize: 12,
                           height: 1.45,
                         ),
@@ -268,14 +285,18 @@ class _SettingsPageState extends State<SettingsPage> {
                         autofocus: true,
                         maxLines: 5,
                         onChanged: (value) => messageText = value,
-                        style: const TextStyle(color: _textPrimary),
+                        style: const TextStyle(
+                          color: AppColors.charcoalTextPrimary,
+                        ),
                         decoration: InputDecoration(
                           hintText: isBug
                               ? 'What happened? What did you expect?'
                               : 'Write your thoughts...',
-                          hintStyle: const TextStyle(color: _textSecondary),
+                          hintStyle: const TextStyle(
+                            color: AppColors.charcoalTextSecondary,
+                          ),
                           filled: true,
-                          fillColor: _surfaceSoft,
+                          fillColor: AppColors.charcoalSurfaceSoft,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(17),
                             borderSide: BorderSide.none,
@@ -293,9 +314,11 @@ class _SettingsPageState extends State<SettingsPage> {
                                 : 'Screenshot attached',
                           ),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: _goldSoft,
+                            foregroundColor: AppColors.charcoalGoldSoft,
                             side: BorderSide(
-                              color: _gold.withValues(alpha: 0.45),
+                              color: AppColors.charcoalGold.withValues(
+                                alpha: 0.45,
+                              ),
                             ),
                             minimumSize: const Size(double.infinity, 46),
                             shape: RoundedRectangleBorder(
@@ -423,7 +446,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(15, 14, 10, 14),
         decoration: BoxDecoration(
-          color: _surfaceSoft,
+          color: AppColors.charcoalSurfaceSoft,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
@@ -435,7 +458,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: Text(
                     'Content interests',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.charcoalTextPrimary,
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
                     ),
@@ -445,7 +468,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   onPressed: _editInterests,
                   icon: const Icon(
                     Icons.edit_rounded,
-                    color: _goldSoft,
+                    color: AppColors.charcoalGoldSoft,
                     size: 19,
                   ),
                 ),
@@ -453,7 +476,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   onPressed: _resetInterests,
                   icon: const Icon(
                     Icons.refresh_rounded,
-                    color: _goldSoft,
+                    color: AppColors.charcoalGoldSoft,
                     size: 19,
                   ),
                 ),
@@ -464,7 +487,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ? 'Loading preferences...'
                   : _interests.join('  |  '),
               style: const TextStyle(
-                color: _textSecondary,
+                color: AppColors.charcoalTextSecondary,
                 fontSize: 12,
                 height: 1.35,
               ),
@@ -473,7 +496,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const Text(
               'Used to personalize posts and reels. Reset picks three random topics.',
               style: TextStyle(
-                color: _textSecondary,
+                color: AppColors.charcoalTextSecondary,
                 fontSize: 11,
                 height: 1.35,
               ),
@@ -546,9 +569,11 @@ class _SettingsPageState extends State<SettingsPage> {
       width: double.infinity,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _surfaceSoft,
+        color: AppColors.charcoalSurfaceSoft,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _gold.withValues(alpha: 0.18)),
+        border: Border.all(
+          color: AppColors.charcoalGold.withValues(alpha: 0.18),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -563,7 +588,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     Text(
                       'Verified account request',
                       style: TextStyle(
-                        color: _textPrimary,
+                        color: AppColors.charcoalTextPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
                       ),
@@ -572,7 +597,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     Text(
                       'Get a verified badge for better trust and visibility.',
                       style: TextStyle(
-                        color: _textSecondary,
+                        color: AppColors.charcoalTextSecondary,
                         fontSize: 13,
                         height: 1.45,
                       ),
@@ -585,12 +610,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: _goldSoft.withValues(alpha: 0.14),
+                  color: AppColors.charcoalGoldSoft.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Icon(
                   Icons.verified_outlined,
-                  color: _goldSoft,
+                  color: AppColors.charcoalGoldSoft,
                   size: 24,
                 ),
               ),
@@ -604,7 +629,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 height: 22,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.2,
-                  color: _goldSoft,
+                  color: AppColors.charcoalGoldSoft,
                 ),
               ),
             ),
@@ -631,7 +656,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     child: Text(
                       'Request submitted successfully',
                       style: TextStyle(
-                        color: _textPrimary,
+                        color: AppColors.charcoalTextPrimary,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
@@ -648,9 +673,11 @@ class _SettingsPageState extends State<SettingsPage> {
                     ? null
                     : _cancelVerificationRequest,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: _goldSoft,
-                  disabledForegroundColor: _textSecondary,
-                  side: BorderSide(color: _gold.withValues(alpha: 0.45)),
+                  foregroundColor: AppColors.charcoalGoldSoft,
+                  disabledForegroundColor: AppColors.charcoalTextSecondary,
+                  side: BorderSide(
+                    color: AppColors.charcoalGold.withValues(alpha: 0.45),
+                  ),
                   minimumSize: const Size(0, 46),
                   padding: const EdgeInsets.symmetric(horizontal: 18),
                   shape: RoundedRectangleBorder(
@@ -663,7 +690,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         height: 17,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: _goldSoft,
+                          color: AppColors.charcoalGoldSoft,
                         ),
                       )
                     : const Icon(Icons.close_rounded, size: 19),
@@ -695,12 +722,14 @@ class _SettingsPageState extends State<SettingsPage> {
                     ? null
                     : _requestVerification,
                 style: FilledButton.styleFrom(
-                  backgroundColor: _goldSoft,
+                  backgroundColor: AppColors.charcoalGoldSoft,
                   foregroundColor: Colors.black,
-                  disabledBackgroundColor: _gold.withValues(alpha: 0.24),
-                  disabledForegroundColor: _textSecondary,
+                  disabledBackgroundColor: AppColors.charcoalGold.withValues(
+                    alpha: 0.24,
+                  ),
+                  disabledForegroundColor: AppColors.charcoalTextSecondary,
                   elevation: 2,
-                  shadowColor: _gold.withValues(alpha: 0.2),
+                  shadowColor: AppColors.charcoalGold.withValues(alpha: 0.2),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
@@ -754,7 +783,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Text(
               message,
               style: const TextStyle(
-                color: _textPrimary,
+                color: AppColors.charcoalTextPrimary,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
@@ -809,15 +838,17 @@ class _SettingsPageState extends State<SettingsPage> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              backgroundColor: _surface,
+              backgroundColor: AppColors.charcoalSurface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(22),
-                side: BorderSide(color: _gold.withValues(alpha: 0.22)),
+                side: BorderSide(
+                  color: AppColors.charcoalGold.withValues(alpha: 0.22),
+                ),
               ),
               title: const Text(
                 'Cancel verification request?',
                 style: TextStyle(
-                  color: _textPrimary,
+                  color: AppColors.charcoalTextPrimary,
                   fontWeight: FontWeight.w800,
                   fontSize: 18,
                 ),
@@ -829,7 +860,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   const Text(
                     'Please tell us why you are cancelling. Your reason will be saved with the request.',
                     style: TextStyle(
-                      color: _textSecondary,
+                      color: AppColors.charcoalTextSecondary,
                       fontSize: 13,
                       height: 1.45,
                     ),
@@ -841,15 +872,19 @@ class _SettingsPageState extends State<SettingsPage> {
                     maxLines: 5,
                     maxLength: 500,
                     textCapitalization: TextCapitalization.sentences,
-                    style: const TextStyle(color: _textPrimary),
+                    style: const TextStyle(
+                      color: AppColors.charcoalTextPrimary,
+                    ),
                     decoration: InputDecoration(
                       hintText: 'Enter your reason',
-                      hintStyle: const TextStyle(color: _textSecondary),
+                      hintStyle: const TextStyle(
+                        color: AppColors.charcoalTextSecondary,
+                      ),
                       errorText: validationError.isEmpty
                           ? null
                           : validationError,
                       filled: true,
-                      fillColor: _surfaceSoft,
+                      fillColor: AppColors.charcoalSurfaceSoft,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
@@ -869,7 +904,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   onPressed: () => Navigator.pop(dialogContext),
                   child: const Text(
                     'Keep request',
-                    style: TextStyle(color: _textSecondary),
+                    style: TextStyle(color: AppColors.charcoalTextSecondary),
                   ),
                 ),
                 FilledButton(
@@ -884,7 +919,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     Navigator.pop(dialogContext, trimmedReason);
                   },
                   style: FilledButton.styleFrom(
-                    backgroundColor: _goldSoft,
+                    backgroundColor: AppColors.charcoalGoldSoft,
                     foregroundColor: Colors.black,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -937,9 +972,11 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
-              color: _surface,
+              color: AppColors.charcoalSurface,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: _gold.withValues(alpha: 0.22)),
+              border: Border.all(
+                color: AppColors.charcoalGold.withValues(alpha: 0.22),
+              ),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.45),
@@ -955,17 +992,20 @@ class _SettingsPageState extends State<SettingsPage> {
                   width: 54,
                   height: 54,
                   decoration: BoxDecoration(
-                    color: _danger.withValues(alpha: 0.12),
+                    color: AppColors.charcoalDanger.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.logout_rounded, color: _danger),
+                  child: const Icon(
+                    Icons.logout_rounded,
+                    color: AppColors.charcoalDanger,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 const Text(
                   'Logout from account?',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.charcoalTextPrimary,
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
                   ),
@@ -975,7 +1015,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   'You will need to sign in again to access your account.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: _textSecondary,
+                    color: AppColors.charcoalTextSecondary,
                     fontSize: 14,
                     height: 1.45,
                   ),
@@ -987,7 +1027,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: OutlinedButton(
                         onPressed: () => Navigator.pop(context),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: _textPrimary,
+                          foregroundColor: AppColors.charcoalTextPrimary,
                           side: BorderSide(
                             color: Colors.white.withValues(alpha: 0.10),
                           ),
@@ -1007,7 +1047,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           _logout();
                         },
                         style: FilledButton.styleFrom(
-                          backgroundColor: _danger,
+                          backgroundColor: AppColors.charcoalDanger,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
@@ -1046,9 +1086,11 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: _surface,
+              color: AppColors.charcoalSurface,
               borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: _gold.withValues(alpha: 0.16)),
+              border: Border.all(
+                color: AppColors.charcoalGold.withValues(alpha: 0.16),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1056,7 +1098,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const Text(
                   'Auto-delete chats',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.charcoalTextPrimary,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
@@ -1068,13 +1110,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    tileColor: _surfaceSoft,
+                    tileColor: AppColors.charcoalSurfaceSoft,
                     title: Text(
                       option['label'].toString(),
-                      style: const TextStyle(color: _textPrimary),
+                      style: const TextStyle(
+                        color: AppColors.charcoalTextPrimary,
+                      ),
                     ),
                     trailing: option['label'] == _chatDisappearingLabel
-                        ? const Icon(Icons.check, color: _goldSoft)
+                        ? const Icon(
+                            Icons.check,
+                            color: AppColors.charcoalGoldSoft,
+                          )
                         : null,
                     onTap: () async {
                       Navigator.pop(dialogContext);
@@ -1125,9 +1172,11 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: _surface,
+              color: AppColors.charcoalSurface,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: _gold.withValues(alpha: 0.16)),
+              border: Border.all(
+                color: AppColors.charcoalGold.withValues(alpha: 0.16),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1135,7 +1184,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const Text(
                   'Custom duration',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.charcoalTextPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
                   ),
@@ -1147,12 +1196,16 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: TextField(
                         controller: hoursController,
                         keyboardType: TextInputType.number,
-                        style: const TextStyle(color: _textPrimary),
+                        style: const TextStyle(
+                          color: AppColors.charcoalTextPrimary,
+                        ),
                         decoration: InputDecoration(
                           labelText: 'Hours',
-                          labelStyle: const TextStyle(color: _textSecondary),
+                          labelStyle: const TextStyle(
+                            color: AppColors.charcoalTextSecondary,
+                          ),
                           filled: true,
-                          fillColor: _surfaceSoft,
+                          fillColor: AppColors.charcoalSurfaceSoft,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide.none,
@@ -1165,12 +1218,16 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: TextField(
                         controller: minutesController,
                         keyboardType: TextInputType.number,
-                        style: const TextStyle(color: _textPrimary),
+                        style: const TextStyle(
+                          color: AppColors.charcoalTextPrimary,
+                        ),
                         decoration: InputDecoration(
                           labelText: 'Minutes',
-                          labelStyle: const TextStyle(color: _textSecondary),
+                          labelStyle: const TextStyle(
+                            color: AppColors.charcoalTextSecondary,
+                          ),
                           filled: true,
-                          fillColor: _surfaceSoft,
+                          fillColor: AppColors.charcoalSurfaceSoft,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(16),
                             borderSide: BorderSide.none,
@@ -1195,7 +1252,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     Navigator.pop(dialogContext);
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _goldSoft,
+                    backgroundColor: AppColors.charcoalGoldSoft,
                     foregroundColor: Colors.black,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -1229,7 +1286,7 @@ class _SettingsPageState extends State<SettingsPage> {
         SnackBar(
           content: Text(message),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: _surfaceSoft,
+          backgroundColor: AppColors.charcoalSurfaceSoft,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -1255,7 +1312,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: _surfaceSoft,
+      backgroundColor: AppColors.charcoalSurfaceSoft,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -1272,7 +1329,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 const Text(
                   'Language',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.charcoalTextPrimary,
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
                   ),
@@ -1282,7 +1339,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
                 const Text(
                   'Choose your preferred language',
-                  style: TextStyle(color: _textSecondary, fontSize: 13),
+                  style: TextStyle(
+                    color: AppColors.charcoalTextSecondary,
+                    fontSize: 13,
+                  ),
                 ),
 
                 const SizedBox(height: 18),
@@ -1293,12 +1353,15 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: const Text(
                     'English',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.charcoalTextPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   trailing: currentLocale.languageCode == 'en'
-                      ? const Icon(Icons.check_circle_rounded, color: _goldSoft)
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.charcoalGoldSoft,
+                        )
                       : null,
                   onTap: () async {
                     await languageProvider.changeLanguage('en');
@@ -1315,14 +1378,17 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: const Text(
                     'हिन्दी',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.charcoalTextPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   trailing:
                       currentLocale.languageCode == 'hi' &&
                           currentLocale.scriptCode != 'Latn'
-                      ? const Icon(Icons.check_circle_rounded, color: _goldSoft)
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.charcoalGoldSoft,
+                        )
                       : null,
                   onTap: () async {
                     await languageProvider.changeLanguage('hi');
@@ -1339,18 +1405,24 @@ class _SettingsPageState extends State<SettingsPage> {
                   title: const Text(
                     'Hinglish',
                     style: TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.charcoalTextPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   subtitle: const Text(
                     'Hindi in English letters',
-                    style: TextStyle(color: _textSecondary, fontSize: 12),
+                    style: TextStyle(
+                      color: AppColors.charcoalTextSecondary,
+                      fontSize: 12,
+                    ),
                   ),
                   trailing:
                       currentLocale.languageCode == 'hi' &&
                           currentLocale.scriptCode == 'Latn'
-                      ? const Icon(Icons.check_circle_rounded, color: _goldSoft)
+                      ? const Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.charcoalGoldSoft,
+                        )
                       : null,
                   onTap: () async {
                     await languageProvider.changeLanguage('hi_Latn');
@@ -1384,11 +1456,11 @@ class _SettingsPageState extends State<SettingsPage> {
       curve: Curves.easeOutCubic,
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: _surface,
+        color: AppColors.charcoalSurface,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
           color: isExpanded
-              ? _gold.withValues(alpha: 0.32)
+              ? AppColors.charcoalGold.withValues(alpha: 0.32)
               : Colors.white.withValues(alpha: 0.06),
         ),
         boxShadow: [
@@ -1419,13 +1491,19 @@ class _SettingsPageState extends State<SettingsPage> {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: _gold.withValues(alpha: 0.10),
+                          color: AppColors.charcoalGold.withValues(alpha: 0.10),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
-                            color: _gold.withValues(alpha: 0.16),
+                            color: AppColors.charcoalGold.withValues(
+                              alpha: 0.16,
+                            ),
                           ),
                         ),
-                        child: Icon(icon, color: _goldSoft, size: 22),
+                        child: Icon(
+                          icon,
+                          color: AppColors.charcoalGoldSoft,
+                          size: 22,
+                        ),
                       ),
                       const SizedBox(width: 13),
                       Expanded(
@@ -1435,7 +1513,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             Text(
                               title,
                               style: const TextStyle(
-                                color: _textPrimary,
+                                color: AppColors.charcoalTextPrimary,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -1446,7 +1524,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: _textSecondary,
+                                color: AppColors.charcoalTextSecondary,
                                 fontSize: 12.5,
                               ),
                             ),
@@ -1458,7 +1536,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         turns: isExpanded ? 0.5 : 0,
                         child: const Icon(
                           Icons.keyboard_arrow_down_rounded,
-                          color: _textSecondary,
+                          color: AppColors.charcoalTextSecondary,
                         ),
                       ),
                     ],
@@ -1495,7 +1573,7 @@ class _SettingsPageState extends State<SettingsPage> {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Material(
-        color: _surfaceSoft,
+        color: AppColors.charcoalSurfaceSoft,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           onTap: onTap,
@@ -1511,7 +1589,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       Text(
                         title,
                         style: TextStyle(
-                          color: titleColor ?? _textPrimary,
+                          color: titleColor ?? AppColors.charcoalTextPrimary,
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -1521,7 +1599,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         Text(
                           subtitle,
                           style: const TextStyle(
-                            color: _textSecondary,
+                            color: AppColors.charcoalTextSecondary,
                             fontSize: 12,
                             height: 1.35,
                           ),
@@ -1531,7 +1609,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Icon(icon, size: 18, color: iconColor ?? _textSecondary),
+                Icon(
+                  icon,
+                  size: 18,
+                  color: iconColor ?? AppColors.charcoalTextSecondary,
+                ),
               ],
             ),
           ),
@@ -1551,16 +1633,20 @@ class _SettingsPageState extends State<SettingsPage> {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Material(
-        color: selected ? _gold.withValues(alpha: 0.10) : _surfaceSoft,
+        color: selected
+            ? AppColors.charcoalGold.withValues(alpha: 0.10)
+            : AppColors.charcoalSurfaceSoft,
         borderRadius: BorderRadius.circular(16),
         child: RadioListTile<String>(
           value: value,
-          activeColor: _goldSoft,
+          activeColor: AppColors.charcoalGoldSoft,
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
           title: Text(
             title,
             style: TextStyle(
-              color: selected ? _goldSoft : _textPrimary,
+              color: selected
+                  ? AppColors.charcoalGoldSoft
+                  : AppColors.charcoalTextPrimary,
               fontSize: 14.5,
               fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
             ),
@@ -1580,19 +1666,19 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: const EdgeInsets.only(top: 8),
       child: Container(
         decoration: BoxDecoration(
-          color: _surfaceSoft,
+          color: AppColors.charcoalSurfaceSoft,
           borderRadius: BorderRadius.circular(16),
         ),
         child: SwitchListTile.adaptive(
           value: value,
           onChanged: onChanged,
-          activeThumbColor: _goldSoft,
-          activeTrackColor: _gold.withValues(alpha: 0.38),
+          activeThumbColor: AppColors.charcoalGoldSoft,
+          activeTrackColor: AppColors.charcoalGold.withValues(alpha: 0.38),
           contentPadding: const EdgeInsets.symmetric(horizontal: 15),
           title: Text(
             title,
             style: const TextStyle(
-              color: _textPrimary,
+              color: AppColors.charcoalTextPrimary,
               fontSize: 14.5,
               fontWeight: FontWeight.w700,
             ),
@@ -1604,7 +1690,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: Text(
                     subtitle,
                     style: const TextStyle(
-                      color: _textSecondary,
+                      color: AppColors.charcoalTextSecondary,
                       fontSize: 12,
                       height: 1.35,
                     ),
@@ -1626,7 +1712,7 @@ class _SettingsPageState extends State<SettingsPage> {
             Text(
               title,
               style: const TextStyle(
-                color: _goldSoft,
+                color: AppColors.charcoalGoldSoft,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.3,
@@ -1635,7 +1721,10 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 3),
             Text(
               subtitle,
-              style: const TextStyle(color: _textSecondary, fontSize: 12),
+              style: const TextStyle(
+                color: AppColors.charcoalTextSecondary,
+                fontSize: 12,
+              ),
             ),
           ],
         ),
@@ -1646,7 +1735,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _background,
+      backgroundColor: AppColors.charcoalBackground,
       body: SafeArea(
         child: CustomScrollView(
           controller: _settingsScrollController,
@@ -1655,20 +1744,22 @@ class _SettingsPageState extends State<SettingsPage> {
             SliverAppBar(
               pinned: true,
               elevation: 0,
-              backgroundColor: _background.withValues(alpha: 0.96),
+              backgroundColor: AppColors.charcoalBackground.withValues(
+                alpha: 0.96,
+              ),
               surfaceTintColor: Colors.transparent,
               leading: IconButton(
                 onPressed: () => Navigator.maybePop(context),
                 icon: const Icon(
                   Icons.arrow_back_ios_new_rounded,
-                  color: _textPrimary,
+                  color: AppColors.charcoalTextPrimary,
                   size: 20,
                 ),
               ),
               title: const Text(
                 'Settings',
                 style: TextStyle(
-                  color: _textPrimary,
+                  color: AppColors.charcoalTextPrimary,
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.4,
@@ -1688,21 +1779,25 @@ class _SettingsPageState extends State<SettingsPage> {
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [_gold.withValues(alpha: 0.18), _surface],
+                          colors: [
+                            AppColors.charcoalGold.withValues(alpha: 0.18),
+                            AppColors.charcoalSurface,
+                          ],
                         ),
                         borderRadius: BorderRadius.circular(26),
                         border: Border.all(
-                          color: _gold.withValues(alpha: 0.25),
+                          color: AppColors.charcoalGold.withValues(alpha: 0.25),
                         ),
                       ),
                       child: const Row(
                         children: [
                           CircleAvatar(
                             radius: 26,
-                            backgroundColor: Color(0x22D7B46A),
+                            backgroundColor:
+                                AppColors.settingsBackgroundOverlayGold,
                             child: Icon(
                               Icons.tune_rounded,
-                              color: _goldSoft,
+                              color: AppColors.charcoalGoldSoft,
                               size: 27,
                             ),
                           ),
@@ -1714,7 +1809,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 Text(
                                   'Your experience, your control',
                                   style: TextStyle(
-                                    color: _textPrimary,
+                                    color: AppColors.charcoalTextPrimary,
                                     fontSize: 17,
                                     fontWeight: FontWeight.w900,
                                   ),
@@ -1723,7 +1818,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 Text(
                                   'Manage privacy, security, notifications and app preferences.',
                                   style: TextStyle(
-                                    color: _textSecondary,
+                                    color: AppColors.charcoalTextSecondary,
                                     fontSize: 12.5,
                                     height: 1.4,
                                   ),
@@ -2114,6 +2209,40 @@ class _SettingsPageState extends State<SettingsPage> {
                           icon: Icons.timer_off_rounded,
                           onTap: _showAutoDeleteDialog,
                         ),
+                        _permissionHeader(
+                          'GROUP INVITATIONS',
+                          'Who can add you to a group?',
+                        ),
+                        _radioTile(
+                          groupValue: _groupAddPrivacy,
+                          value: 'everyone',
+                          title: 'Everyone',
+                          onChanged: (value) {
+                            if (value != null) {
+                              _updateGroupAddPrivacy(value);
+                            }
+                          },
+                        ),
+                        _radioTile(
+                          groupValue: _groupAddPrivacy,
+                          value: 'following',
+                          title: 'People you follow',
+                          onChanged: (value) {
+                            if (value != null) {
+                              _updateGroupAddPrivacy(value);
+                            }
+                          },
+                        ),
+                        _radioTile(
+                          groupValue: _groupAddPrivacy,
+                          value: 'nobody',
+                          title: 'Nobody',
+                          onChanged: (value) {
+                            if (value != null) {
+                              _updateGroupAddPrivacy(value);
+                            }
+                          },
+                        ),
                       ],
                     ),
 
@@ -2157,15 +2286,21 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         _clickableTile(
                           'Deactivate account',
-                          titleColor: _danger,
-                          iconColor: _danger,
-                          onTap: () => _comingSoon('Deactivate account'),
+                          titleColor: AppColors.charcoalDanger,
+                          iconColor: AppColors.charcoalDanger,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const AccountDeactivationPage(),
+                              ),
+                            );
+                          },
                         ),
                         _clickableTile(
                           'Logout',
                           icon: Icons.logout_rounded,
-                          titleColor: _danger,
-                          iconColor: _danger,
+                          titleColor: AppColors.charcoalDanger,
+                          iconColor: AppColors.charcoalDanger,
                           onTap: _showLogoutDialog,
                         ),
                       ],
@@ -2174,7 +2309,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     const Text(
                       'YaaroX • Secure settings experience',
                       style: TextStyle(
-                        color: Color(0xFF64656C),
+                        color: AppColors.settingsTextCharcoal,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                       ),

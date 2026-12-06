@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:yaarox_app/theme/app_colors.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -776,16 +777,6 @@ class _FriendsPageState extends State<FriendsPage> {
     replaceWithMainTab(context, destination);
   }
 
-  static const Color _background = Color(0xFF080B16);
-  static const Color _surface = Color(0xFF111626);
-  static const Color _surfaceSoft = Color(0xFF171D31);
-  static const Color _purple = Color(0xFF8B5CF6);
-  static const Color _purpleSoft = Color(0xFFA78BFA);
-  static const Color _gold = Color(0xFFF6C76B);
-  static const Color _textPrimary = Color(0xFFF7F7FB);
-  static const Color _textSecondary = Color(0xFF9CA5BA);
-  static const Color _border = Color(0xFF252C42);
-
   @override
   void dispose() {
     _searchController.dispose();
@@ -833,12 +824,19 @@ class _FriendsPageState extends State<FriendsPage> {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: isOwn
-                            ? const [_purple, _purpleSoft]
-                            : const [_gold, _purpleSoft, _purple],
+                            ? const [
+                                AppColors.luxuryPurple,
+                                AppColors.midnightPurpleSoft,
+                              ]
+                            : const [
+                                AppColors.socialGold,
+                                AppColors.midnightPurpleSoft,
+                                AppColors.luxuryPurple,
+                              ],
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: _purple.withValues(alpha: 0.18),
+                          color: AppColors.luxuryPurple.withValues(alpha: 0.18),
                           blurRadius: 14,
                           spreadRadius: -2,
                           offset: const Offset(0, 5),
@@ -849,11 +847,11 @@ class _FriendsPageState extends State<FriendsPage> {
                       padding: const EdgeInsets.all(2.2),
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
-                        color: _background,
+                        color: AppColors.socialBackground,
                       ),
                       child: CircleAvatar(
                         radius: 29,
-                        backgroundColor: _surfaceSoft,
+                        backgroundColor: AppColors.socialSurfaceSoft,
                         backgroundImage: hasStory
                             ? _resolveAvatarImage(
                                 story['storyImage'].toString(),
@@ -864,7 +862,7 @@ class _FriendsPageState extends State<FriendsPage> {
                         child: !hasStory && photo.isEmpty
                             ? const Icon(
                                 Icons.person_rounded,
-                                color: _textSecondary,
+                                color: AppColors.socialTextSecondary,
                                 size: 27,
                               )
                             : null,
@@ -882,10 +880,16 @@ class _FriendsPageState extends State<FriendsPage> {
                           height: 23,
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
-                              colors: [_purple, _purpleSoft],
+                              colors: [
+                                AppColors.luxuryPurple,
+                                AppColors.midnightPurpleSoft,
+                              ],
                             ),
                             borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: _background, width: 2.5),
+                            border: Border.all(
+                              color: AppColors.socialBackground,
+                              width: 2.5,
+                            ),
                           ),
                           child: const Icon(
                             Icons.add_rounded,
@@ -903,9 +907,12 @@ class _FriendsPageState extends State<FriendsPage> {
                         width: 11,
                         height: 11,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF22C55E),
+                          color: AppColors.friendsAccentGreen,
                           shape: BoxShape.circle,
-                          border: Border.all(color: _background, width: 2),
+                          border: Border.all(
+                            color: AppColors.socialBackground,
+                            width: 2,
+                          ),
                         ),
                       ),
                     ),
@@ -919,7 +926,9 @@ class _FriendsPageState extends State<FriendsPage> {
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: isOwn ? _textPrimary : _textSecondary,
+                color: isOwn
+                    ? AppColors.socialTextPrimary
+                    : AppColors.socialTextSecondary,
                 fontSize: 11,
                 fontWeight: isOwn ? FontWeight.w800 : FontWeight.w600,
               ),
@@ -963,15 +972,15 @@ class _FriendsPageState extends State<FriendsPage> {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            _surfaceSoft.withValues(alpha: 0.92),
-            _surface.withValues(alpha: 0.98),
+            AppColors.socialSurfaceSoft.withValues(alpha: 0.92),
+            AppColors.socialSurface.withValues(alpha: 0.98),
           ],
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _border),
+        border: Border.all(color: AppColors.socialBorder),
         boxShadow: [
           BoxShadow(
-            color: _purple.withValues(alpha: 0.07),
+            color: AppColors.luxuryPurple.withValues(alpha: 0.07),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -988,7 +997,7 @@ class _FriendsPageState extends State<FriendsPage> {
                 height: 70,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _purple.withValues(alpha: 0.07),
+                  color: AppColors.luxuryPurple.withValues(alpha: 0.07),
                 ),
               ),
             ),
@@ -1005,14 +1014,14 @@ class _FriendsPageState extends State<FriendsPage> {
                       width: 26,
                       height: 26,
                       decoration: BoxDecoration(
-                        color: _surfaceSoft,
+                        color: AppColors.socialSurfaceSoft,
                         shape: BoxShape.circle,
-                        border: Border.all(color: _border),
+                        border: Border.all(color: AppColors.socialBorder),
                       ),
                       child: const Icon(
                         Icons.close_rounded,
                         size: 15,
-                        color: _textSecondary,
+                        color: AppColors.socialTextSecondary,
                       ),
                     ),
                   ),
@@ -1024,11 +1033,16 @@ class _FriendsPageState extends State<FriendsPage> {
                     padding: const EdgeInsets.all(2.2),
                     decoration: const BoxDecoration(
                       shape: BoxShape.circle,
-                      gradient: LinearGradient(colors: [_purpleSoft, _purple]),
+                      gradient: LinearGradient(
+                        colors: [
+                          AppColors.midnightPurpleSoft,
+                          AppColors.luxuryPurple,
+                        ],
+                      ),
                     ),
                     child: CircleAvatar(
                       radius: 31,
-                      backgroundColor: _surfaceSoft,
+                      backgroundColor: AppColors.socialSurfaceSoft,
                       backgroundImage: _resolveAvatarImage(photo),
                     ),
                   ),
@@ -1044,7 +1058,7 @@ class _FriendsPageState extends State<FriendsPage> {
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          color: _textPrimary,
+                          color: AppColors.socialTextPrimary,
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                         ),
@@ -1061,7 +1075,10 @@ class _FriendsPageState extends State<FriendsPage> {
                     '@$username',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: _textSecondary, fontSize: 9),
+                    style: const TextStyle(
+                      color: AppColors.socialTextSecondary,
+                      fontSize: 9,
+                    ),
                   ),
                 const SizedBox(height: 10),
                 SizedBox(
@@ -1069,7 +1086,12 @@ class _FriendsPageState extends State<FriendsPage> {
                   height: 34,
                   child: DecoratedBox(
                     decoration: const BoxDecoration(
-                      gradient: LinearGradient(colors: [_purple, _purpleSoft]),
+                      gradient: LinearGradient(
+                        colors: [
+                          AppColors.luxuryPurple,
+                          AppColors.midnightPurpleSoft,
+                        ],
+                      ),
                       borderRadius: BorderRadius.all(Radius.circular(11)),
                     ),
                     child: ElevatedButton(
@@ -1115,9 +1137,9 @@ class _FriendsPageState extends State<FriendsPage> {
         width: 150,
         height: 150,
         decoration: BoxDecoration(
-          color: _surface,
+          color: AppColors.socialSurface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _border),
+          border: Border.all(color: AppColors.socialBorder),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.18),
@@ -1200,9 +1222,9 @@ class _FriendsPageState extends State<FriendsPage> {
         width: 150,
         height: 150,
         decoration: BoxDecoration(
-          color: _surface,
+          color: AppColors.socialSurface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _border),
+          border: Border.all(color: AppColors.socialBorder),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(17),
@@ -1223,7 +1245,7 @@ class _FriendsPageState extends State<FriendsPage> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0x66000000)],
+                    colors: [Colors.transparent, AppColors.friendsGradientOverlayBlack],
                   ),
                 ),
               ),
@@ -1244,7 +1266,7 @@ class _FriendsPageState extends State<FriendsPage> {
                   child: const Icon(
                     Icons.play_arrow_rounded,
                     size: 30,
-                    color: _background,
+                    color: AppColors.socialBackground,
                   ),
                 ),
               ),
@@ -1277,9 +1299,9 @@ class _FriendsPageState extends State<FriendsPage> {
     return Container(
       width: 148,
       height: 148,
-      color: _surfaceSoft,
+      color: AppColors.socialSurfaceSoft,
       alignment: Alignment.center,
-      child: Icon(icon, size: 42, color: _textSecondary),
+      child: Icon(icon, size: 42, color: AppColors.socialTextSecondary),
     );
   }
 
@@ -1291,23 +1313,26 @@ class _FriendsPageState extends State<FriendsPage> {
           height: 50,
           padding: const EdgeInsets.symmetric(horizontal: 13),
           decoration: BoxDecoration(
-            color: _surface,
+            color: AppColors.socialSurface,
             borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: _border),
+            border: Border.all(color: AppColors.socialBorder),
           ),
           child: Row(
             children: [
-              const Icon(Icons.search_rounded, color: _purpleSoft),
+              const Icon(
+                Icons.search_rounded,
+                color: AppColors.midnightPurpleSoft,
+              ),
               const SizedBox(width: 9),
               Expanded(
                 child: TextField(
                   controller: _searchController,
                   autofocus: true,
-                  style: const TextStyle(color: _textPrimary),
-                  cursorColor: _purpleSoft,
+                  style: const TextStyle(color: AppColors.socialTextPrimary),
+                  cursorColor: AppColors.midnightPurpleSoft,
                   decoration: const InputDecoration(
                     hintText: 'Search friends...',
-                    hintStyle: TextStyle(color: _textSecondary),
+                    hintStyle: TextStyle(color: AppColors.socialTextSecondary),
                     border: InputBorder.none,
                   ),
                 ),
@@ -1319,7 +1344,10 @@ class _FriendsPageState extends State<FriendsPage> {
                     _searchController.clear();
                   });
                 },
-                icon: const Icon(Icons.close_rounded, color: _textSecondary),
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: AppColors.socialTextSecondary,
+                ),
               ),
             ],
           ),
@@ -1345,7 +1373,7 @@ class _FriendsPageState extends State<FriendsPage> {
                 Text(
                   'Friends',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.socialTextPrimary,
                     fontSize: 23,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.6,
@@ -1355,7 +1383,7 @@ class _FriendsPageState extends State<FriendsPage> {
                 Text(
                   'Connect, discover and share',
                   style: TextStyle(
-                    color: _textSecondary,
+                    color: AppColors.socialTextSecondary,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
                   ),
@@ -1390,11 +1418,13 @@ class _FriendsPageState extends State<FriendsPage> {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: _purple.withValues(alpha: 0.12),
+              color: AppColors.luxuryPurple.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _purple.withValues(alpha: 0.08)),
+              border: Border.all(
+                color: AppColors.luxuryPurple.withValues(alpha: 0.08),
+              ),
             ),
-            child: Icon(icon, color: _purpleSoft, size: 18),
+            child: Icon(icon, color: AppColors.midnightPurpleSoft, size: 18),
           ),
           const SizedBox(width: 10),
         ],
@@ -1404,7 +1434,7 @@ class _FriendsPageState extends State<FriendsPage> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: _textPrimary,
+              color: AppColors.socialTextPrimary,
               fontSize: 17,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.25,
@@ -1415,7 +1445,7 @@ class _FriendsPageState extends State<FriendsPage> {
           Text(
             subtitle,
             style: const TextStyle(
-              color: _textSecondary,
+              color: AppColors.socialTextSecondary,
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
             ),
@@ -1429,9 +1459,9 @@ class _FriendsPageState extends State<FriendsPage> {
       margin: const EdgeInsets.symmetric(horizontal: 14),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
       decoration: BoxDecoration(
-        color: _surface,
+        color: AppColors.socialSurface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _border),
+        border: Border.all(color: AppColors.socialBorder),
       ),
       child: Row(
         children: [
@@ -1439,17 +1469,17 @@ class _FriendsPageState extends State<FriendsPage> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: _purple.withValues(alpha: 0.12),
+              color: AppColors.luxuryPurple.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, color: _purpleSoft, size: 21),
+            child: Icon(icon, color: AppColors.midnightPurpleSoft, size: 21),
           ),
           const SizedBox(width: 13),
           Expanded(
             child: Text(
               text,
               style: const TextStyle(
-                color: _textSecondary,
+                color: AppColors.socialTextSecondary,
                 fontSize: 12.5,
                 height: 1.45,
               ),
@@ -1488,12 +1518,21 @@ class _FriendsPageState extends State<FriendsPage> {
                   height: 48,
                   decoration: BoxDecoration(
                     gradient: selected
-                        ? const LinearGradient(colors: [_purple, _purpleSoft])
+                        ? const LinearGradient(
+                            colors: [
+                              AppColors.luxuryPurple,
+                              AppColors.midnightPurpleSoft,
+                            ],
+                          )
                         : null,
-                    color: selected ? null : _surface.withValues(alpha: 0.62),
+                    color: selected
+                        ? null
+                        : AppColors.socialSurface.withValues(alpha: 0.62),
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(
-                      color: selected ? Colors.transparent : _border,
+                      color: selected
+                          ? Colors.transparent
+                          : AppColors.socialBorder,
                     ),
                   ),
                   child: Row(
@@ -1502,7 +1541,9 @@ class _FriendsPageState extends State<FriendsPage> {
                       Icon(
                         item.$1,
                         size: 19,
-                        color: selected ? Colors.white : _textSecondary,
+                        color: selected
+                            ? Colors.white
+                            : AppColors.socialTextSecondary,
                       ),
                       const SizedBox(width: 7),
                       Flexible(
@@ -1511,7 +1552,9 @@ class _FriendsPageState extends State<FriendsPage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: selected ? Colors.white : _textSecondary,
+                            color: selected
+                                ? Colors.white
+                                : AppColors.socialTextSecondary,
                             fontSize: 12,
                             fontWeight: selected
                                 ? FontWeight.w800
@@ -1543,13 +1586,15 @@ class _FriendsPageState extends State<FriendsPage> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [_surface, Color(0xFF12182B)],
+          colors: [AppColors.socialSurface, AppColors.friendsSurfaceDarkBlue],
         ),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _purple.withValues(alpha: 0.30)),
+        border: Border.all(
+          color: AppColors.luxuryPurple.withValues(alpha: 0.30),
+        ),
         boxShadow: [
           BoxShadow(
-            color: _purple.withValues(alpha: 0.08),
+            color: AppColors.luxuryPurple.withValues(alpha: 0.08),
             blurRadius: 28,
             offset: const Offset(0, 10),
           ),
@@ -1578,15 +1623,15 @@ class _FriendsPageState extends State<FriendsPage> {
                     width: 54,
                     height: 54,
                     decoration: BoxDecoration(
-                      color: _purple.withValues(alpha: 0.12),
+                      color: AppColors.luxuryPurple.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(17),
                       border: Border.all(
-                        color: _purple.withValues(alpha: 0.18),
+                        color: AppColors.luxuryPurple.withValues(alpha: 0.18),
                       ),
                     ),
                     child: const Icon(
                       Icons.location_on_rounded,
-                      color: _purpleSoft,
+                      color: AppColors.midnightPurpleSoft,
                       size: 28,
                     ),
                   ),
@@ -1602,7 +1647,7 @@ class _FriendsPageState extends State<FriendsPage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: _textPrimary,
+                              color: AppColors.socialTextPrimary,
                               fontSize: 15.5,
                               fontWeight: FontWeight.w800,
                               height: 1.15,
@@ -1618,7 +1663,7 @@ class _FriendsPageState extends State<FriendsPage> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: _textSecondary,
+                              color: AppColors.socialTextSecondary,
                               fontSize: 11.2,
                               height: 1.35,
                             ),
@@ -1627,7 +1672,7 @@ class _FriendsPageState extends State<FriendsPage> {
                           const Text(
                             'Your exact location is never shown.',
                             style: TextStyle(
-                              color: _textSecondary,
+                              color: AppColors.socialTextSecondary,
                               fontSize: 9.8,
                             ),
                           ),
@@ -1645,7 +1690,12 @@ class _FriendsPageState extends State<FriendsPage> {
                   height: 43,
                   child: DecoratedBox(
                     decoration: const BoxDecoration(
-                      gradient: LinearGradient(colors: [_purple, _purpleSoft]),
+                      gradient: LinearGradient(
+                        colors: [
+                          AppColors.luxuryPurple,
+                          AppColors.midnightPurpleSoft,
+                        ],
+                      ),
                       borderRadius: BorderRadius.all(Radius.circular(14)),
                     ),
                     child: ElevatedButton.icon(
@@ -1747,7 +1797,7 @@ class _FriendsPageState extends State<FriendsPage> {
     return SizedBox(
       width: 190,
       child: Material(
-        color: _surface,
+        color: AppColors.socialSurface,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: onTap,
@@ -1756,7 +1806,7 @@ class _FriendsPageState extends State<FriendsPage> {
             padding: const EdgeInsets.symmetric(horizontal: 13),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _border),
+              border: Border.all(color: AppColors.socialBorder),
             ),
             child: Row(
               children: [
@@ -1764,10 +1814,10 @@ class _FriendsPageState extends State<FriendsPage> {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: _purple.withValues(alpha: 0.12),
+                    color: AppColors.luxuryPurple.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(13),
                   ),
-                  child: Icon(icon, color: _gold, size: 24),
+                  child: Icon(icon, color: AppColors.socialGold, size: 24),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1780,7 +1830,7 @@ class _FriendsPageState extends State<FriendsPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: _textPrimary,
+                          color: AppColors.socialTextPrimary,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w800,
                         ),
@@ -1791,7 +1841,7 @@ class _FriendsPageState extends State<FriendsPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: _textSecondary,
+                          color: AppColors.socialTextSecondary,
                           fontSize: 9.5,
                         ),
                       ),
@@ -1800,7 +1850,7 @@ class _FriendsPageState extends State<FriendsPage> {
                 ),
                 const Icon(
                   Icons.chevron_right_rounded,
-                  color: _textSecondary,
+                  color: AppColors.socialTextSecondary,
                   size: 20,
                 ),
               ],
@@ -1824,9 +1874,9 @@ class _FriendsPageState extends State<FriendsPage> {
       height: 38,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: _surfaceSoft,
+        color: AppColors.socialSurfaceSoft,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: _border),
+        border: Border.all(color: AppColors.socialBorder),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1839,7 +1889,12 @@ class _FriendsPageState extends State<FriendsPage> {
               padding: const EdgeInsets.symmetric(horizontal: 15),
               decoration: BoxDecoration(
                 gradient: selected
-                    ? const LinearGradient(colors: [_purple, _purpleSoft])
+                    ? const LinearGradient(
+                        colors: [
+                          AppColors.luxuryPurple,
+                          AppColors.midnightPurpleSoft,
+                        ],
+                      )
                     : null,
                 borderRadius: BorderRadius.circular(999),
               ),
@@ -1847,7 +1902,9 @@ class _FriendsPageState extends State<FriendsPage> {
               child: Text(
                 filter,
                 style: TextStyle(
-                  color: selected ? Colors.white : _textSecondary,
+                  color: selected
+                      ? Colors.white
+                      : AppColors.socialTextSecondary,
                   fontSize: 10.5,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                 ),
@@ -1946,7 +2003,7 @@ class _FriendsPageState extends State<FriendsPage> {
                   TextButton(
                     onPressed: () => _showComingSoon('Nearby full view'),
                     style: TextButton.styleFrom(
-                      foregroundColor: _purpleSoft,
+                      foregroundColor: AppColors.midnightPurpleSoft,
                       padding: EdgeInsets.zero,
                       minimumSize: const Size(0, 34),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2024,7 +2081,7 @@ class _FriendsPageState extends State<FriendsPage> {
         return ScrollConfiguration(
           behavior: const _NoStretchScrollBehavior(),
           child: Scaffold(
-            backgroundColor: _background,
+            backgroundColor: AppColors.socialBackground,
             body: SafeArea(
               bottom: false,
               child: Stack(
@@ -2032,12 +2089,12 @@ class _FriendsPageState extends State<FriendsPage> {
                   const Positioned(
                     top: -118,
                     right: -82,
-                    child: _GlowOrb(size: 255, color: Color(0x3B7C3AED)),
+                    child: _GlowOrb(size: 255, color: AppColors.friendsAccentOverlayIndigoShade2),
                   ),
                   const Positioned(
                     top: 425,
                     left: -145,
-                    child: _GlowOrb(size: 230, color: Color(0x13F6C76B)),
+                    child: _GlowOrb(size: 230, color: AppColors.friendsGlowOverlayOrange),
                   ),
                   Positioned(
                     top: 0,
@@ -2051,8 +2108,10 @@ class _FriendsPageState extends State<FriendsPage> {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              _background.withValues(alpha: 0.82),
-                              _background.withValues(alpha: 0),
+                              AppColors.socialBackground.withValues(
+                                alpha: 0.82,
+                              ),
+                              AppColors.socialBackground.withValues(alpha: 0),
                             ],
                           ),
                         ),
@@ -2066,8 +2125,8 @@ class _FriendsPageState extends State<FriendsPage> {
                         child: _isLoadingData
                             ? _buildFriendsLoadingState()
                             : RefreshIndicator(
-                                color: _purpleSoft,
-                                backgroundColor: _surface,
+                                color: AppColors.midnightPurpleSoft,
+                                backgroundColor: AppColors.socialSurface,
                                 onRefresh: () async {
                                   await _initializeFriendsPage();
                                 },
@@ -2093,7 +2152,8 @@ class _FriendsPageState extends State<FriendsPage> {
                                             child: Text(
                                               'Stories',
                                               style: TextStyle(
-                                                color: _textPrimary,
+                                                color:
+                                                    AppColors.socialTextPrimary,
                                                 fontSize: 17,
                                                 fontWeight: FontWeight.w800,
                                               ),
@@ -2104,7 +2164,8 @@ class _FriendsPageState extends State<FriendsPage> {
                                                 ? null
                                                 : () => _openStory(0),
                                             style: TextButton.styleFrom(
-                                              foregroundColor: _purpleSoft,
+                                              foregroundColor:
+                                                  AppColors.midnightPurpleSoft,
                                               padding: EdgeInsets.zero,
                                               minimumSize: const Size(0, 30),
                                               tapTargetSize:
@@ -2166,20 +2227,19 @@ class _FriendsPageState extends State<FriendsPage> {
                                             width: 36,
                                             height: 36,
                                             decoration: BoxDecoration(
-                                              color: _purple.withValues(
-                                                alpha: 0.12,
-                                              ),
+                                              color: AppColors.luxuryPurple
+                                                  .withValues(alpha: 0.12),
                                               borderRadius:
                                                   BorderRadius.circular(12),
                                               border: Border.all(
-                                                color: _purple.withValues(
-                                                  alpha: 0.08,
-                                                ),
+                                                color: AppColors.luxuryPurple
+                                                    .withValues(alpha: 0.08),
                                               ),
                                             ),
                                             child: const Icon(
                                               Icons.people_alt_rounded,
-                                              color: _purpleSoft,
+                                              color:
+                                                  AppColors.midnightPurpleSoft,
                                               size: 18,
                                             ),
                                           ),
@@ -2190,7 +2250,8 @@ class _FriendsPageState extends State<FriendsPage> {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                color: _textPrimary,
+                                                color:
+                                                    AppColors.socialTextPrimary,
                                                 fontSize: 17,
                                                 fontWeight: FontWeight.w800,
                                                 letterSpacing: -0.25,
@@ -2200,7 +2261,8 @@ class _FriendsPageState extends State<FriendsPage> {
                                           Text(
                                             '${_activeSuggestions.length} suggestions',
                                             style: const TextStyle(
-                                              color: _textSecondary,
+                                              color:
+                                                  AppColors.socialTextSecondary,
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w600,
                                             ),
@@ -2214,7 +2276,8 @@ class _FriendsPageState extends State<FriendsPage> {
                                                     _suggestionTabIndex = 0;
                                                   }),
                                             style: TextButton.styleFrom(
-                                              foregroundColor: _purpleSoft,
+                                              foregroundColor:
+                                                  AppColors.midnightPurpleSoft,
                                               padding: EdgeInsets.zero,
                                               minimumSize: Size.zero,
                                               tapTargetSize:
@@ -2319,9 +2382,11 @@ class _FriendsPageState extends State<FriendsPage> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
         decoration: BoxDecoration(
-          color: _surface.withValues(alpha: 0.98),
+          color: AppColors.socialSurface.withValues(alpha: 0.98),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: isFailed ? Colors.redAccent : _purpleSoft),
+          border: Border.all(
+            color: isFailed ? Colors.redAccent : AppColors.midnightPurpleSoft,
+          ),
           boxShadow: const [
             BoxShadow(
               color: Colors.black54,
@@ -2336,7 +2401,7 @@ class _FriendsPageState extends State<FriendsPage> {
               isFailed
                   ? Icons.error_outline_rounded
                   : Icons.auto_stories_rounded,
-              color: isFailed ? Colors.redAccent : _purpleSoft,
+              color: isFailed ? Colors.redAccent : AppColors.midnightPurpleSoft,
               size: 20,
             ),
             const SizedBox(width: 9),
@@ -2349,7 +2414,7 @@ class _FriendsPageState extends State<FriendsPage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.socialTextPrimary,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),
@@ -2362,7 +2427,9 @@ class _FriendsPageState extends State<FriendsPage> {
                       value: isFailed ? null : status.progress,
                       backgroundColor: Colors.white12,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        isFailed ? Colors.redAccent : _purpleSoft,
+                        isFailed
+                            ? Colors.redAccent
+                            : AppColors.midnightPurpleSoft,
                       ),
                     ),
                   ),
@@ -2373,7 +2440,9 @@ class _FriendsPageState extends State<FriendsPage> {
             Text(
               isFailed ? 'Failed' : '$percent%',
               style: TextStyle(
-                color: isFailed ? Colors.redAccent : _textSecondary,
+                color: isFailed
+                    ? Colors.redAccent
+                    : AppColors.socialTextSecondary,
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
               ),
@@ -2425,9 +2494,9 @@ class _FriendsPageState extends State<FriendsPage> {
               itemBuilder: (_, __) => Container(
                 width: 190,
                 decoration: BoxDecoration(
-                  color: _surface,
+                  color: AppColors.socialSurface,
                   borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: _border),
+                  border: Border.all(color: AppColors.socialBorder),
                 ),
                 padding: const EdgeInsets.all(13),
                 child: const Column(
@@ -2457,9 +2526,9 @@ class _FriendsPageState extends State<FriendsPage> {
               child: Container(
                 height: 250,
                 decoration: BoxDecoration(
-                  color: _surface,
+                  color: AppColors.socialSurface,
                   borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: _border),
+                  border: Border.all(color: AppColors.socialBorder),
                 ),
                 padding: const EdgeInsets.all(13),
                 child: const Column(
@@ -2489,9 +2558,11 @@ class _FriendsPageState extends State<FriendsPage> {
       margin: const EdgeInsets.fromLTRB(14, 8, 14, 20),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _surface,
+        color: AppColors.socialSurface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _purple.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: AppColors.luxuryPurple.withValues(alpha: 0.35),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2500,10 +2571,13 @@ class _FriendsPageState extends State<FriendsPage> {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: _purple.withValues(alpha: 0.16),
+              color: AppColors.luxuryPurple.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.location_on_rounded, color: _purpleSoft),
+            child: const Icon(
+              Icons.location_on_rounded,
+              color: AppColors.midnightPurpleSoft,
+            ),
           ),
           const SizedBox(width: 13),
           Expanded(
@@ -2513,7 +2587,7 @@ class _FriendsPageState extends State<FriendsPage> {
                 const Text(
                   'Connect with people nearby',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: AppColors.socialTextPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
@@ -2522,7 +2596,7 @@ class _FriendsPageState extends State<FriendsPage> {
                 const Text(
                   'Your location is used only to find Yaarox users around you. It is not shown publicly.',
                   style: TextStyle(
-                    color: _textSecondary,
+                    color: AppColors.socialTextSecondary,
                     fontSize: 12,
                     height: 1.35,
                   ),
@@ -2555,7 +2629,7 @@ class _FriendsPageState extends State<FriendsPage> {
       child: Text(
         title,
         style: const TextStyle(
-          color: _textSecondary,
+          color: AppColors.socialTextSecondary,
           fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.25,
@@ -2594,9 +2668,9 @@ class _FriendsPageState extends State<FriendsPage> {
       },
       child: Container(
         decoration: BoxDecoration(
-          color: _surface,
+          color: AppColors.socialSurface,
           borderRadius: BorderRadius.circular(21),
-          border: Border.all(color: _border),
+          border: Border.all(color: AppColors.socialBorder),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.20),
@@ -2621,12 +2695,15 @@ class _FriendsPageState extends State<FriendsPage> {
                         decoration: const BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
-                            colors: [_purpleSoft, _purple],
+                            colors: [
+                              AppColors.midnightPurpleSoft,
+                              AppColors.luxuryPurple,
+                            ],
                           ),
                         ),
                         child: CircleAvatar(
                           radius: 18.5,
-                          backgroundColor: _surfaceSoft,
+                          backgroundColor: AppColors.socialSurfaceSoft,
                           backgroundImage: _resolveAvatarImage(
                             _extractProfilePicture(author),
                           ),
@@ -2648,7 +2725,7 @@ class _FriendsPageState extends State<FriendsPage> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      color: _textPrimary,
+                                      color: AppColors.socialTextPrimary,
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w800,
                                     ),
@@ -2666,7 +2743,7 @@ class _FriendsPageState extends State<FriendsPage> {
                             Text(
                               _relativeTime(createdAt),
                               style: const TextStyle(
-                                color: _textSecondary,
+                                color: AppColors.socialTextSecondary,
                                 fontSize: 9.5,
                               ),
                             ),
@@ -2681,14 +2758,16 @@ class _FriendsPageState extends State<FriendsPage> {
                       ),
                       decoration: BoxDecoration(
                         color: type == 'post'
-                            ? _purple.withValues(alpha: 0.12)
-                            : _gold.withValues(alpha: 0.11),
+                            ? AppColors.luxuryPurple.withValues(alpha: 0.12)
+                            : AppColors.socialGold.withValues(alpha: 0.11),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
                         type == 'post' ? 'POST' : 'REEL',
                         style: TextStyle(
-                          color: type == 'post' ? _purpleSoft : _gold,
+                          color: type == 'post'
+                              ? AppColors.midnightPurpleSoft
+                              : AppColors.socialGold,
                           fontWeight: FontWeight.w800,
                           fontSize: 8.5,
                           letterSpacing: 0.6,
@@ -2699,7 +2778,7 @@ class _FriendsPageState extends State<FriendsPage> {
                     const Icon(
                       Icons.more_horiz_rounded,
                       size: 19,
-                      color: _textSecondary,
+                      color: AppColors.socialTextSecondary,
                     ),
                   ],
                 ),
@@ -2712,7 +2791,7 @@ class _FriendsPageState extends State<FriendsPage> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      color: _textPrimary,
+                      color: AppColors.socialTextPrimary,
                       fontSize: 12,
                       height: 1.35,
                       fontWeight: FontWeight.w500,
@@ -2732,14 +2811,14 @@ class _FriendsPageState extends State<FriendsPage> {
                               width: double.infinity,
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) => Container(
-                                color: _surfaceSoft,
+                                color: AppColors.socialSurfaceSoft,
                                 alignment: Alignment.center,
                                 child: Icon(
                                   type == 'post'
                                       ? Icons.image_rounded
                                       : Icons.video_collection_rounded,
                                   size: 44,
-                                  color: _textSecondary,
+                                  color: AppColors.socialTextSecondary,
                                 ),
                               ),
                             ),
@@ -2747,14 +2826,14 @@ class _FriendsPageState extends State<FriendsPage> {
                         : AspectRatio(
                             aspectRatio: type == 'post' ? 1.72 : 0.82,
                             child: Container(
-                              color: _surfaceSoft,
+                              color: AppColors.socialSurfaceSoft,
                               alignment: Alignment.center,
                               child: Icon(
                                 type == 'post'
                                     ? Icons.image_rounded
                                     : Icons.video_collection_rounded,
                                 size: 44,
-                                color: _textSecondary,
+                                color: AppColors.socialTextSecondary,
                               ),
                             ),
                           ),
@@ -2769,7 +2848,7 @@ class _FriendsPageState extends State<FriendsPage> {
                         child: const Icon(
                           Icons.play_arrow_rounded,
                           size: 32,
-                          color: _background,
+                          color: AppColors.socialBackground,
                         ),
                       ),
                     Positioned(
@@ -2816,7 +2895,7 @@ class _FriendsPageState extends State<FriendsPage> {
                     const Icon(
                       Icons.ios_share_rounded,
                       size: 18,
-                      color: _textSecondary,
+                      color: AppColors.socialTextSecondary,
                     ),
                   ],
                 ),
@@ -2832,13 +2911,13 @@ class _FriendsPageState extends State<FriendsPage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 17, color: _textSecondary),
+        Icon(icon, size: 17, color: AppColors.socialTextSecondary),
         if (value.isNotEmpty) ...[
           const SizedBox(width: 5),
           Text(
             value,
             style: const TextStyle(
-              color: _textSecondary,
+              color: AppColors.socialTextSecondary,
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
             ),
@@ -3119,7 +3198,7 @@ class _LuxuryIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: _FriendsPageState._surface,
+      color: AppColors.socialSurface,
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
         onTap: onTap,
@@ -3129,7 +3208,7 @@ class _LuxuryIconButton extends StatelessWidget {
           height: 43,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: _FriendsPageState._border),
+            border: Border.all(color: AppColors.socialBorder),
           ),
           child: const SizedBox(),
         ),
@@ -3150,7 +3229,7 @@ class _CurrentUserProfileButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: _FriendsPageState._surface,
+      color: AppColors.socialSurface,
       shape: const CircleBorder(),
       child: InkWell(
         onTap: onTap,
@@ -3159,12 +3238,12 @@ class _CurrentUserProfileButton extends StatelessWidget {
           padding: const EdgeInsets.all(2),
           child: CircleAvatar(
             radius: 19.5,
-            backgroundColor: _FriendsPageState._surfaceSoft,
+            backgroundColor: AppColors.socialSurfaceSoft,
             backgroundImage: imageProvider,
             child: imageProvider is AssetImage
                 ? const Icon(
                     Icons.person_outline_rounded,
-                    color: _FriendsPageState._textPrimary,
+                    color: AppColors.socialTextPrimary,
                     size: 20,
                   )
                 : null,
@@ -3182,7 +3261,7 @@ extension _LuxuryIconButtonExtension on Widget {
       children: [
         this,
         IgnorePointer(
-          child: Icon(icon, color: _FriendsPageState._textPrimary, size: 20),
+          child: Icon(icon, color: AppColors.socialTextPrimary, size: 20),
         ),
       ],
     );
@@ -3212,9 +3291,9 @@ class _LuxuryBottomNav extends StatelessWidget {
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 10),
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
         decoration: BoxDecoration(
-          color: _FriendsPageState._surface,
+          color: AppColors.socialSurface,
           borderRadius: BorderRadius.circular(23),
-          border: Border.all(color: _FriendsPageState._border),
+          border: Border.all(color: AppColors.socialBorder),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.38),
@@ -3241,7 +3320,7 @@ class _LuxuryBottomNav extends StatelessWidget {
                       height: 31,
                       decoration: BoxDecoration(
                         color: selected
-                            ? _FriendsPageState._purple.withValues(alpha: 0.16)
+                            ? AppColors.luxuryPurple.withValues(alpha: 0.16)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -3249,8 +3328,8 @@ class _LuxuryBottomNav extends StatelessWidget {
                         item.$1,
                         size: selected ? 21 : 20,
                         color: selected
-                            ? _FriendsPageState._purpleSoft
-                            : _FriendsPageState._textSecondary,
+                            ? AppColors.midnightPurpleSoft
+                            : AppColors.socialTextSecondary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -3258,8 +3337,8 @@ class _LuxuryBottomNav extends StatelessWidget {
                       item.$2,
                       style: TextStyle(
                         color: selected
-                            ? _FriendsPageState._textPrimary
-                            : _FriendsPageState._textSecondary,
+                            ? AppColors.socialTextPrimary
+                            : AppColors.socialTextSecondary,
                         fontSize: 9.5,
                         fontWeight: selected
                             ? FontWeight.w700
@@ -3284,7 +3363,7 @@ class _LocationRingsPainter extends CustomPainter {
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2
-      ..color = const Color(0x258B5CF6);
+      ..color = AppColors.friendsAccentOverlayIndigoShade1;
 
     for (final radius in [27.0, 43.0, 58.0]) {
       canvas.drawCircle(center, radius, paint);
@@ -3292,7 +3371,7 @@ class _LocationRingsPainter extends CustomPainter {
 
     final pinPaint = Paint()
       ..style = PaintingStyle.fill
-      ..color = const Color(0x668B5CF6);
+      ..color = AppColors.friendsAccentOverlayIndigoShade3;
     canvas.drawCircle(center, 10, pinPaint);
   }
 
