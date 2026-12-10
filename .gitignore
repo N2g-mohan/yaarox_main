@@ -123,3 +123,14 @@ Thumbs.db
 yaarox_backend/uploads/
 yaarox_backend/uploads/images/
 yaarox_backend/uploads/videos/
+
+
+# =========================
+# Firebase Configuration (GitHub Secret Alerts)
+# =========================
+/lib/firebase_options.dart
+/web/firebase-messaging-sw.js
+
+# Firebase configuration
+**/firebase_options.dart
+**/firebase-messaging-sw.js
