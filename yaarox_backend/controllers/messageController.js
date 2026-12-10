@@ -3,6 +3,7 @@ import path from 'path';
 import Message from '../models/Message.js';
 import ChatMessage from '../models/ChatMessage.js';
 import User from '../models/User.js';
+import Report from '../models/Report.js';
 import { mediaConfig } from '../config/media.js';
 import { mediaStorage } from '../services/mediaStorage.js';
 import { isCloudinaryConfigured } from '../services/cloudinaryService.js';
@@ -10,15 +11,45 @@ import {
   acknowledgeMessageInbox,
   getUnreadMessageStatusForUser,
   publishConversationUpdate,
+  publishConversationTyping,
   publishUnreadMessageCount,
   sendInitialUnreadMessageCount,
   subscribeToUnreadMessageEvents,
 } from '../services/unreadMessageEvents.js';
+import { getUserPresence } from '../services/userPresence.js';
 import { isSupportedMessageType, getClientMessageKey, createClientMessageKey, normalizeMessageInput, validateChatMessagePayload, buildConversationId, isParticipantInConversation } from '../utils/chatValidation.js';
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 const CHAT_PAGE_SIZE = Number(process.env.CHAT_PAGE_SIZE || 30);
 const MAX_CHAT_PAGE_SIZE = Number(process.env.MAX_CHAT_PAGE_SIZE || 50);
+
+export const setConversationTyping = async (req, res) => {
+  try {
+    const senderId = req.user.id;
+    const { otherUserId } = req.params;
+    if (!otherUserId || !isValidObjectId(otherUserId)) {
+      return res.status(400).json({ error: 'Invalid otherUserId' });
+    }
+    if (senderId === otherUserId) {
+      return res.status(400).json({ error: 'Cannot type in your own conversation' });
+    }
+
+    publishConversationTyping(otherUserId, {
+      conversationId: buildConversationId(senderId, otherUserId),
+      userId: String(senderId),
+      isTyping: req.body?.isTyping === true,
+    });
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('Set conversation typing state error:', error.message);
+    return res.status(500).json({ error: 'Unable to update typing state' });
+  }
+};
+
+const getHiddenMediaIds = (conversation, userId) =>
+  (conversation?.hiddenMediaBy ?? [])
+    .find((entry) => entry.userId?.toString?.() === userId)
+    ?.messageIds?.map((id) => id.toString()) ?? [];
 
 const getConversationPrivacy = (conversation, userId, otherUserId) => {
   const requesterId = conversation?.sharedHideRequestedBy?.toString?.() ?? null;
@@ -29,9 +60,17 @@ const getConversationPrivacy = (conversation, userId, otherUserId) => {
     (conversation?.hiddenBy ?? []).some((hiddenUserId) =>
       hiddenUserId.toString() === userId
     );
+  const muteSetting = (conversation?.directMuteSettings ?? []).find(
+    (entry) => entry.userId?.toString?.() === userId,
+  );
+  const mutedUntil = muteSetting?.mutedUntil
+    ? new Date(muteSetting.mutedUntil)
+    : null;
 
   return {
     isHiddenForCurrentUser,
+    isMuted: mutedUntil !== null && mutedUntil.getTime() > Date.now(),
+    mutedUntil,
     isSharedHidden,
     sharedHideRequestStatus: requestStatus,
     sharedHideRequestedBy: requesterId,
@@ -44,6 +83,7 @@ const getConversationPrivacy = (conversation, userId, otherUserId) => {
           hiddenUserId.toString() === userId
         )),
   };
+
 };
 
 const getMessagePreview = ({ content, attachment, messageType }) => {
@@ -147,7 +187,7 @@ export const sendMessage = async (req, res) => {
     // Check if receiver exists
     const receiver = await User.findById(receiverId)
       .setOptions({ includeDeactivatedAccounts: true })
-      .select('accountStatus role');
+      .select('accountStatus role +blockedUserIds');
     if (!receiver) {
       return res.status(404).json({ error: 'Receiver not found' });
     }
@@ -155,6 +195,19 @@ export const sendMessage = async (req, res) => {
       return res.status(403).json({
         code: 'ACCOUNT_DEACTIVATED',
         error: 'This account is currently deactivated. New messages are unavailable.',
+      });
+    }
+
+    const sender = await User.findById(senderId).select('+blockedUserIds');
+    const senderBlockedReceiver = (sender?.blockedUserIds ?? []).some(
+      (id) => id.toString() === receiverId,
+    );
+    const receiverBlockedSender = (receiver.blockedUserIds ?? []).some(
+      (id) => id.toString() === senderId,
+    );
+    if (senderBlockedReceiver || receiverBlockedSender) {
+      return res.status(403).json({
+        error: 'You cannot message this user because one account has blocked the other.',
       });
     }
 
@@ -263,7 +316,11 @@ export const sendMessage = async (req, res) => {
     }
 
     console.log('✅ Message added to conversation', conversationId);
-    await publishUnreadMessageCount(receiverId);
+    await Promise.all([
+      publishConversationUpdate(senderId, conversationId),
+      publishConversationUpdate(receiverId, conversationId),
+      publishUnreadMessageCount(receiverId),
+    ]);
     console.log('[chat send] stage 8: backend response ready', { messageId: String(messageId), clientMessageId: idempotencyKey, conversationId, status: 201 });
 
     res.status(201).json({
@@ -292,12 +349,18 @@ export const getConversation = async (req, res) => {
     );
     const otherUser = await User.findById(otherUserId)
       .setOptions({ includeDeactivatedAccounts: true })
-      .select('accountStatus chatScreenshotProtection chatSeenStatus chatAutoDelete');
+      .select('accountStatus chatScreenshotProtection chatSeenStatus chatAutoDelete showActiveStatus lastActiveAt');
+    const presence = getUserPresence(
+      otherUserId,
+      otherUser?.showActiveStatus !== false,
+      otherUser?.lastActiveAt,
+    );
     const chatSecurity = {
       chatScreenshotProtection: otherUser?.chatScreenshotProtection ?? false,
       chatSeenStatus: otherUser?.chatSeenStatus ?? true,
       chatAutoDelete: otherUser?.chatAutoDelete ?? false,
       isDeactivated: otherUser?.accountStatus === 'deactivated',
+      ...presence,
     };
     const readReceiptVisible = otherUser?.chatSeenStatus ?? true;
 
@@ -340,7 +403,13 @@ export const getConversation = async (req, res) => {
 
     const limit = Math.min(parseInt(req.query.limit, 10) || CHAT_PAGE_SIZE, MAX_CHAT_PAGE_SIZE);
     const before = req.query.before;
-    const q = { conversationId };
+    const hiddenMediaIds = getHiddenMediaIds(conversation, userId);
+    const q = {
+      conversationId,
+      ...(hiddenMediaIds.length > 0
+        ? { _id: { $nin: hiddenMediaIds } }
+        : {}),
+    };
 
     if (before) {
       const cursorDate = new Date(before);
@@ -568,6 +637,87 @@ export const updateConversationPrivacy = async (req, res) => {
   }
 };
 
+export const muteConversation = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { otherUserId } = req.params;
+    const durationHours = Number(req.body?.durationHours ?? 8);
+
+    if (!isValidObjectId(otherUserId) || userId === otherUserId) {
+      return res.status(400).json({ error: 'Invalid conversation participant' });
+    }
+    if (!Number.isFinite(durationHours) || durationHours < 0 || durationHours > 8760) {
+      return res.status(400).json({ error: 'Mute duration must be from 0 to 8760 hours' });
+    }
+
+    const conversationId = buildConversationId(userId, otherUserId);
+    const conversation = await Message.findOne({ conversationId });
+    if (!conversation) {
+      return res.status(404).json({ error: 'Conversation not found' });
+    }
+    if (!isParticipantInConversation(userId, conversation.participants)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    conversation.directMuteSettings = (conversation.directMuteSettings ?? []).filter(
+      (entry) => String(entry.userId) !== userId,
+    );
+    if (durationHours > 0) {
+      conversation.directMuteSettings.push({
+        userId,
+        mutedUntil: new Date(Date.now() + durationHours * 3600000),
+      });
+    }
+    await conversation.save();
+
+    return res.status(200).json({
+      success: true,
+      mutedUntil: durationHours > 0
+        ? conversation.directMuteSettings.find(
+            (entry) => String(entry.userId) === userId,
+          )?.mutedUntil ?? null
+        : null,
+    });
+  } catch (error) {
+    console.error('Mute conversation error:', error.message);
+    return res.status(500).json({ error: 'Unable to update conversation mute settings' });
+  }
+};
+
+export const reportChatUser = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { userId: reportedUserId } = req.params;
+    if (!isValidObjectId(reportedUserId) || userId === reportedUserId) {
+      return res.status(400).json({ error: 'Invalid reported user' });
+    }
+
+    const reportedUser = await User.findById(reportedUserId);
+    if (!reportedUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const reason = String(req.body?.reason || 'Other').trim().slice(0, 100);
+    const details = String(req.body?.details || '').trim().slice(0, 1000);
+    const report = await Report.create({
+      contentType: 'user',
+      contentId: reportedUserId,
+      reporterUserId: userId,
+      reason,
+      details,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'User reported',
+      report,
+    });
+  } catch (error) {
+    console.error('Report chat user error:', error.message);
+    return res.status(500).json({ error: 'Unable to report user' });
+  }
+};
+
 // ✅ GET ALL CONVERSATIONS (all users user has chatted with)
 export const getAllConversations = async (req, res) => {
   try {
@@ -580,7 +730,7 @@ export const getAllConversations = async (req, res) => {
       .sort({ lastMessageTime: -1, updatedAt: -1 })
       .populate({
         path: 'participants',
-        select: 'username email profilePicture role chatSeenStatus accountStatus',
+        select: 'username email profilePicture role chatSeenStatus accountStatus showActiveStatus lastActiveAt',
         options: { includeDeactivatedAccounts: true },
       });
 
@@ -668,6 +818,11 @@ export const getAllConversations = async (req, res) => {
         other?.role?.toString().toLowerCase() ?? ''
       );
       const isDeactivated = other?.accountStatus === 'deactivated';
+      const presence = getUserPresence(
+        other?._id,
+        !isDeactivated && other?.showActiveStatus !== false,
+        other?.lastActiveAt,
+      );
       const privacy = getConversationPrivacy(
         conversation,
         userId,
@@ -688,6 +843,7 @@ export const getAllConversations = async (req, res) => {
           : other?.profilePicture ?? '',
         role: other?.role ?? '',
         isDeactivated,
+        ...presence,
         chatSeenStatus: other?.chatSeenStatus ?? true,
         lastSeenAt: lastSeenAt ?? null,
         lastMessageStatus,
@@ -817,6 +973,63 @@ export const deleteMessage = async (req, res) => {
   } catch (error) {
     console.error('❌ Delete message error:', error.message);
     res.status(500).json({ error: 'Error deleting message' });
+  }
+};
+
+export const hideChatMedia = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { messageId } = req.params;
+    if (!isValidObjectId(messageId)) {
+      return res.status(400).json({ error: 'Invalid messageId' });
+    }
+
+    const chatMessage = await ChatMessage.findById(messageId);
+    if (!chatMessage) {
+      return res.status(404).json({ error: 'Message not found' });
+    }
+    const mediaType = String(chatMessage.messageType || '').toLowerCase();
+    if (!['image', 'video', 'audio', 'post', 'reel'].includes(mediaType)) {
+      return res.status(400).json({ error: 'Only media messages can be hidden' });
+    }
+    const conversation = await Message.findOne({
+      conversationId: chatMessage.conversationId,
+    });
+    if (!conversation) {
+      return res.status(404).json({ error: 'Conversation not found' });
+    }
+    if (!isParticipantInConversation(userId, conversation.participants)) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+    if (chatMessage.senderId.toString() === userId) {
+      return res.status(409).json({
+        error: 'Your own media must be permanently deleted',
+      });
+    }
+
+    const existing = conversation.hiddenMediaBy?.find(
+      (entry) => entry.userId?.toString?.() === userId,
+    );
+    if (existing) {
+      if (!existing.messageIds.some((id) => id.toString() === messageId)) {
+        existing.messageIds.push(messageId);
+      }
+    } else {
+      conversation.hiddenMediaBy = [
+        ...(conversation.hiddenMediaBy ?? []),
+        { userId, messageIds: [messageId] },
+      ];
+    }
+    await conversation.save();
+
+    await publishConversationUpdate(userId, conversation.conversationId);
+    return res.status(200).json({
+      success: true,
+      message: 'Media hidden from your chat',
+    });
+  } catch (error) {
+    console.error('Hide chat media error:', error.message);
+    return res.status(500).json({ error: 'Unable to hide media' });
   }
 };
 

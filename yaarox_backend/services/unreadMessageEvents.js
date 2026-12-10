@@ -51,6 +51,13 @@ const writeGroupTyping = (response, payload) => {
   response.write(`event: group-typing\ndata: ${JSON.stringify(payload)}\n\n`);
 };
 
+const writeConversationTyping = (response, payload) => {
+  if (response.writableEnded || response.destroyed) return;
+  response.write(
+    `event: conversation-typing\ndata: ${JSON.stringify(payload)}\n\n`,
+  );
+};
+
 export const subscribeToUnreadMessageEvents = (userId, response) => {
   const normalizedUserId = userId.toString();
   const clients = clientsByUserId.get(normalizedUserId) ?? new Set();
@@ -103,6 +110,13 @@ export const publishGroupTyping = (participantIds, payload) => {
     for (const response of clients ?? []) {
       writeGroupTyping(response, payload);
     }
+  }
+};
+
+export const publishConversationTyping = (userId, payload) => {
+  const clients = clientsByUserId.get(userId.toString());
+  for (const response of clients ?? []) {
+    writeConversationTyping(response, payload);
   }
 };
 

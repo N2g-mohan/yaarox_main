@@ -13,6 +13,7 @@ import {
   savePost,
   sharePost,
   getSavedPosts,
+  getUserSavedPosts,
   searchPosts,
   reportPost,
   togglePostPreference,
@@ -36,6 +37,7 @@ router.get('/', attachUser, feedRateLimiter, getAllPosts); // Get all posts
 router.get('/search', attachUser, searchRateLimiter, searchPosts); // Search posts
 router.get('/user/posts', protect, getUserPosts); // Get current user's posts
 router.get('/user/:userId/posts', validateObjectId('userId'), attachUser, getUserPostsById); // Get another user's posts
+router.get('/user/:userId/saved', validateObjectId('userId'), attachUser, getUserSavedPosts);
 router.get('/saved', protect, getSavedPosts); // Get saved posts
 router.get('/:postId', validateObjectId('postId'), attachUser, getPost); // Get single post
 router.post('/:postId/view', validateObjectId('postId'), protect, recordPostView); // Record post view (unique)

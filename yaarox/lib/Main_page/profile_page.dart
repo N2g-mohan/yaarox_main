@@ -42,7 +42,6 @@ class _ProfilePageState extends State<ProfilePage> {
   // Luxury UI Theme
   // ============================================================
 
-
   final int _currentIndex = -1; // Profile is outside the main tab selection
   int _selectedTabIndex = 0; // 0: Posts, 1: Reels, 2: Tags, 3: Saved
   String selectedPostView = 'My Posts'; // Default tab
@@ -120,10 +119,8 @@ class _ProfilePageState extends State<ProfilePage> {
     await _loadUserPosts();
     await _loadUserReels();
     await _loadTaggedContent();
-    if (_isCurrentUserProfile) {
-      await _loadSavedPosts();
-      await _loadSavedReels();
-    }
+    await _loadSavedPosts();
+    await _loadSavedReels();
   }
 
   Future<void> _refreshProfileContent() async {
@@ -138,10 +135,8 @@ class _ProfilePageState extends State<ProfilePage> {
       await _loadUserPosts(forceRefresh: true);
       await _loadUserReels(forceRefresh: true);
       await _loadTaggedContent();
-      if (_isCurrentUserProfile) {
-        await _loadSavedPosts();
-        await _loadSavedReels();
-      }
+      await _loadSavedPosts();
+      await _loadSavedReels();
     } finally {
       if (mounted) {
         setState(() {
@@ -240,6 +235,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// ✅ Load user's posts from API
   Future<void> _loadUserPosts({bool forceRefresh = false}) async {
+    if (!_canViewPosts) {
+      if (mounted) setState(() => myPosts = []);
+      return;
+    }
     try {
       final targetUserId = _contentTargetUserId;
       final response = await postService.getUserPosts(
@@ -260,6 +259,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// ✅ Load user's reels from API
   Future<void> _loadUserReels({bool forceRefresh = false}) async {
+    if (!_canViewReels) {
+      if (mounted) setState(() => myReels = []);
+      return;
+    }
     try {
       final targetUserId = _contentTargetUserId;
       final response = await reelService.getUserReels(
@@ -290,6 +293,10 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// ✅ Load content that mentions the viewed profile user
   Future<void> _loadTaggedContent() async {
+    if (!_canViewTagged) {
+      if (mounted) setState(() => myTagged = []);
+      return;
+    }
     try {
       final targetUserId = widget.viewUserId?.isNotEmpty == true
           ? widget.viewUserId!
@@ -347,8 +354,14 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// ✅ Load saved posts from API
   Future<void> _loadSavedPosts() async {
+    if (!_canViewSavedPosts) {
+      if (mounted) setState(() => mySaved = []);
+      return;
+    }
     try {
-      final response = await postService.getSavedPosts();
+      final response = await postService.getSavedPosts(
+        userId: _isCurrentUserProfile ? null : _contentTargetUserId,
+      );
       if (response.success && response.data != null) {
         if (!mounted) return;
         setState(() {
@@ -363,8 +376,14 @@ class _ProfilePageState extends State<ProfilePage> {
 
   /// ✅ Load saved reels from API
   Future<void> _loadSavedReels() async {
+    if (!_canViewSavedReels) {
+      if (mounted) setState(() => mySavedReels = []);
+      return;
+    }
     try {
-      final response = await reelService.getSavedReels();
+      final response = await reelService.getSavedReels(
+        userId: _isCurrentUserProfile ? null : _contentTargetUserId,
+      );
       if (response.success && response.data != null) {
         if (!mounted) return;
         setState(() {
@@ -378,10 +397,6 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _refreshSavedContent() {
-    if (!_isCurrentUserProfile) {
-      return;
-    }
-
     _loadSavedPosts();
     _loadSavedReels();
   }
@@ -390,22 +405,58 @@ class _ProfilePageState extends State<ProfilePage> {
     return userProfile['isFollowing'] == true;
   }
 
+  bool get _otherUserFollowRequestPending {
+    return userProfile['hasPendingFollowRequest'] == true;
+  }
+
+  bool get _hasIncomingFollowRequest {
+    return userProfile['hasIncomingFollowRequest'] == true;
+  }
+
+  bool get _canViewPosts =>
+      _isCurrentUserProfile || userProfile['canViewPosts'] != false;
+
+  bool get _canViewReels =>
+      _isCurrentUserProfile || userProfile['canViewReels'] != false;
+
+  bool get _canViewTagged =>
+      _isCurrentUserProfile || userProfile['canViewTagged'] != false;
+
+  bool get _canViewSavedPosts =>
+      _isCurrentUserProfile || userProfile['canViewSavedPosts'] == true;
+
+  bool get _canViewSavedReels =>
+      _isCurrentUserProfile || userProfile['canViewSavedReels'] == true;
+
+  bool get _canViewFollowers =>
+      _isCurrentUserProfile || userProfile['canViewFollowers'] != false;
+
+  bool get _canViewFollowing =>
+      _isCurrentUserProfile || userProfile['canViewFollowing'] != false;
+
   Future<void> _followUser() async {
     if (widget.viewUserId == null || widget.viewUserId!.isEmpty) return;
 
     final response = await userService.followUser(widget.viewUserId!);
     if (response.success && response.data != null) {
       if (!mounted) return;
+      final requestPending = response.data?['followRequestPending'] == true;
       setState(() {
-        userProfile['isFollowing'] = true;
-        final int currentFollowers =
-            int.tryParse(userProfile['followers']?.toString() ?? '0') ?? 0;
-
-        userProfile['followers'] = currentFollowers + 1;
+        userProfile['hasPendingFollowRequest'] = requestPending;
+        if (!requestPending) {
+          userProfile['isFollowing'] = true;
+          final int currentFollowers =
+              int.tryParse(userProfile['followers']?.toString() ?? '0') ?? 0;
+          userProfile['followers'] = currentFollowers + 1;
+        }
       });
       _showLuxurySnackBar(
-        message: 'Followed successfully!',
-        icon: Icons.person_add_alt_1_rounded,
+        message: requestPending
+            ? 'Follow request sent.'
+            : 'Followed successfully!',
+        icon: requestPending
+            ? Icons.schedule_send_rounded
+            : Icons.person_add_alt_1_rounded,
         accentColor: AppColors.profileAccentGreen,
       );
     } else {
@@ -423,17 +474,22 @@ class _ProfilePageState extends State<ProfilePage> {
     final response = await userService.unfollowUser(widget.viewUserId!);
     if (response.success && response.data != null) {
       if (!mounted) return;
+      final wasFollowing = _otherUserIsFollowing;
       setState(() {
+        userProfile['hasPendingFollowRequest'] = false;
         userProfile['isFollowing'] = false;
-        final int currentFollowers =
-            int.tryParse(userProfile['followers']?.toString() ?? '0') ?? 0;
-
-        userProfile['followers'] = currentFollowers > 0
-            ? currentFollowers - 1
-            : 0;
+        if (wasFollowing) {
+          final int currentFollowers =
+              int.tryParse(userProfile['followers']?.toString() ?? '0') ?? 0;
+          userProfile['followers'] = currentFollowers > 0
+              ? currentFollowers - 1
+              : 0;
+        }
       });
       _showLuxurySnackBar(
-        message: 'Unfollowed successfully',
+        message: wasFollowing
+            ? 'Unfollowed successfully'
+            : 'Follow request cancelled',
         icon: Icons.person_remove_alt_1_rounded,
         accentColor: AppColors.luxuryGold,
       );
@@ -444,6 +500,317 @@ class _ProfilePageState extends State<ProfilePage> {
         accentColor: AppColors.charcoalDanger,
       );
     }
+  }
+
+  Future<void> _acceptIncomingFollowRequest() async {
+    final requesterId = widget.viewUserId;
+    if (requesterId == null || requesterId.isEmpty) return;
+
+    final permissions = await _showProfilePermissionDialog(
+      const [],
+      actionLabel: 'Approve',
+    );
+    if (permissions == null) return;
+
+    final response = await userService.approveFollowRequest(
+      requesterId,
+      permissions,
+    );
+    if (!mounted) return;
+    if (!response.success) {
+      _showLuxurySnackBar(
+        message: response.error ?? 'Unable to accept follow request.',
+        icon: Icons.error_outline_rounded,
+        accentColor: AppColors.charcoalDanger,
+      );
+      return;
+    }
+
+    setState(() {
+      userProfile['hasIncomingFollowRequest'] = false;
+      userProfile['isFollowing'] = true;
+    });
+    await _loadProfileData(forceRefresh: true);
+  }
+
+  Future<void> _declineIncomingFollowRequest() async {
+    final requesterId = widget.viewUserId;
+    if (requesterId == null || requesterId.isEmpty) return;
+
+    final response = await userService.rejectFollowRequest(requesterId);
+    if (!mounted) return;
+    if (!response.success) {
+      _showLuxurySnackBar(
+        message: response.error ?? 'Unable to decline follow request.',
+        icon: Icons.error_outline_rounded,
+        accentColor: AppColors.charcoalDanger,
+      );
+      return;
+    }
+
+    setState(() {
+      userProfile['hasIncomingFollowRequest'] = false;
+    });
+    await _loadProfileData(forceRefresh: true);
+  }
+
+  Future<List<String>?> _showProfilePermissionDialog(
+    List<String> initialPermissions, {
+    required String actionLabel,
+  }) async {
+    const categories = <String, String>{
+      'posts': 'Posts',
+      'reels': 'Reels',
+      'savedPosts': 'Saved posts',
+      'savedReels': 'Saved reels',
+      'tagged': 'Tagged content',
+      'followers': 'Followers list',
+      'following': 'Following list',
+    };
+    final selected = initialPermissions.toSet();
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.profileBackgroundDeepBlue,
+          title: Text(
+            actionLabel == 'Approve'
+                ? 'Choose follower access'
+                : 'Manage follower access',
+            style: const TextStyle(color: Colors.white),
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Select which parts of your profile this follower can view. No selection means no private sections are shared.',
+                    style: TextStyle(color: AppColors.luxuryTextSecondary),
+                  ),
+                  const SizedBox(height: 8),
+                  ...categories.entries.map(
+                    (entry) => CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        entry.value,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      value: selected.contains(entry.key),
+                      activeColor: AppColors.luxuryPrimary,
+                      onChanged: (enabled) => setDialogState(() {
+                        if (enabled == true) {
+                          selected.add(entry.key);
+                        } else {
+                          selected.remove(entry.key);
+                        }
+                      }),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(actionLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+    return approved == true ? selected.toList() : null;
+  }
+
+  Future<void> _showFollowRequests() async {
+    final response = await userService.getFollowRequests();
+    if (!mounted) return;
+    if (!response.success || response.data == null) {
+      _showLuxurySnackBar(
+        message: response.error ?? 'Unable to load follow requests.',
+        icon: Icons.error_outline_rounded,
+        accentColor: AppColors.charcoalDanger,
+      );
+      return;
+    }
+
+    final requests = List<Map<String, dynamic>>.from(response.data!);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.profileBackgroundDeepBlue,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.of(sheetContext).size.height * 0.72,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 12, 12),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Follow requests',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close, color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                ),
+                if (requests.isEmpty)
+                  const Expanded(
+                    child: Center(
+                      child: Text(
+                        'No pending requests.',
+                        style: TextStyle(color: AppColors.luxuryTextSecondary),
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: ListView.separated(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: requests.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final request = requests[index];
+                        final requesterId = request['id']?.toString() ?? '';
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundImage:
+                                request['profilePicture']
+                                        ?.toString()
+                                        .isNotEmpty ==
+                                    true
+                                ? NetworkImage(
+                                    getAbsoluteImageUrl(
+                                      request['profilePicture'].toString(),
+                                    ),
+                                  )
+                                : null,
+                            child:
+                                request['profilePicture']
+                                        ?.toString()
+                                        .isNotEmpty ==
+                                    true
+                                ? null
+                                : const Icon(Icons.person),
+                          ),
+                          title: Text(
+                            request['username']?.toString() ?? 'User',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          subtitle: Text(
+                            request['fullName']?.toString() ?? '',
+                            style: const TextStyle(
+                              color: AppColors.luxuryTextSecondary,
+                            ),
+                          ),
+                          trailing: Wrap(
+                            spacing: 4,
+                            children: [
+                              IconButton(
+                                tooltip: 'Approve and choose access',
+                                onPressed: requesterId.isEmpty
+                                    ? null
+                                    : () async {
+                                        final permissions =
+                                            await _showProfilePermissionDialog(
+                                              const [],
+                                              actionLabel: 'Approve',
+                                            );
+                                        if (permissions == null) return;
+                                        final result = await userService
+                                            .approveFollowRequest(
+                                              requesterId,
+                                              permissions,
+                                            );
+                                        if (!mounted) return;
+                                        if (!result.success) {
+                                          _showLuxurySnackBar(
+                                            message:
+                                                result.error ??
+                                                'Unable to approve request.',
+                                            icon: Icons.error_outline_rounded,
+                                            accentColor:
+                                                AppColors.charcoalDanger,
+                                          );
+                                          return;
+                                        }
+                                        setSheetState(
+                                          () => requests.removeAt(index),
+                                        );
+                                        await _loadProfileData(
+                                          forceRefresh: true,
+                                        );
+                                      },
+                                icon: const Icon(
+                                  Icons.check_circle_outline,
+                                  color: AppColors.profileAccentGreen,
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Decline request',
+                                onPressed: requesterId.isEmpty
+                                    ? null
+                                    : () async {
+                                        final result = await userService
+                                            .rejectFollowRequest(requesterId);
+                                        if (!mounted) return;
+                                        if (!result.success) {
+                                          _showLuxurySnackBar(
+                                            message:
+                                                result.error ??
+                                                'Unable to decline request.',
+                                            icon: Icons.error_outline_rounded,
+                                            accentColor:
+                                                AppColors.charcoalDanger,
+                                          );
+                                          return;
+                                        }
+                                        setSheetState(
+                                          () => requests.removeAt(index),
+                                        );
+                                        await _loadProfileData(
+                                          forceRefresh: true,
+                                        );
+                                      },
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  color: AppColors.charcoalDanger,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _onTabTapped(int index) {
@@ -827,7 +1194,10 @@ class _ProfilePageState extends State<ProfilePage> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: const LinearGradient(
-                    colors: [AppColors.luxuryPrimary, AppColors.profileGradientOrange],
+                    colors: [
+                      AppColors.luxuryPrimary,
+                      AppColors.profileGradientOrange,
+                    ],
                   ),
                   border: Border.all(
                     color: AppColors.luxuryBackground,
@@ -855,7 +1225,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _buildLuxuryStat({
     required String value,
     required String label,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
   }) {
     return Expanded(
       child: InkWell(
@@ -986,41 +1356,45 @@ class _ProfilePageState extends State<ProfilePage> {
             child: Row(
               children: [
                 _buildLuxuryStat(
-                  value: _profileContentCount(
-                    userProfile['posts'],
-                    myPosts.length,
-                  ),
+                  value: _canViewPosts
+                      ? _profileContentCount(
+                          userProfile['posts'],
+                          myPosts.length,
+                        )
+                      : '—',
                   label: 'Post',
-                  onTap: () {
-                    debugPrint('Posts clicked');
-                  },
+                  onTap: _canViewPosts ? () {} : null,
                 ),
                 _buildProfileStatDivider(),
                 _buildLuxuryStat(
-                  value: _profileContentCount(
-                    userProfile['reels'],
-                    myReels.length,
-                  ),
+                  value: _canViewReels
+                      ? _profileContentCount(
+                          userProfile['reels'],
+                          myReels.length,
+                        )
+                      : '—',
                   label: 'Reel',
-                  onTap: () {
-                    debugPrint('Reels clicked');
-                  },
+                  onTap: _canViewReels ? () {} : null,
                 ),
                 _buildProfileStatDivider(),
                 _buildLuxuryStat(
-                  value: (userProfile['followers'] ?? 0).toString(),
+                  value: _canViewFollowers
+                      ? (userProfile['followers'] ?? 0).toString()
+                      : '—',
                   label: 'Followers',
-                  onTap: () {
-                    _showFollowList('followers');
-                  },
+                  onTap: _canViewFollowers
+                      ? () => _showFollowList('followers')
+                      : null,
                 ),
                 _buildProfileStatDivider(),
                 _buildLuxuryStat(
-                  value: (userProfile['following'] ?? 0).toString(),
+                  value: _canViewFollowing
+                      ? (userProfile['following'] ?? 0).toString()
+                      : '—',
                   label: 'Following',
-                  onTap: () {
-                    _showFollowList('following');
-                  },
+                  onTap: _canViewFollowing
+                      ? () => _showFollowList('following')
+                      : null,
                 ),
               ],
             ),
@@ -1048,71 +1422,97 @@ class _ProfilePageState extends State<ProfilePage> {
         : 'My Profile';
     final profileImage = userProfile['profilePicture']?.toString() ?? '';
 
-    return Row(
+    final pendingFollowRequests =
+        int.tryParse(userProfile['pendingFollowRequests']?.toString() ?? '0') ??
+        0;
+    return Column(
       children: [
-        Expanded(
-          child: SizedBox(
-            height: 47,
-            child: ElevatedButton.icon(
-              onPressed: () async {
-                final result = await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) =>
-                        EditProfilePage(userProfile: userProfile),
-                  ),
-                );
-
-                if (result == true) {
-                  await _loadProfileData();
-                }
-              },
-              icon: const Icon(Icons.edit_rounded, size: 18),
-              label: const Text('Edit Profile'),
-              style: ElevatedButton.styleFrom(
-                elevation: 0,
-                backgroundColor: AppColors.luxuryPrimary,
-                foregroundColor: AppColors.profileForegroundDeepBlack,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                textStyle: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: SizedBox(
-            height: 47,
+        if (pendingFollowRequests > 0) ...[
+          SizedBox(
+            width: double.infinity,
+            height: 45,
             child: OutlinedButton.icon(
-              onPressed: _showProfileAnalyticsOptions,
-              icon: const Icon(Icons.insights_rounded, size: 18),
-              label: const Text('Analytics'),
+              onPressed: _showFollowRequests,
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+              label: Text('Follow requests ($pendingFollowRequests)'),
               style: OutlinedButton.styleFrom(
-                elevation: 0,
                 foregroundColor: AppColors.luxuryPrimary,
                 side: const BorderSide(color: AppColors.luxuryBorder),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(15),
                 ),
-                textStyle: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 10),
-        ProfileMenuWidget(
-          profileId: profileId,
-          profileName: profileName,
-          profileImage: profileImage,
-          isCurrentUserProfile: true,
+          const SizedBox(height: 10),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 47,
+                child: ElevatedButton.icon(
+                  onPressed: () async {
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            EditProfilePage(userProfile: userProfile),
+                      ),
+                    );
+
+                    if (result == true) {
+                      await _loadProfileData();
+                    }
+                  },
+                  icon: const Icon(Icons.edit_rounded, size: 18),
+                  label: const Text('Edit Profile'),
+                  style: ElevatedButton.styleFrom(
+                    elevation: 0,
+                    backgroundColor: AppColors.luxuryPrimary,
+                    foregroundColor: AppColors.profileForegroundDeepBlack,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    textStyle: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SizedBox(
+                height: 47,
+                child: OutlinedButton.icon(
+                  onPressed: _showProfileAnalyticsOptions,
+                  icon: const Icon(Icons.insights_rounded, size: 18),
+                  label: const Text('Analytics'),
+                  style: OutlinedButton.styleFrom(
+                    elevation: 0,
+                    foregroundColor: AppColors.luxuryPrimary,
+                    side: const BorderSide(color: AppColors.luxuryBorder),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    textStyle: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            ProfileMenuWidget(
+              profileId: profileId,
+              profileName: profileName,
+              profileImage: profileImage,
+              isCurrentUserProfile: true,
+            ),
+          ],
         ),
       ],
     );
@@ -1384,7 +1784,8 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                               leading: CircleAvatar(
                                 radius: 24,
-                                backgroundColor: AppColors.profileBackgroundDarkBlue,
+                                backgroundColor:
+                                    AppColors.profileBackgroundDarkBlue,
                                 backgroundImage: profilePicture.isNotEmpty
                                     ? NetworkImage(
                                         getAbsoluteImageUrl(profilePicture),
@@ -1411,6 +1812,149 @@ class _ProfilePageState extends State<ProfilePage> {
                                         color: AppColors.luxuryTextSecondary,
                                         fontSize: 13,
                                       ),
+                                    )
+                                  : null,
+                              trailing: _isCurrentUserProfile
+                                  ? PopupMenuButton<String>(
+                                      tooltip: 'Manage follower access',
+                                      icon: const Icon(
+                                        Icons.more_vert_rounded,
+                                        color: Colors.white70,
+                                      ),
+                                      itemBuilder: (context) => [
+                                        PopupMenuItem(
+                                          value: 'permissions',
+                                          enabled:
+                                              isFollowers ||
+                                              user['isFollowerOfYou'] == true,
+                                          child: Text(
+                                            isFollowers ||
+                                                    user['isFollowerOfYou'] ==
+                                                        true
+                                                ? 'Manage profile access'
+                                                : 'Not your follower',
+                                          ),
+                                        ),
+                                        const PopupMenuItem(
+                                          value: 'remove',
+                                          child: Text(
+                                            'Remove from both sides',
+                                            style: TextStyle(
+                                              color: AppColors.charcoalDanger,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      onSelected: (action) async {
+                                        if (action == 'remove' &&
+                                            userId.isNotEmpty) {
+                                          final confirmed = await showDialog<bool>(
+                                            context: sheetContext,
+                                            builder: (dialogContext) => AlertDialog(
+                                              backgroundColor: AppColors
+                                                  .darkGoldSurfaceLight,
+                                              title: const Text(
+                                                'Remove connection?',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                              content: Text(
+                                                'Remove $username from both followers and following lists?',
+                                                style: const TextStyle(
+                                                  color: AppColors
+                                                      .luxuryTextSecondary,
+                                                ),
+                                              ),
+                                              actions: [
+                                                TextButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(
+                                                        dialogContext,
+                                                        false,
+                                                      ),
+                                                  child: const Text('Cancel'),
+                                                ),
+                                                FilledButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(
+                                                        dialogContext,
+                                                        true,
+                                                      ),
+                                                  style: FilledButton.styleFrom(
+                                                    backgroundColor: AppColors
+                                                        .charcoalDanger,
+                                                  ),
+                                                  child: const Text('Remove'),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                          if (confirmed != true) return;
+                                          final result = await userService
+                                              .removeFollowConnection(userId);
+                                          if (!mounted) return;
+                                          if (!result.success) {
+                                            _showLuxurySnackBar(
+                                              message:
+                                                  result.error ??
+                                                  'Unable to remove connection.',
+                                              icon: Icons.error_outline_rounded,
+                                              accentColor:
+                                                  AppColors.charcoalDanger,
+                                            );
+                                            return;
+                                          }
+                                          _showLuxurySnackBar(
+                                            message: 'Removed from both sides.',
+                                            icon: Icons.person_remove_rounded,
+                                            accentColor:
+                                                AppColors.profileAccentGreen,
+                                          );
+                                          await loadFollowUsers(setter);
+                                          await _loadProfileData(
+                                            forceRefresh: true,
+                                          );
+                                          return;
+                                        }
+                                        if (action != 'permissions' ||
+                                            userId.isEmpty) {
+                                          return;
+                                        }
+                                        final permissions =
+                                            await _showProfilePermissionDialog(
+                                              List<String>.from(
+                                                user['permissions'] as List? ??
+                                                    const [],
+                                              ),
+                                              actionLabel: 'Save',
+                                            );
+                                        if (permissions == null) return;
+                                        final result = await userService
+                                            .updateFollowerPermissions(
+                                              userId,
+                                              permissions,
+                                            );
+                                        if (!mounted) return;
+                                        if (!result.success) {
+                                          _showLuxurySnackBar(
+                                            message:
+                                                result.error ??
+                                                'Unable to update access.',
+                                            icon: Icons.error_outline_rounded,
+                                            accentColor:
+                                                AppColors.charcoalDanger,
+                                          );
+                                          return;
+                                        }
+                                        _showLuxurySnackBar(
+                                          message: 'Profile access updated.',
+                                          icon: Icons.check_circle_outline,
+                                          accentColor:
+                                              AppColors.profileAccentGreen,
+                                        );
+                                        await loadFollowUsers(setter);
+                                      },
                                     )
                                   : null,
                               onTap: userId.isNotEmpty
@@ -1612,6 +2156,8 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildOtherUserProfileActions() {
+    final isFollowPending = _otherUserFollowRequestPending;
+    final isFollowingOrPending = _otherUserIsFollowing || isFollowPending;
     return Column(
       children: [
         Row(
@@ -1657,36 +2203,91 @@ class _ProfilePageState extends State<ProfilePage> {
             Expanded(
               child: SizedBox(
                 height: 47,
-                child: ElevatedButton.icon(
-                  onPressed: _otherUserIsFollowing
-                      ? _unfollowUser
-                      : _followUser,
-                  icon: Icon(
-                    _otherUserIsFollowing
-                        ? Icons.people_alt_rounded
-                        : Icons.person_add_alt_1_rounded,
-                    size: 18,
-                  ),
-                  label: Text(_otherUserIsFollowing ? 'Friends' : 'Follow'),
-                  style: ElevatedButton.styleFrom(
-                    elevation: 0,
-                    backgroundColor: _otherUserIsFollowing
-                        ? AppColors.luxurySurfaceLight
-                        : AppColors.luxuryPrimary,
-                    foregroundColor: _otherUserIsFollowing
-                        ? AppColors.luxuryTextPrimary
-                        : AppColors.profileForegroundDeepBlack,
-                    side: BorderSide(
-                      color: _otherUserIsFollowing
-                          ? AppColors.luxuryBorder
-                          : Colors.transparent,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                    textStyle: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
+                child: _hasIncomingFollowRequest
+                    ? Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _declineIncomingFollowRequest,
+                              style: OutlinedButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                foregroundColor: AppColors.charcoalDanger,
+                                side: const BorderSide(
+                                  color: AppColors.charcoalDanger,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                              ),
+                              child: const Text(
+                                'Decline',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: _acceptIncomingFollowRequest,
+                              style: ElevatedButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                elevation: 0,
+                                backgroundColor: AppColors.profileAccentGreen,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(15),
+                                ),
+                              ),
+                              child: const Text(
+                                'Accept',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : ElevatedButton.icon(
+                        onPressed: _otherUserIsFollowing || isFollowPending
+                            ? _unfollowUser
+                            : _followUser,
+                        icon: Icon(
+                          isFollowPending
+                              ? Icons.cancel_outlined
+                              : _otherUserIsFollowing
+                              ? Icons.people_alt_rounded
+                              : Icons.person_add_alt_1_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          isFollowPending
+                              ? 'Cancel request'
+                              : _otherUserIsFollowing
+                              ? 'Following'
+                              : 'Follow',
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          elevation: 0,
+                          backgroundColor: isFollowingOrPending
+                              ? AppColors.luxurySurfaceLight
+                              : AppColors.luxuryPrimary,
+                          foregroundColor: isFollowingOrPending
+                              ? AppColors.luxuryTextPrimary
+                              : AppColors.profileForegroundDeepBlack,
+                          side: BorderSide(
+                            color: isFollowingOrPending
+                                ? AppColors.luxuryBorder
+                                : Colors.transparent,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          textStyle: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
               ),
             ),
 
@@ -1861,7 +2462,7 @@ class _ProfilePageState extends State<ProfilePage> {
       {'icon': Icons.grid_view_rounded, 'label': 'Posts', 'index': 0},
       {'icon': Icons.smart_display_rounded, 'label': 'Reels', 'index': 1},
       {'icon': Icons.person_pin_rounded, 'label': 'Tagged', 'index': 2},
-      if (_isCurrentUserProfile)
+      if (_isCurrentUserProfile || _canViewSavedPosts || _canViewSavedReels)
         {'icon': Icons.bookmark_rounded, 'label': 'Saved', 'index': 3},
     ];
 
@@ -2133,7 +2734,8 @@ class _ProfilePageState extends State<ProfilePage> {
                                 style: ElevatedButton.styleFrom(
                                   elevation: 0,
                                   backgroundColor: AppColors.luxuryPrimary,
-                                  foregroundColor: AppColors.profileAccentDeepBlack,
+                                  foregroundColor:
+                                      AppColors.profileAccentDeepBlack,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(17),
                                   ),
@@ -2289,7 +2891,10 @@ class _ProfilePageState extends State<ProfilePage> {
                     if (_selectedTabIndex == 0) _buildMyPosts(),
                     if (_selectedTabIndex == 1) _buildReels(),
                     if (_selectedTabIndex == 2) _buildTaggedPosts(),
-                    if (_isCurrentUserProfile && _selectedTabIndex == 3)
+                    if ((_isCurrentUserProfile ||
+                            _canViewSavedPosts ||
+                            _canViewSavedReels) &&
+                        _selectedTabIndex == 3)
                       _buildSavedPosts(),
 
                     const SizedBox(height: 20),
@@ -2311,6 +2916,13 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildMyPosts() {
+    if (!_canViewPosts) {
+      return _buildLuxuryEmptyState(
+        icon: Icons.lock_outline_rounded,
+        title: 'Posts are private',
+        subtitle: 'This user has not shared access to their posts with you.',
+      );
+    }
     if (myPosts.isEmpty) {
       return _buildLuxuryEmptyState(
         icon: Icons.photo_library_outlined,
@@ -2404,7 +3016,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, AppColors.messageBorderOverlayBlackShade1],
+                          colors: [
+                            Colors.transparent,
+                            AppColors.messageBorderOverlayBlackShade1,
+                          ],
                         ),
                       ),
                     ),
@@ -2470,6 +3085,13 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildReels() {
+    if (!_canViewReels) {
+      return _buildLuxuryEmptyState(
+        icon: Icons.lock_outline_rounded,
+        title: 'Reels are private',
+        subtitle: 'This user has not shared access to their reels with you.',
+      );
+    }
     if (myReels.isEmpty) {
       return _buildLuxuryEmptyState(
         icon: Icons.smart_display_outlined,
@@ -2660,6 +3282,14 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildTaggedPosts() {
+    if (!_canViewTagged) {
+      return _buildLuxuryEmptyState(
+        icon: Icons.lock_outline_rounded,
+        title: 'Tagged content is private',
+        subtitle:
+            'This user has not shared access to their tagged content with you.',
+      );
+    }
     if (myTagged.isEmpty) {
       return _buildLuxuryEmptyState(
         icon: Icons.person_pin_outlined,
@@ -2717,7 +3347,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 final updatedReel = await Navigator.push<Map<String, dynamic>>(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => ReelDetailPage(reel: item),
+                    builder: (context) =>
+                        ReelDetailPage(reel: item, showRelatedContent: false),
                   ),
                 );
 
@@ -2730,7 +3361,8 @@ class _ProfilePageState extends State<ProfilePage> {
                 final updatedPost = await Navigator.push<Map<String, dynamic>>(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => PostDetailPage(post: item),
+                    builder: (context) =>
+                        PostDetailPage(post: item, showRelatedContent: false),
                   ),
                 );
 
@@ -2855,8 +3487,17 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Widget _buildSavedPosts() {
-    final hasSavedPosts = mySaved.isNotEmpty;
-    final hasSavedReels = mySavedReels.isNotEmpty;
+    if (!_canViewSavedPosts && !_canViewSavedReels) {
+      return _buildLuxuryEmptyState(
+        icon: Icons.lock_outline_rounded,
+        title: 'Saved content is private',
+        subtitle:
+            'This user has not shared access to their saved posts or reels.',
+      );
+    }
+
+    final hasSavedPosts = _canViewSavedPosts && mySaved.isNotEmpty;
+    final hasSavedReels = _canViewSavedReels && mySavedReels.isNotEmpty;
 
     if (!hasSavedPosts && !hasSavedReels) {
       return _buildLuxuryEmptyState(
@@ -2871,7 +3512,7 @@ class _ProfilePageState extends State<ProfilePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (hasSavedPosts) ...[
+          if (_canViewSavedPosts && hasSavedPosts) ...[
             Text(
               'Saved Posts (${mySaved.length})',
               style: TextStyle(
@@ -2919,7 +3560,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         await Navigator.push<Map<String, dynamic>>(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => PostDetailPage(post: post),
+                            builder: (context) => PostDetailPage(
+                              post: post,
+                              showRelatedContent: false,
+                            ),
                           ),
                         );
 
@@ -2979,7 +3623,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             const SizedBox(height: 16),
           ],
-          if (hasSavedReels) ...[
+          if (_canViewSavedReels && hasSavedReels) ...[
             Text(
               'Saved Reels (${mySavedReels.length})',
               style: TextStyle(
@@ -3014,7 +3658,10 @@ class _ProfilePageState extends State<ProfilePage> {
                         await Navigator.push<Map<String, dynamic>>(
                           context,
                           MaterialPageRoute(
-                            builder: (context) => ReelDetailPage(reel: reel),
+                            builder: (context) => ReelDetailPage(
+                              reel: reel,
+                              showRelatedContent: false,
+                            ),
                           ),
                         );
 
@@ -3390,7 +4037,8 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                                   ),
                                   leading: CircleAvatar(
                                     radius: 22,
-                                    backgroundColor: AppColors.profileBackgroundDarkBlue,
+                                    backgroundColor:
+                                        AppColors.profileBackgroundDarkBlue,
                                     backgroundImage: imageUrl.isNotEmpty
                                         ? NetworkImage(
                                             getAbsoluteImageUrl(imageUrl),
@@ -3413,7 +4061,8 @@ class _ProfileMenuWidgetState extends State<ProfileMenuWidget> {
                                   trailing: Checkbox(
                                     value: isSelected,
                                     activeColor: AppColors.luxuryPrimary,
-                                    checkColor: AppColors.profileForegroundDeepBlack,
+                                    checkColor:
+                                        AppColors.profileForegroundDeepBlack,
                                     onChanged: (value) {
                                       if (userId.isEmpty) return;
                                       sheetState(() {

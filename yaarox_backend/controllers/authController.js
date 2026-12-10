@@ -16,6 +16,15 @@ import {
 } from '../utils/verificationStatus.js';
 import { validatePassword } from '../utils/passwordValidation.js';
 import { verifyGoogleIdToken } from '../utils/googleAuth.js';
+import {
+  clearFollowRequestNotification,
+  createNotification,
+} from '../services/notificationService.js';
+import { setUserPresence, publishUserConversationUpdates } from '../services/userPresence.js';
+import {
+  getProfileCategoryAccess,
+  PROFILE_ACCESS_CATEGORIES,
+} from '../utils/profileAccess.js';
 
 // ✅ Helper function to normalize image URLs
 const normalizeImageUrl = (url) => {
@@ -272,6 +281,8 @@ export const getProfile = async (req, res) => {
         following: followingCount,
         posts: postCount,
         reels: reelCount,
+        isPrivate: user.isPrivate === true,
+        pendingFollowRequests: user.followRequests?.length ?? 0,
         isVerified: verificationStatus === 'verified',
         verificationStatus,
         verificationType: user.verificationType || '',
@@ -286,6 +297,30 @@ export const getProfile = async (req, res) => {
   } catch (error) {
     console.error('Profile fetch error:', error);
     res.status(500).json({ error: 'Error fetching profile' });
+  }
+};
+
+export const updateProfileVisibility = async (req, res) => {
+  try {
+    if (typeof req.body?.isPrivate !== 'boolean') {
+      return res.status(400).json({ error: 'isPrivate must be a boolean' });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: { isPrivate: req.body.isPrivate } },
+      { new: true, runValidators: true },
+    ).select('isPrivate');
+
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    return res.status(200).json({
+      success: true,
+      isPrivate: user.isPrivate === true,
+    });
+  } catch (error) {
+    console.error('Profile visibility update error:', error.message);
+    return res.status(500).json({ error: 'Unable to update profile visibility' });
   }
 };
 
@@ -318,6 +353,12 @@ export const updateChatSecurity = async (req, res) => {
     const userId = req.user.id;
     const body = req.body || {};
     const update = {};
+    const currentUser = await User.findById(userId)
+      .select('chatSeenStatus showActiveStatus')
+      .lean();
+    if (!currentUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
 
     if (typeof body.chatScreenshotProtection === 'boolean') {
       update.chatScreenshotProtection = body.chatScreenshotProtection;
@@ -325,6 +366,10 @@ export const updateChatSecurity = async (req, res) => {
 
     if (typeof body.chatSeenStatus === 'boolean') {
       update.chatSeenStatus = body.chatSeenStatus;
+    }
+
+    if (typeof body.showActiveStatus === 'boolean') {
+      update.showActiveStatus = body.showActiveStatus;
     }
 
     if (typeof body.chatAutoDelete === 'boolean') {
@@ -347,10 +392,19 @@ export const updateChatSecurity = async (req, res) => {
       userId,
       { $set: update },
       { new: true },
-    ).select('chatScreenshotProtection chatSeenStatus chatAutoDelete chatAutoDeleteMinutes');
+    ).select('chatScreenshotProtection chatSeenStatus showActiveStatus chatAutoDelete chatAutoDeleteMinutes');
 
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (
+      (typeof body.chatSeenStatus === 'boolean' &&
+        currentUser.chatSeenStatus !== user.chatSeenStatus) ||
+      (typeof body.showActiveStatus === 'boolean' &&
+        currentUser.showActiveStatus !== user.showActiveStatus)
+    ) {
+      await publishUserConversationUpdates(userId);
     }
 
     return res.status(200).json({
@@ -359,6 +413,7 @@ export const updateChatSecurity = async (req, res) => {
       chatSecurity: {
         chatScreenshotProtection: user.chatScreenshotProtection ?? false,
         chatSeenStatus: user.chatSeenStatus ?? true,
+        showActiveStatus: user.showActiveStatus ?? true,
         chatAutoDelete: user.chatAutoDelete ?? false,
         chatAutoDeleteMinutes: user.chatAutoDeleteMinutes ?? null,
       },
@@ -366,6 +421,44 @@ export const updateChatSecurity = async (req, res) => {
   } catch (error) {
     console.error('Chat security update error:', error.message);
     return res.status(500).json({ error: 'Error updating chat security settings' });
+  }
+};
+
+export const getChatSecuritySettings = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id)
+      .select('chatScreenshotProtection chatSeenStatus showActiveStatus chatAutoDelete chatAutoDeleteMinutes')
+      .lean();
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    return res.status(200).json({
+      success: true,
+      chatSecurity: {
+        chatScreenshotProtection: user.chatScreenshotProtection ?? false,
+        chatSeenStatus: user.chatSeenStatus ?? true,
+        showActiveStatus: user.showActiveStatus ?? true,
+        chatAutoDelete: user.chatAutoDelete ?? false,
+        chatAutoDeleteMinutes: user.chatAutoDeleteMinutes ?? null,
+      },
+    });
+  } catch (error) {
+    console.error('Chat security settings fetch error:', error.message);
+    return res.status(500).json({ error: 'Unable to load chat settings' });
+  }
+};
+
+export const updateUserPresence = async (req, res) => {
+  try {
+    if (typeof req.body?.isActive !== 'boolean') {
+      return res.status(400).json({ error: 'isActive must be a boolean' });
+    }
+    await setUserPresence(req.user.id, req.body.isActive);
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('User presence update error:', error.message);
+    return res.status(500).json({ error: 'Unable to update user presence' });
   }
 };
 
@@ -480,6 +573,13 @@ export const changePassword = async (req, res) => {
 
     user.password = newPassword;
     await user.save();
+    await createNotification({
+      userId: user._id,
+      type: 'SECURITY_ALERT',
+      title: 'Password changed',
+      message: 'Your YaaroX password was changed.',
+      idempotencyKey: `security-password-change:${user._id}:${user.updatedAt.getTime()}`,
+    });
 
     res.status(200).json({ success: true, message: 'Password changed successfully' });
   } catch (error) {
@@ -555,6 +655,13 @@ export const resetPassword = async (req, res) => {
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;
     await user.save();
+    await createNotification({
+      userId: user._id,
+      type: 'SECURITY_ALERT',
+      title: 'Password reset',
+      message: 'Your YaaroX password was reset.',
+      idempotencyKey: `security-password-reset:${user._id}:${user.updatedAt.getTime()}`,
+    });
 
     res.status(200).json({ success: true, message: 'Password has been reset successfully' });
   } catch (error) {
@@ -883,22 +990,46 @@ export const getUserById = async (req, res) => {
     if (['super_admin', 'admin', 'moderator'].includes(String(user.role || 'user').toLowerCase())) {
       return res.status(404).json({ error: 'Profile is not available' });
     }
+    const isHiddenFromOwner = (user.hiddenUserIds ?? []).some(
+      (id) => id.toString() === currentUserId,
+    );
+    if (isHiddenFromOwner) {
+      return res.status(404).json({ error: 'Profile is not available' });
+    }
 
     const verificationStatus = normalizeVerificationStatus(user.verificationStatus || (user.isVerified ? 'verified' : 'none'));
     const safeFollowers = Array.isArray(user.followersList) ? user.followersList : [];
     const safeFollowing = Array.isArray(user.followingList) ? user.followingList : [];
+    const profileAccess = getProfileCategoryAccess(user, currentUserId);
 
     const isFollowing = currentUserId
       ? safeFollowers.some(f => (f?._id?.toString() || f?.toString() || '') === currentUserId)
       : false;
+    const hasPendingFollowRequest = currentUserId
+      ? (user.followRequests ?? []).some((id) => id.toString() === currentUserId)
+      : false;
+    const currentUser = currentUserId
+      ? await User.findById(currentUserId)
+      : null;
+    const hasIncomingFollowRequest = currentUserId
+      ? (currentUser?.followRequests ?? []).some((id) => id.toString() === userId)
+      : false;
 
     const [postCount, reelCount] = await Promise.all([
-      Post.countDocuments({ userId: user._id }),
-      Reel.countDocuments({ userId: user._id }),
+      profileAccess.canViewPosts
+        ? Post.countDocuments({ userId: user._id })
+        : Promise.resolve(0),
+      profileAccess.canViewReels
+        ? Reel.countDocuments({ userId: user._id })
+        : Promise.resolve(0),
     ]);
 
-    const followersCount = safeFollowers.length > 0 ? safeFollowers.length : (user.followers || 0);
-    const followingCount = safeFollowing.length > 0 ? safeFollowing.length : (user.following || 0);
+    const followersCount = profileAccess.canViewFollowers
+      ? safeFollowers.length > 0 ? safeFollowers.length : (user.followers || 0)
+      : 0;
+    const followingCount = profileAccess.canViewFollowing
+      ? safeFollowing.length > 0 ? safeFollowing.length : (user.following || 0)
+      : 0;
 
     await User.findByIdAndUpdate(user._id, {
       $set: {
@@ -925,7 +1056,11 @@ export const getUserById = async (req, res) => {
         isVerified: verificationStatus === 'verified',
         verificationStatus,
         verificationType: user.verificationType || '',
-        isFollowing: isFollowing,
+        isFollowing,
+        isPrivate: user.isPrivate === true,
+        hasPendingFollowRequest,
+        hasIncomingFollowRequest,
+        ...profileAccess,
         createdAt: user.createdAt,
       },
     });
@@ -951,12 +1086,39 @@ export const followUser = async (req, res) => {
     if (!user || !currentUser) {
       return res.status(404).json({ error: 'User not found' });
     }
-
     // Check if already following
-    const alreadyFollowing = user.followersList.includes(currentUserId);
+    const alreadyFollowing = user.followersList.some(
+      (id) => id.toString() === currentUserId.toString(),
+    );
     if (alreadyFollowing) {
       return res.status(400).json({ error: 'Already following this user' });
     }
+
+    if (user.isPrivate === true) {
+      const requestAlreadySent = (user.followRequests ?? []).some(
+        (id) => id.toString() === currentUserId.toString(),
+      );
+      if (!requestAlreadySent) {
+        user.followRequests.push(currentUserId);
+        await user.save();
+        await createNotification({
+          userId: user._id,
+          fromUserId: currentUser._id,
+          type: 'FOLLOW_REQUEST',
+          message: 'Someone requested to follow you.',
+          idempotencyKey: `follow-request:${user._id}:${currentUser._id}`,
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        message: 'Follow request sent',
+        followRequestPending: true,
+      });
+    }
+
+    user.followRequests = (user.followRequests ?? []).filter(
+      (id) => id.toString() !== currentUserId.toString(),
+    );
 
     // Add follower
     user.followersList.push(currentUserId);
@@ -967,6 +1129,13 @@ export const followUser = async (req, res) => {
 
     await user.save();
     await currentUser.save();
+    await createNotification({
+      userId: user._id,
+      fromUserId: currentUser._id,
+      type: 'FOLLOW',
+      message: 'Someone started following you.',
+      idempotencyKey: `follow:${user._id}:${currentUser._id}:${Date.now()}`,
+    });
 
     console.log(`✅ ${currentUser.username} followed ${user.username}`);
 
@@ -1000,7 +1169,26 @@ export const unfollowUser = async (req, res) => {
     }
 
     // Check if following
-    const isFollowing = user.followersList.includes(currentUserId);
+    const isFollowing = user.followersList.some(
+      (id) => id.toString() === currentUserId.toString(),
+    );
+    if (!isFollowing) {
+      const pendingRequest = (user.followRequests ?? []).some(
+        (id) => id.toString() === currentUserId.toString(),
+      );
+      if (pendingRequest) {
+        user.followRequests = user.followRequests.filter(
+          (id) => id.toString() !== currentUserId.toString(),
+        );
+        await user.save();
+        await clearFollowRequestNotification(user._id, currentUserId);
+        return res.status(200).json({
+          success: true,
+          message: 'Follow request cancelled',
+          followRequestPending: false,
+        });
+      }
+    }
     if (!isFollowing) {
       return res.status(400).json({ error: 'Not following this user' });
     }
@@ -1011,6 +1199,9 @@ export const unfollowUser = async (req, res) => {
     );
     currentUser.followingList = currentUser.followingList.filter(
       id => id.toString() !== userId.toString()
+    );
+    user.followerPermissions = (user.followerPermissions ?? []).filter(
+      (entry) => entry.userId.toString() !== currentUserId.toString(),
     );
 
     user.followers = user.followersList.length;
@@ -1037,6 +1228,218 @@ export const unfollowUser = async (req, res) => {
   }
 };
 
+export const removeFollowConnection = async (req, res) => {
+  try {
+    const ownerId = req.user.id;
+    const { userId } = req.params;
+
+    if (ownerId === userId) {
+      return res.status(400).json({ error: 'Cannot remove yourself' });
+    }
+
+    const [owner, otherUser] = await Promise.all([
+      User.findById(ownerId),
+      User.findById(userId),
+    ]);
+    if (!owner || !otherUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    owner.followersList = (owner.followersList ?? []).filter(
+      (id) => id.toString() !== userId,
+    );
+    owner.followingList = (owner.followingList ?? []).filter(
+      (id) => id.toString() !== userId,
+    );
+    owner.followRequests = (owner.followRequests ?? []).filter(
+      (id) => id.toString() !== userId,
+    );
+    owner.followerPermissions = (owner.followerPermissions ?? []).filter(
+      (entry) => entry.userId.toString() !== userId,
+    );
+
+    otherUser.followersList = (otherUser.followersList ?? []).filter(
+      (id) => id.toString() !== ownerId,
+    );
+    otherUser.followingList = (otherUser.followingList ?? []).filter(
+      (id) => id.toString() !== ownerId,
+    );
+    otherUser.followRequests = (otherUser.followRequests ?? []).filter(
+      (id) => id.toString() !== ownerId,
+    );
+    otherUser.followerPermissions = (otherUser.followerPermissions ?? []).filter(
+      (entry) => entry.userId.toString() !== ownerId,
+    );
+
+    owner.followers = owner.followersList.length;
+    owner.following = owner.followingList.length;
+    otherUser.followers = otherUser.followersList.length;
+    otherUser.following = otherUser.followingList.length;
+
+    await Promise.all([owner.save(), otherUser.save()]);
+
+    return res.status(200).json({
+      success: true,
+      message: 'User removed from both sides',
+    });
+  } catch (error) {
+    console.error('Remove follow connection error:', error.message);
+    return res.status(500).json({ error: 'Unable to remove follow connection' });
+  }
+};
+
+export const getFollowRequests = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id)
+      .populate('followRequests', 'username fullName profilePicture');
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    return res.status(200).json({
+      success: true,
+      requests: (user.followRequests ?? []).map((requester) => ({
+        id: requester._id,
+        username: requester.username,
+        fullName: requester.fullName,
+        profilePicture: normalizeImageUrl(requester.profilePicture),
+      })),
+    });
+  } catch (error) {
+    console.error('Get follow requests error:', error.message);
+    return res.status(500).json({ error: 'Unable to load follow requests' });
+  }
+};
+
+export const approveFollowRequest = async (req, res) => {
+  try {
+    const ownerId = req.user.id;
+    const requesterId = req.params.requesterId;
+    const permissions = req.body?.permissions;
+    if (
+      !Array.isArray(permissions) ||
+      permissions.some((permission) => !PROFILE_ACCESS_CATEGORIES.includes(permission))
+    ) {
+      return res.status(400).json({ error: 'Invalid profile permissions' });
+    }
+
+    const [owner, requester] = await Promise.all([
+      User.findById(ownerId),
+      User.findById(requesterId),
+    ]);
+    if (!owner || !requester) {
+      return res.status(404).json({ error: 'User or follow request not found' });
+    }
+    if (!(owner.followRequests ?? []).some((id) => id.toString() === requesterId)) {
+      return res.status(404).json({ error: 'Follow request not found' });
+    }
+
+    owner.followRequests = owner.followRequests.filter(
+      (id) => id.toString() !== requesterId,
+    );
+    if (!(owner.followersList ?? []).some((id) => id.toString() === requesterId)) {
+      owner.followersList.push(requester._id);
+    }
+    if (!(requester.followingList ?? []).some((id) => id.toString() === ownerId)) {
+      requester.followingList.push(owner._id);
+    }
+
+    const currentPermissions = (owner.followerPermissions ?? []).find(
+      (entry) => entry.userId.toString() === requesterId,
+    );
+    if (currentPermissions) {
+      currentPermissions.permissions = [...new Set(permissions)];
+    } else {
+      owner.followerPermissions.push({
+        userId: requester._id,
+        permissions: [...new Set(permissions)],
+      });
+    }
+    owner.followers = owner.followersList.length;
+    requester.following = requester.followingList.length;
+
+    await Promise.all([owner.save(), requester.save()]);
+    await clearFollowRequestNotification(owner._id, requester._id);
+    await createNotification({
+      userId: requester._id,
+      fromUserId: owner._id,
+      type: 'FOLLOW_ACCEPTED',
+      message: 'Your follow request was accepted.',
+      idempotencyKey: `follow-accepted:${owner._id}:${requester._id}:${Date.now()}`,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Follow request approved',
+      permissions: [...new Set(permissions)],
+    });
+  } catch (error) {
+    console.error('Approve follow request error:', error.message);
+    return res.status(500).json({ error: 'Unable to approve follow request' });
+  }
+};
+
+export const updateFollowerPermissions = async (req, res) => {
+  try {
+    const ownerId = req.user.id;
+    const followerId = req.params.followerId;
+    const permissions = req.body?.permissions;
+    if (
+      !Array.isArray(permissions) ||
+      permissions.some((permission) => !PROFILE_ACCESS_CATEGORIES.includes(permission))
+    ) {
+      return res.status(400).json({ error: 'Invalid profile permissions' });
+    }
+
+    const owner = await User.findById(ownerId);
+    if (!owner) return res.status(404).json({ error: 'User not found' });
+    if (!(owner.followersList ?? []).some((id) => id.toString() === followerId)) {
+      return res.status(404).json({ error: 'Follower not found' });
+    }
+
+    const existing = (owner.followerPermissions ?? []).find(
+      (entry) => entry.userId.toString() === followerId,
+    );
+    if (existing) {
+      existing.permissions = [...new Set(permissions)];
+    } else {
+      owner.followerPermissions.push({
+        userId: followerId,
+        permissions: [...new Set(permissions)],
+      });
+    }
+    await owner.save();
+
+    return res.status(200).json({
+      success: true,
+      permissions: [...new Set(permissions)],
+    });
+  } catch (error) {
+    console.error('Update follower permissions error:', error.message);
+    return res.status(500).json({ error: 'Unable to update follower permissions' });
+  }
+};
+
+export const rejectFollowRequest = async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    const requesterId = req.params.requesterId;
+    const hasRequest = (user.followRequests ?? []).some(
+      (id) => id.toString() === requesterId,
+    );
+    if (!hasRequest) return res.status(404).json({ error: 'Follow request not found' });
+
+    user.followRequests = user.followRequests.filter(
+      (id) => id.toString() !== requesterId,
+    );
+    await user.save();
+    await clearFollowRequestNotification(user._id, requesterId);
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('Reject follow request error:', error.message);
+    return res.status(500).json({ error: 'Unable to reject follow request' });
+  }
+};
+
 // ✅ GET FOLLOWERS
 export const getFollowers = async (req, res) => {
   try {
@@ -1048,12 +1451,22 @@ export const getFollowers = async (req, res) => {
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
+    if (!getProfileCategoryAccess(user, req.user?.id).canViewFollowers) {
+      return res.status(403).json({ error: 'Followers are not visible to this account' });
+    }
 
     const followers = user.followersList.map(follower => ({
       id: follower._id,
       username: follower.username,
       profilePicture: normalizeImageUrl(follower.profilePicture),
       bio: follower.bio,
+      ...(req.user?.id === user._id.toString()
+        ? {
+            permissions: (user.followerPermissions ?? []).find(
+              (entry) => entry.userId.toString() === follower._id.toString(),
+            )?.permissions ?? [],
+          }
+        : {}),
     }));
 
     res.status(200).json({
@@ -1072,20 +1485,36 @@ export const getFollowing = async (req, res) => {
     const { userId } = req.params;
 
     const user = await User.findById(userId)
-      .populate('followingList', 'username profilePicture bio');
+      .populate('followingList', 'username profilePicture bio followersList');
 
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
+    if (!getProfileCategoryAccess(user, req.user?.id).canViewFollowing) {
+      return res.status(403).json({ error: 'Following list is not visible to this account' });
+    }
 
-    const following = user.followingList.map(user => ({
-      _id: user._id.toString(),
-      id: user._id.toString(),
-      userId: user._id.toString(),
-      username: user.username,
-      profilePicture: normalizeImageUrl(user.profilePicture),
-      bio: user.bio,
-    }));
+    const following = user.followingList.map((followedUser) => {
+      const isFollowerOfYou = (followedUser.followersList ?? []).some(
+        (id) => id.toString() === userId,
+      );
+      return {
+        _id: followedUser._id.toString(),
+        id: followedUser._id.toString(),
+        userId: followedUser._id.toString(),
+        username: followedUser.username,
+        profilePicture: normalizeImageUrl(followedUser.profilePicture),
+        bio: followedUser.bio,
+        ...(req.user?.id === userId && isFollowerOfYou
+          ? {
+              isFollowerOfYou: true,
+              permissions: (user.followerPermissions ?? []).find(
+                (entry) => entry.userId.toString() === followedUser._id.toString(),
+              )?.permissions ?? [],
+            }
+          : { isFollowerOfYou }),
+      };
+    });
 
     res.status(200).json({
       success: true,
@@ -1097,17 +1526,122 @@ export const getFollowing = async (req, res) => {
   }
 };
 
+export const hideAccountFromUser = async (req, res) => {
+  try {
+    const ownerId = req.user.id;
+    const { userId } = req.params;
+
+    if (ownerId === userId) {
+      return res.status(400).json({ error: 'Cannot hide yourself' });
+    }
+
+    const [owner, target] = await Promise.all([
+      User.findById(ownerId),
+      User.findById(userId),
+    ]);
+    if (!owner || !target) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    owner.hiddenUserIds ??= [];
+
+    if (!owner.hiddenUserIds.some((id) => id.toString() === userId)) {
+      owner.hiddenUserIds.push(target._id);
+    }
+
+    await owner.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Account hidden from this user',
+    });
+  } catch (error) {
+    console.error('Hide account error:', error.message);
+    return res.status(500).json({ error: 'Unable to hide account' });
+  }
+};
+
+export const blockUser = async (req, res) => {
+  try {
+    const ownerId = req.user.id;
+    const { userId } = req.params;
+
+    if (ownerId === userId) {
+      return res.status(400).json({ error: 'Cannot block yourself' });
+    }
+
+    const [owner, target] = await Promise.all([
+      User.findById(ownerId).select('+blockedUserIds'),
+      User.findById(userId),
+    ]);
+    if (!owner || !target) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    owner.blockedUserIds ??= [];
+    if (!owner.blockedUserIds.some((id) => id.toString() === userId)) {
+      owner.blockedUserIds.push(target._id);
+    }
+    await owner.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'User blocked',
+    });
+  } catch (error) {
+    console.error('Block user error:', error.message);
+    return res.status(500).json({ error: 'Unable to block user' });
+  }
+};
+
+export const unhideAccountFromUser = async (req, res) => {
+  try {
+    const ownerId = req.user.id;
+    const { userId } = req.params;
+
+    if (ownerId === userId) {
+      return res.status(400).json({ error: 'Cannot unhide yourself' });
+    }
+
+    const owner = await User.findById(ownerId);
+    if (!owner) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    owner.hiddenUserIds = (owner.hiddenUserIds ?? []).filter(
+      (id) => id.toString() !== userId,
+    );
+    await owner.save();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Account is visible to this user again',
+    });
+  } catch (error) {
+    console.error('Unhide account error:', error.message);
+    return res.status(500).json({ error: 'Unable to unhide account' });
+  }
+};
+
 // ✅ SEARCH USERS
 export const searchUsers = async (req, res) => {
   try {
     const { query } = req.query;
+    const currentUserId = req.user?.id;
 
     if (!query || query.length < 2) {
       return res.status(400).json({ error: 'Query must be at least 2 characters' });
     }
 
+    const currentUser = await User.findById(currentUserId)
+      .select('hiddenUserIds');
+    const hiddenUserIds = new Set(
+      (currentUser?.hiddenUserIds ?? []).map((id) => id.toString()),
+    );
+
     const users = await User.find({
       role: { $nin: ['super_admin', 'admin', 'moderator'] },
+      hiddenUserIds: { $ne: currentUserId },
       $or: [
         { username: { $regex: query, $options: 'i' } },
         { fullName: { $regex: query, $options: 'i' } },
@@ -1129,6 +1663,13 @@ export const searchUsers = async (req, res) => {
         isVerified: verificationStatus === 'verified',
         verificationStatus,
         verificationType: user.verificationType || '',
+        isFollowing: (user.followersList ?? []).some(
+          (id) => id.toString() === currentUserId,
+        ),
+        hasPendingFollowRequest: (user.followRequests ?? []).some(
+          (id) => id.toString() === currentUserId,
+        ),
+        isHiddenByMe: hiddenUserIds.has(user._id.toString()),
       };
     });
 

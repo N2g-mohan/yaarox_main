@@ -1,8 +1,8 @@
 /// 🔌 API Configuration
 // const String baseUrl = 'http://10.0.2.2:5000/api';
 // const String serverBaseUrl = 'http://10.0.2.2:5000'; // For image URLs
-const String baseUrl = 'http://10.83.219.107:5000/api';
-const String serverBaseUrl = 'http://10.83.219.107:5000';
+const String baseUrl = 'http://10.47.238.107:5000/api';
+const String serverBaseUrl = 'http://10.47.238.107:5000';
 
 /// 🖼️ Helper function to convert relative URLs to absolute
 String getAbsoluteImageUrl(String? imageUrl) {

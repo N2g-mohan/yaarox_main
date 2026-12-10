@@ -21,6 +21,7 @@ import '../Main_page/profile_page.dart';
 import '../Main_page/home_page.dart';
 import '../Main_page/service_page/post_detail_page.dart';
 import '../Main_page/reels_feature/reel_detail_page.dart';
+import 'chat_media_page.dart';
 import 'group_info_page.dart';
 import 'setting_page.dart';
 
@@ -75,6 +76,10 @@ class _ChatPageState extends State<ChatPage> {
   List<Map<String, dynamic>> _searchResults = [];
   bool _isSearchingChat = false;
   bool _otherAccountDeactivated = false;
+  bool _otherUserIsOnline = false;
+  bool _otherUserShowsActiveStatus = true;
+  bool _otherUserTyping = false;
+  DateTime? _otherUserLastActiveAt;
   Set<String> deletedMessageIds = {};
   final Map<String, Map<String, dynamic>> _sharedContentCache = {};
   final ScrollController _messageScrollController = ScrollController();
@@ -86,17 +91,26 @@ class _ChatPageState extends State<ChatPage> {
   Stopwatch? _voiceRecordingStopwatch;
   String? _voiceRecordingPath;
   bool _isRecordingVoice = false;
-  bool _isGroupTyping = false;
+  bool _isTyping = false;
   bool _isStartingVoiceRecording = false;
   Duration _voiceRecordingDuration = Duration.zero;
   String? _groupTypingUser;
   Map<String, dynamic>? _replyToMessage;
   Timer? _groupTypingExpiry;
+  Timer? _conversationTypingExpiry;
+  Timer? _typingStopTimer;
+  DateTime? _lastTypingEventSentAt;
 
   String? _highlightedMessageId;
 
   String get _pendingMediaPreferenceKey =>
       'chat_pending_media_${_currentUserId ?? 'unknown'}_${widget.otherUserId}';
+  String? get _directConversationId {
+    final currentUserId = _currentUserId;
+    if (currentUserId == null) return null;
+    final participantIds = [currentUserId, widget.otherUserId]..sort();
+    return participantIds.join('_');
+  }
 
   @override
   void initState() {
@@ -105,6 +119,9 @@ class _ChatPageState extends State<ChatPage> {
       _handleConversationUpdate,
     );
     MessageService.groupTypingEvent.addListener(_handleGroupTypingEvent);
+    MessageService.conversationTypingEvent.addListener(
+      _handleConversationTypingEvent,
+    );
     unawaited(_initializeChat());
   }
 
@@ -126,9 +143,14 @@ class _ChatPageState extends State<ChatPage> {
       _handleConversationUpdate,
     );
     MessageService.groupTypingEvent.removeListener(_handleGroupTypingEvent);
+    MessageService.conversationTypingEvent.removeListener(
+      _handleConversationTypingEvent,
+    );
     _groupTypingExpiry?.cancel();
-    if (widget.isGroupChat && _isGroupTyping) {
-      unawaited(_messageService.sendGroupTyping(widget.otherUserId, false));
+    _conversationTypingExpiry?.cancel();
+    _typingStopTimer?.cancel();
+    if (_isTyping) {
+      unawaited(_sendTypingStatus(false));
     }
     unawaited(_applyChatScreenshotSecurity(false));
 
@@ -404,6 +426,7 @@ class _ChatPageState extends State<ChatPage> {
       if (!mounted) return;
 
       setState(() {
+        _applyRemotePresence(response.metadata);
         messages = [
           ...List<Map<String, dynamic>>.from(response.data!),
           ...pendingMedia,
@@ -548,6 +571,42 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
+  void _applyRemotePresence(Map<String, dynamic>? metadata) {
+    _otherUserShowsActiveStatus = metadata?['showActiveStatus'] != false;
+    _otherUserIsOnline = metadata?['isOnline'] == true;
+    final lastActiveAt = metadata?['lastActiveAt'];
+    _otherUserLastActiveAt = lastActiveAt is String
+        ? DateTime.tryParse(lastActiveAt)
+        : lastActiveAt is DateTime
+        ? lastActiveAt
+        : null;
+  }
+
+  String _formatPresenceStatus() {
+    if (!_otherUserShowsActiveStatus) return 'Active status hidden';
+    if (_otherUserIsOnline) return 'Active now';
+
+    final lastActiveAt = _otherUserLastActiveAt?.toLocal();
+    if (lastActiveAt == null) return 'Offline';
+
+    final now = DateTime.now();
+    final elapsed = now.difference(lastActiveAt);
+    if (elapsed.inMinutes < 1) return 'Last active just now';
+    if (elapsed.inHours < 1) {
+      return 'Last active ${elapsed.inMinutes}m ago';
+    }
+    if (DateUtils.isSameDay(now, lastActiveAt)) {
+      return 'Last active ${DateFormat('h:mm a').format(lastActiveAt)}';
+    }
+    if (DateUtils.isSameDay(
+      now.subtract(const Duration(days: 1)),
+      lastActiveAt,
+    )) {
+      return 'Last active yesterday, ${DateFormat('h:mm a').format(lastActiveAt)}';
+    }
+    return 'Last active ${DateFormat('MMM d, h:mm a').format(lastActiveAt)}';
+  }
+
   void _handleGroupTypingEvent() {
     final event = MessageService.groupTypingEvent.value;
     if (!mounted ||
@@ -570,10 +629,60 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  void _updateGroupTyping(bool isTyping) {
-    if (!widget.isGroupChat || _isGroupTyping == isTyping) return;
-    _isGroupTyping = isTyping;
-    unawaited(_messageService.sendGroupTyping(widget.otherUserId, isTyping));
+  void _handleConversationTypingEvent() {
+    final event = MessageService.conversationTypingEvent.value;
+    if (!mounted ||
+        widget.isGroupChat ||
+        event == null ||
+        event['conversationId']?.toString() != _directConversationId ||
+        event['userId']?.toString() == _currentUserId) {
+      return;
+    }
+
+    _conversationTypingExpiry?.cancel();
+    final isTyping = event['isTyping'] == true;
+    setState(() => _otherUserTyping = isTyping);
+    if (isTyping) {
+      _conversationTypingExpiry = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _otherUserTyping = false);
+      });
+    }
+  }
+
+  void _updateTyping(bool isTyping) {
+    _typingStopTimer?.cancel();
+    if (!isTyping) {
+      if (!_isTyping) return;
+      _isTyping = false;
+      _lastTypingEventSentAt = null;
+      unawaited(_sendTypingStatus(false));
+      return;
+    }
+
+    _isTyping = true;
+    final now = DateTime.now();
+    if (_lastTypingEventSentAt == null ||
+        now.difference(_lastTypingEventSentAt!) >= const Duration(seconds: 2)) {
+      _lastTypingEventSentAt = now;
+      unawaited(_sendTypingStatus(true));
+    }
+    _typingStopTimer = Timer(const Duration(seconds: 4), () {
+      _updateTyping(false);
+    });
+  }
+
+  Future<void> _sendTypingStatus(bool isTyping) async {
+    final response = widget.isGroupChat
+        ? await _messageService.sendGroupTyping(widget.otherUserId, isTyping)
+        : await _messageService.sendConversationTyping(
+            widget.otherUserId,
+            isTyping,
+          );
+    if (!response.success) {
+      debugPrint(
+        '[chat typing] unable to update typing state: ${response.error}',
+      );
+    }
   }
 
   void _handleConversationUpdate() {
@@ -650,6 +759,7 @@ class _ChatPageState extends State<ChatPage> {
           _conversationPrivacy = Map<String, dynamic>.from(
             response.metadata?['conversationPrivacy'] as Map? ?? {},
           );
+          _applyRemotePresence(response.metadata);
           _otherAccountDeactivated =
               response.metadata?['isDeactivated'] == true;
           _sortMessagesChronologically();
@@ -1140,15 +1250,20 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  Future<void> _deleteMessage(String messageId) async {
-    final response = widget.isGroupChat
-        ? await _messageService.deleteGroupMessage(
-            widget.otherUserId,
-            messageId,
-          )
-        : await _messageService.deleteMessage(messageId);
+  Future<bool> _deleteMessage(
+    String messageId, {
+    bool permanentlyDelete = true,
+  }) async {
+    final response = permanentlyDelete
+        ? widget.isGroupChat
+              ? await _messageService.deleteGroupMessage(
+                  widget.otherUserId,
+                  messageId,
+                )
+              : await _messageService.deleteMessage(messageId)
+        : await _messageService.hideChatMedia(messageId);
 
-    if (!mounted) return;
+    if (!mounted) return false;
     if (response.success) {
       setState(() {
         deletedMessageIds.add(messageId);
@@ -1157,10 +1272,12 @@ class _ChatPageState extends State<ChatPage> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Message deleted')));
+      return true;
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(response.error ?? 'Failed to delete message')),
       );
+      return false;
     }
   }
 
@@ -1206,11 +1323,14 @@ class _ChatPageState extends State<ChatPage> {
               child: Column(
                 children: [
                   _buildLuxuryChatHeader(),
-                  if (widget.isGroupChat && _groupTypingUser != null)
+                  if ((widget.isGroupChat && _groupTypingUser != null) ||
+                      (!widget.isGroupChat && _otherUserTyping))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Text(
-                        '$_groupTypingUser is typing…',
+                        widget.isGroupChat
+                            ? '$_groupTypingUser is typing…'
+                            : '${widget.userName} is typing…',
                         style: const TextStyle(
                           color: AppColors.darkGoldTextSecondary,
                           fontSize: 12,
@@ -1238,7 +1358,7 @@ class _ChatPageState extends State<ChatPage> {
                       onGalleryTap: _pickFromGallery,
                       onStickerTap: _pickSticker,
                       onVoiceTap: _toggleVoiceRecording,
-                      onTypingChanged: _updateGroupTyping,
+                      onTypingChanged: _updateTyping,
                       isVoiceRecording: _isRecordingVoice,
                       voiceRecordingDuration: _voiceRecordingDuration,
                       isSending: isSending,
@@ -1339,8 +1459,19 @@ class _ChatPageState extends State<ChatPage> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) =>
-                          ProfilePage(viewUserId: widget.otherUserId),
+                      builder: (context) => ChatMediaPage(
+                        userName: widget.userName,
+                        userId: widget.otherUserId,
+                        userImage: headerImage,
+                        currentUserId: _currentUserId ?? '',
+                        initialMuted: _conversationPrivacy['isMuted'] == true,
+                        messages: List<Map<String, dynamic>>.of(messages),
+                        onDeleteMedia: (messageId, permanentlyDelete) =>
+                            _deleteMessage(
+                              messageId,
+                              permanentlyDelete: permanentlyDelete,
+                            ),
+                      ),
                     ),
                   );
                 },
@@ -1377,7 +1508,14 @@ class _ChatPageState extends State<ChatPage> {
                           radius: 21,
                           backgroundColor: AppColors.darkGoldSurfaceLight,
                           child: ClipOval(
-                            child: hasUserImage
+                            child: _otherAccountDeactivated
+                                ? Image.asset(
+                                    'assets/images/deactivate_heartbreak.png',
+                                    width: 42,
+                                    height: 42,
+                                    fit: BoxFit.cover,
+                                  )
+                                : hasUserImage
                                 ? Image.network(
                                     getAbsoluteImageUrl(headerImage),
                                     width: 42,
@@ -1443,7 +1581,11 @@ class _ChatPageState extends State<ChatPage> {
                                   decoration: BoxDecoration(
                                     color: _otherAccountDeactivated
                                         ? Colors.white38
-                                        : AppColors.chatAccentGreen,
+                                        : widget.isGroupChat ||
+                                              (_otherUserIsOnline &&
+                                                  _otherUserShowsActiveStatus)
+                                        ? AppColors.chatAccentGreen
+                                        : Colors.red,
                                     shape: BoxShape.circle,
                                   ),
                                 ),
@@ -1456,7 +1598,7 @@ class _ChatPageState extends State<ChatPage> {
                                         ? '${(_groupData['groupMembers'] as List?)?.length ?? 0} members'
                                         : isPrivateChatEnabled
                                         ? 'Private conversation'
-                                        : 'Active now',
+                                        : _formatPresenceStatus(),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -5501,12 +5643,10 @@ class _ChatInputAreaState extends State<ChatInputArea> {
                   ),
                   onChanged: (text) {
                     final isTyping = text.trim().isNotEmpty;
+                    widget.onTypingChanged?.call(isTyping);
                     if (_isTyping != isTyping) {
-                      widget.onTypingChanged?.call(isTyping);
+                      setState(() => _isTyping = isTyping);
                     }
-                    setState(() {
-                      _isTyping = isTyping;
-                    });
                   },
                   onSubmitted: (_) {
                     _handleSendMessage();

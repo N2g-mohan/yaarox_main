@@ -7,6 +7,7 @@ import {
   getUserReelsById,
   getReel,
   getSavedReels,
+  getUserSavedReels,
   updateReel,
   deleteReel,
   likeReel,
@@ -97,6 +98,7 @@ router.get('/', attachUser, feedRateLimiter, getAllReels);
 router.get('/search', attachUser, searchRateLimiter, searchReels);
 router.get('/user/reels', protect, getUserReels);
 router.get('/user/:userId/reels', validateObjectId('userId'), attachUser, getUserReelsById);
+router.get('/user/:userId/saved', validateObjectId('userId'), attachUser, getUserSavedReels);
 router.get('/saved', protect, getSavedReels);
 router.get('/:reelId', validateObjectId('reelId'), attachUser, getReel);
 router.put(

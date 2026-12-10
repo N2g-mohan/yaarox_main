@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import { uploadsDir } from '../middlewares/multer.js';
 import { canUserViewContent } from '../utils/contentAccess.js';
 import { resolveSafeLocalMediaPath } from '../utils/mediaAccess.js';
+import { canViewProfileCategory } from '../utils/profileAccess.js';
 
 const getMediaRecord = async (contentType, contentId) => {
   if (contentType === 'post') return Post.findById(contentId);
@@ -36,13 +37,20 @@ export const serveProtectedMedia = async (req, res) => {
     if (!record) return res.status(404).json({ error: 'Media not found' });
 
     const viewerId = req.user?.id || req.user?._id;
-    const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
+    const [viewer, owner] = await Promise.all([
+      viewerId ? User.findById(viewerId).select('followingList') : null,
+      User.findById(record.userId).select('isPrivate followerPermissions'),
+    ]);
     const allowed = canUserViewContent({
       visibility: record.visibility,
       ownerId: record.userId,
       viewerId,
       viewerFollowingIds: (viewer?.followingList || []).map((id) => id.toString()),
-    });
+    }) && canViewProfileCategory(
+      owner,
+      viewerId,
+      contentType === 'post' ? 'posts' : 'reels',
+    );
 
     if (!allowed) return res.status(403).json({ error: 'You are not allowed to access this media' });
 

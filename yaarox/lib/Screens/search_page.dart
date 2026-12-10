@@ -10,7 +10,14 @@ import '../Main_page/service_page/post_detail_page.dart';
 import '../Main_page/reels_feature/reel_detail_page.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({
+    super.key,
+    this.initialQuery,
+    this.initialSearchType = 'Accounts',
+  });
+
+  final String? initialQuery;
+  final String initialSearchType;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -30,12 +37,174 @@ class _SearchPageState extends State<SearchPage> {
 
   final List<String> menuOptions = ['Accounts', 'Posts', 'Reels'];
 
+  @override
+  void initState() {
+    super.initState();
+    final query = widget.initialQuery?.trim() ?? '';
+    _searchController.text = query;
+    if (query.isNotEmpty && menuOptions.contains(widget.initialSearchType)) {
+      searchType = widget.initialSearchType;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _performSearch(query);
+      });
+    }
+  }
+
   bool _isUserVerified(Map<String, dynamic> user) {
     final status =
         (user['verificationStatus'] ?? user['verification_status'] ?? '')
             .toString()
             .toLowerCase();
     return status == 'verified' || user['isVerified'] == true;
+  }
+
+  Widget _buildContentAuthorBadge(Map<String, dynamic> content) {
+    final author = content['userId'] is Map
+        ? Map<String, dynamic>.from(content['userId'] as Map)
+        : <String, dynamic>{};
+    final username = author['username']?.toString().trim() ?? '';
+    final profilePicture = author['profilePicture']?.toString() ?? '';
+    if (username.isEmpty && profilePicture.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 150),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.56),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircleAvatar(
+            radius: 12,
+            backgroundColor: AppColors.darkGoldSurfaceLight,
+            backgroundImage: profilePicture.isNotEmpty
+                ? NetworkImage(getAbsoluteImageUrl(profilePicture))
+                : null,
+            child: profilePicture.isEmpty
+                ? const Icon(
+                    Icons.person_rounded,
+                    color: AppColors.darkGoldTextSecondary,
+                    size: 15,
+                  )
+                : null,
+          ),
+          if (username.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                username,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _toggleSearchUserFollow(
+    Map<String, dynamic> user,
+    int index,
+  ) async {
+    final userId = user['id']?.toString() ?? user['_id']?.toString();
+    if (userId == null || userId.isEmpty) return;
+
+    final isFollowing = user['isFollowing'] == true;
+    final isPending = user['hasPendingFollowRequest'] == true;
+    final response = isFollowing || isPending
+        ? await userService.unfollowUser(userId)
+        : await userService.followUser(userId);
+    if (!mounted) return;
+    if (!response.success) return;
+
+    setState(() {
+      final requestPending = response.data?['followRequestPending'] == true;
+      searchResults[index]['hasPendingFollowRequest'] = requestPending;
+      searchResults[index]['isFollowing'] = isFollowing
+          ? false
+          : (!requestPending);
+      if (isFollowing) {
+        final followers =
+            int.tryParse(
+              searchResults[index]['followers']?.toString() ?? '0',
+            ) ??
+            0;
+        searchResults[index]['followers'] = followers > 0 ? followers - 1 : 0;
+      } else if (!requestPending) {
+        final followers =
+            int.tryParse(
+              searchResults[index]['followers']?.toString() ?? '0',
+            ) ??
+            0;
+        searchResults[index]['followers'] = followers + 1;
+      }
+    });
+  }
+
+  Future<void> _hideSearchAccount(Map<String, dynamic> user, int index) async {
+    final userId = user['id']?.toString() ?? user['_id']?.toString();
+    if (userId == null || userId.isEmpty) return;
+    final username = user['username']?.toString() ?? 'this account';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.darkGoldSurfaceLight,
+        title: const Text(
+          'Hide account?',
+          style: TextStyle(color: AppColors.darkGoldTextPrimary),
+        ),
+        content: Text(
+          '$username will not be able to view your account. You can still view theirs.',
+          style: const TextStyle(color: AppColors.darkGoldTextSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.darkGoldDanger,
+            ),
+            child: const Text('Hide'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    final response = await userService.hideAccountFromUser(userId);
+    if (!mounted) return;
+    if (!response.success) return;
+
+    setState(() => searchResults[index]['isHiddenByMe'] = true);
+  }
+
+  Future<void> _unhideSearchAccount(
+    Map<String, dynamic> user,
+    int index,
+  ) async {
+    final userId = user['id']?.toString() ?? user['_id']?.toString();
+    if (userId == null || userId.isEmpty) return;
+
+    final response = await userService.unhideAccountFromUser(userId);
+    if (!mounted) return;
+    if (!response.success) return;
+
+    setState(() => searchResults[index]['isHiddenByMe'] = false);
   }
 
   void _onSearchTap() {
@@ -862,47 +1031,102 @@ class _SearchPageState extends State<SearchPage> {
                         ),
                       ),
                       const SizedBox(width: 9),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.darkGoldGold.withValues(alpha: 0.09),
-                          borderRadius: BorderRadius.circular(13),
-                          border: Border.all(
-                            color: AppColors.darkGoldGold.withValues(
-                              alpha: 0.15,
-                            ),
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              '${user['followers'] ?? 0}',
-                              style: const TextStyle(
-                                color: AppColors.darkGoldGold,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
+                      SizedBox(
+                        height: 38,
+                        child: Builder(
+                          builder: (context) {
+                            final isFollowing = user['isFollowing'] == true;
+                            final isPending =
+                                user['hasPendingFollowRequest'] == true;
+                            final label = isPending
+                                ? 'Requested'
+                                : isFollowing
+                                ? 'Following'
+                                : 'Follow';
+                            return FilledButton(
+                              onPressed: () =>
+                                  _toggleSearchUserFollow(user, index),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(82, 38),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                backgroundColor: isFollowing || isPending
+                                    ? AppColors.darkGoldSurfaceLight
+                                    : AppColors.darkGoldGold,
+                                foregroundColor: isFollowing || isPending
+                                    ? AppColors.darkGoldTextPrimary
+                                    : AppColors.darkGoldSurface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: isFollowing || isPending
+                                      ? const BorderSide(
+                                          color: AppColors.darkGoldBorder,
+                                        )
+                                      : BorderSide.none,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              'Followers',
-                              style: TextStyle(
-                                color: AppColors.darkGoldTextSecondary,
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w500,
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
-                            ),
-                          ],
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Icon(
-                        Icons.arrow_forward_ios_rounded,
-                        color: AppColors.darkGoldTextSecondary,
-                        size: 15,
+                      PopupMenuButton<String>(
+                        tooltip: 'Account options',
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(
+                          Icons.more_vert_rounded,
+                          color: AppColors.darkGoldTextSecondary,
+                          size: 20,
+                        ),
+                        color: AppColors.darkGoldSurfaceLight,
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            value: user['isHiddenByMe'] == true
+                                ? 'unhide'
+                                : 'hide',
+                            child: Row(
+                              children: [
+                                Icon(
+                                  user['isHiddenByMe'] == true
+                                      ? Icons.visibility_rounded
+                                      : Icons.visibility_off_rounded,
+                                  size: 18,
+                                  color: user['isHiddenByMe'] == true
+                                      ? AppColors.darkGoldSuccess
+                                      : AppColors.darkGoldDanger,
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  user['isHiddenByMe'] == true
+                                      ? 'Unhide account'
+                                      : 'Hide account from this user',
+                                  style: TextStyle(
+                                    color: user['isHiddenByMe'] == true
+                                        ? AppColors.darkGoldSuccess
+                                        : AppColors.darkGoldDanger,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        onSelected: (action) {
+                          if (action == 'hide') {
+                            _hideSearchAccount(user, index);
+                          } else if (action == 'unhide') {
+                            _unhideSearchAccount(user, index);
+                          }
+                        },
                       ),
                     ],
                   ),
@@ -934,10 +1158,6 @@ class _SearchPageState extends State<SearchPage> {
           final title = post['title']?.toString().trim().isNotEmpty == true
               ? post['title'].toString()
               : post['caption']?.toString() ?? 'Post';
-          final textPreview =
-              post['caption']?.toString().trim().isNotEmpty == true
-              ? post['caption'].toString()
-              : post['description']?.toString() ?? '';
           final mediaList =
               (post['media'] is List && (post['media'] as List).isNotEmpty)
               ? post['media'] as List
@@ -960,7 +1180,8 @@ class _SearchPageState extends State<SearchPage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => PostDetailPage(post: post),
+                  builder: (context) =>
+                      PostDetailPage(post: post, searchResults: searchResults),
                 ),
               );
             },
@@ -1026,6 +1247,15 @@ class _SearchPageState extends State<SearchPage> {
                       ),
                     ),
                     Positioned(
+                      top: 12,
+                      left: 12,
+                      right: 48,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: _buildContentAuthorBadge(post),
+                      ),
+                    ),
+                    Positioned(
                       left: 12,
                       right: 12,
                       bottom: 12,
@@ -1042,18 +1272,6 @@ class _SearchPageState extends State<SearchPage> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          if (textPreview.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              textPreview,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.85),
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -1105,10 +1323,6 @@ class _SearchPageState extends State<SearchPage> {
           final title = reel['title']?.toString().trim().isNotEmpty == true
               ? reel['title'].toString()
               : reel['caption']?.toString() ?? 'Reel';
-          final textPreview =
-              reel['caption']?.toString().trim().isNotEmpty == true
-              ? reel['caption'].toString()
-              : reel['description']?.toString() ?? '';
           final thumbnailUrl = getAbsoluteImageUrl(
             reel['thumbnail']?.toString().isNotEmpty == true
                 ? reel['thumbnail'].toString()
@@ -1122,7 +1336,8 @@ class _SearchPageState extends State<SearchPage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => ReelDetailPage(reel: reel),
+                  builder: (context) =>
+                      ReelDetailPage(reel: reel, searchResults: searchResults),
                 ),
               );
             },
@@ -1189,6 +1404,15 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                     Positioned(
                       top: 12,
+                      left: 12,
+                      right: 60,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: _buildContentAuthorBadge(reel),
+                      ),
+                    ),
+                    Positioned(
+                      top: 12,
                       right: 12,
                       child: Container(
                         width: 40,
@@ -1224,18 +1448,6 @@ class _SearchPageState extends State<SearchPage> {
                               fontSize: 14,
                             ),
                           ),
-                          if (textPreview.isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              textPreview,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.82),
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ),

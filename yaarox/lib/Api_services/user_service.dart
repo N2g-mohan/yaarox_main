@@ -118,7 +118,10 @@ class UserService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return ApiResponse(success: true, data: data['user']);
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(data),
+        );
       } else {
         final error = jsonDecode(response.body);
         return ApiResponse(
@@ -165,7 +168,10 @@ class UserService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return ApiResponse(success: true, data: data['user']);
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(data),
+        );
       } else {
         final error = jsonDecode(response.body);
         return ApiResponse(
@@ -173,6 +179,249 @@ class UserService {
           error: error['error'] ?? 'Failed to unfollow user',
         );
       }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<List<Map<String, dynamic>>>> getFollowRequests() async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.get(
+        Uri.parse('$_baseUrl/follow-requests'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return ApiResponse(
+          success: true,
+          data: List<Map<String, dynamic>>.from(data['requests'] ?? []),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: _responseError(response, 'Unable to load follow requests'),
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> approveFollowRequest(
+    String requesterId,
+    List<String> permissions,
+  ) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.post(
+        Uri.parse('$_baseUrl/follow-requests/$requesterId/approve'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'permissions': permissions}),
+      );
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(jsonDecode(response.body)),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: _responseError(response, 'Unable to approve follow request'),
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> rejectFollowRequest(
+    String requesterId,
+  ) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.delete(
+        Uri.parse('$_baseUrl/follow-requests/$requesterId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(jsonDecode(response.body)),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: _responseError(response, 'Unable to reject follow request'),
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> hideAccountFromUser(
+    String userId,
+  ) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.post(
+        Uri.parse('$_baseUrl/user/$userId/hide-account'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(jsonDecode(response.body)),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: _responseError(response, 'Unable to hide account'),
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> blockUser(String userId) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.post(
+        Uri.parse('$_baseUrl/user/$userId/block'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(jsonDecode(response.body)),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: _responseError(response, 'Unable to block user'),
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> unhideAccountFromUser(
+    String userId,
+  ) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.delete(
+        Uri.parse('$_baseUrl/user/$userId/hide-account'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(jsonDecode(response.body)),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: _responseError(response, 'Unable to unhide account'),
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> removeFollowConnection(
+    String userId,
+  ) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.delete(
+        Uri.parse('$_baseUrl/user/$userId/remove-follow'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(jsonDecode(response.body)),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: _responseError(response, 'Unable to remove follow connection'),
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> updateFollowerPermissions(
+    String followerId,
+    List<String> permissions,
+  ) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.put(
+        Uri.parse('$_baseUrl/user/$followerId/profile-permissions'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'permissions': permissions}),
+      );
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(jsonDecode(response.body)),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: _responseError(response, 'Unable to update profile permissions'),
+        statusCode: response.statusCode,
+      );
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
     }
@@ -235,9 +484,13 @@ class UserService {
     String userId,
   ) async {
     try {
+      final token = await AuthService.getValidToken();
       final response = await http.get(
         Uri.parse('$_baseUrl/user/$userId/followers'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
       );
 
       if (response.statusCode == 200) {
@@ -263,9 +516,13 @@ class UserService {
     String userId,
   ) async {
     try {
+      final token = await AuthService.getValidToken();
       final response = await http.get(
         Uri.parse('$_baseUrl/user/$userId/following'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
       );
 
       if (response.statusCode == 200) {

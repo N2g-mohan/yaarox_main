@@ -5,6 +5,7 @@ import app from './app.js';
 import connectDB from './config/db.js';
 import { seedChallengeTemplates } from './utils/challengeSeed.js';
 import { validateProductionSecrets } from './config/security.js';
+import { retryPendingPushNotifications } from './services/notificationService.js';
 
 const startServer = async () => {
   try {
@@ -13,6 +14,12 @@ const startServer = async () => {
     await connectDB();
 
     await seedChallengeTemplates();
+    const notificationRetryTimer = setInterval(() => {
+      retryPendingPushNotifications().catch((error) => {
+        console.error('Notification push retry error:', error.message);
+      });
+    }, 5 * 60 * 1000);
+    notificationRetryTimer.unref?.();
   } catch (error) {
     console.log(
       '⚠️ MongoDB not available, running in offline mode'

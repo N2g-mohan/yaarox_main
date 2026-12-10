@@ -1,20 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_config.dart';
 import 'auth_service.dart';
 
 /// 💬 Messages Service
-class MessageService {
+class MessageService with WidgetsBindingObserver {
   static final MessageService _instance = MessageService._internal();
   static final ValueNotifier<int> unreadMessageCount = ValueNotifier<int>(0);
   static final ValueNotifier<int> conversationUpdateRevision =
       ValueNotifier<int>(0);
   static final ValueNotifier<Map<String, dynamic>?> groupTypingEvent =
       ValueNotifier<Map<String, dynamic>?>(null);
+  static final ValueNotifier<Map<String, dynamic>?> conversationTypingEvent =
+      ValueNotifier<Map<String, dynamic>?>(null);
   bool _unreadEventStreamStarted = false;
+  bool _presenceLifecycleRegistered = false;
+  Timer? _presenceHeartbeatTimer;
   int _unreadCountRevision = 0;
   DateTime? _lastInboxAcknowledgedAt;
 
@@ -117,9 +121,59 @@ class MessageService {
   }
 
   void startUnreadMessageEventStream() {
+    if (!_presenceLifecycleRegistered) {
+      _presenceLifecycleRegistered = true;
+      WidgetsBinding.instance.addObserver(this);
+    }
+    final lifecycleState = WidgetsBinding.instance.lifecycleState;
+    if (lifecycleState != null) didChangeAppLifecycleState(lifecycleState);
     if (_unreadEventStreamStarted) return;
     _unreadEventStreamStarted = true;
     unawaited(_listenForUnreadMessageEvents());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _presenceHeartbeatTimer?.cancel();
+    _presenceHeartbeatTimer = null;
+    final isActive = state == AppLifecycleState.resumed;
+    unawaited(_updatePresence(isActive));
+    if (isActive) {
+      _presenceHeartbeatTimer = Timer.periodic(
+        const Duration(seconds: 20),
+        (_) => unawaited(_updatePresence(true)),
+      );
+    }
+  }
+
+  Future<void> _updatePresence(bool isActive) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final token = preferences.getString('token');
+      if (token == null || token.isEmpty) {
+        _presenceHeartbeatTimer?.cancel();
+        _presenceHeartbeatTimer = null;
+        return;
+      }
+      final response = await http.put(
+        Uri.parse('$baseUrl/auth/presence'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'isActive': isActive}),
+      );
+      if (response.statusCode == 401) {
+        await AuthService.handleUnauthorizedResponse(
+          response,
+          context: 'MessageService.updatePresence',
+        );
+      } else if (response.statusCode != 200) {
+        debugPrint('Unable to update user presence: ${response.statusCode}');
+      }
+    } catch (error) {
+      debugPrint('Unable to update user presence: $error');
+    }
   }
 
   Future<void> _listenForUnreadMessageEvents() async {
@@ -174,6 +228,10 @@ class MessageService {
               conversationUpdateRevision.value++;
             } else if (eventName == 'group-typing' && payload is Map) {
               groupTypingEvent.value = Map<String, dynamic>.from(payload);
+            } else if (eventName == 'conversation-typing' && payload is Map) {
+              conversationTypingEvent.value = Map<String, dynamic>.from(
+                payload,
+              );
             }
           }
         }
@@ -278,6 +336,81 @@ class MessageService {
             payload['error']?.toString() ??
             'Failed to update conversation privacy',
         statusCode: response.statusCode,
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> muteConversation(
+    String otherUserId,
+    int durationHours,
+  ) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.put(
+        Uri.parse('$_baseUrl/$otherUserId/mute'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'durationHours': durationHours}),
+      );
+      final payload = jsonDecode(response.body);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(
+          success: true,
+          data: payload is Map
+              ? Map<String, dynamic>.from(payload)
+              : <String, dynamic>{},
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: payload is Map
+            ? payload['error']?.toString()
+            : 'Unable to update mute settings',
+      );
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> reportChatUser({
+    required String userId,
+    required String reason,
+    String details = '',
+  }) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.post(
+        Uri.parse('$_baseUrl/users/$userId/report'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'reason': reason, 'details': details}),
+      );
+      final payload = jsonDecode(response.body);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(
+          success: true,
+          data: payload is Map
+              ? Map<String, dynamic>.from(payload)
+              : <String, dynamic>{},
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: payload is Map
+            ? payload['error']?.toString()
+            : 'Unable to submit report',
       );
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
@@ -669,6 +802,15 @@ class MessageService {
     body: {'isTyping': isTyping},
   );
 
+  Future<ApiResponse<Map<String, dynamic>>> sendConversationTyping(
+    String otherUserId,
+    bool isTyping,
+  ) => _groupRequest(
+    '/$otherUserId/typing',
+    method: 'PUT',
+    body: {'isTyping': isTyping},
+  );
+
   Future<ApiResponse<Map<String, dynamic>>> updateGroup({
     required String groupId,
     String? groupName,
@@ -857,6 +999,41 @@ class MessageService {
       } else {
         return ApiResponse(success: false, error: 'Failed to delete message');
       }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> hideChatMedia(
+    String messageId,
+  ) async {
+    try {
+      final token = await AuthService.getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+      final response = await http.post(
+        Uri.parse('$_baseUrl/$messageId/hide-media'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+      final payload = jsonDecode(response.body);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return ApiResponse(
+          success: true,
+          data: payload is Map
+              ? Map<String, dynamic>.from(payload)
+              : <String, dynamic>{},
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: payload is Map
+            ? payload['error']?.toString()
+            : 'Unable to hide media',
+      );
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
     }

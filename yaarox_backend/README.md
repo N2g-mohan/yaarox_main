@@ -199,6 +199,29 @@ await prefs.remove('username');
 await prefs.remove('userId');
 ```
 
+## Notifications and FCM
+
+The notification API stores notifications in MongoDB before publishing them to
+authenticated Server-Sent Events clients or attempting an FCM push. It also
+supports unread counts, cursor pagination, read/delete operations, preferences,
+and per-account device tokens under `/api/notifications`.
+
+To enable Android/iOS push delivery:
+
+1. Configure a Firebase project for the mobile app and supply the Firebase app
+   values to Flutter as `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+   `FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID` Dart defines.
+   `FIREBASE_STORAGE_BUCKET` is optional.
+2. Configure Firebase Cloud Messaging/APNs for each target platform and grant
+   notification permission on the device.
+3. Configure `GOOGLE_APPLICATION_CREDENTIALS` on the backend to point to a
+   Firebase service-account JSON file held outside the repository. Never commit
+   that file or its contents.
+
+If these values are not configured, in-app notifications and SSE continue to
+work and push deliveries remain queued for later retry. The repository does not
+include Firebase project configuration or service-account credentials.
+
 ---
 
 ## 🧪 Testing with Postman

@@ -2993,6 +2993,9 @@ class _MessagePageState extends State<MessagePage> {
               lastMessageStatusAt: lastMessageStatusAt,
               isVerified: _isUserVerified(conversation),
               isGroup: isGroup,
+              isDeactivated: conversation['isDeactivated'] == true,
+              isOnline: conversation['isOnline'] == true,
+              showActiveStatus: conversation['showActiveStatus'] != false,
               isPinned: _pinnedConversationIds.contains(
                 conversation['conversationId']?.toString() ?? '',
               ),
@@ -3151,6 +3154,9 @@ class ChatUserTile extends StatelessWidget {
   final bool isSelected;
   final bool isVerified;
   final bool isGroup;
+  final bool isDeactivated;
+  final bool isOnline;
+  final bool showActiveStatus;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final VoidCallback onPin;
@@ -3166,6 +3172,9 @@ class ChatUserTile extends StatelessWidget {
     this.userImage,
     this.isVerified = false,
     this.isGroup = false,
+    this.isDeactivated = false,
+    this.isOnline = false,
+    this.showActiveStatus = true,
     required this.onTap,
     this.onLongPress,
     required this.lastMessage,
@@ -3270,7 +3279,13 @@ class ChatUserTile extends StatelessWidget {
                         color: AppColors.socialSurface,
                         shape: BoxShape.circle,
                       ),
-                      child: userImage != null
+                      child: isDeactivated
+                          ? const CircleAvatar(
+                              backgroundImage: AssetImage(
+                                'assets/images/deactivate_heartbreak.png',
+                              ),
+                            )
+                          : userImage != null
                           ? CircleAvatar(
                               backgroundImage: NetworkImage(userImage!),
                             )
@@ -3328,6 +3343,25 @@ class ChatUserTile extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              if (!isGroup)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 6),
+                                  child: Tooltip(
+                                    message: showActiveStatus && isOnline
+                                        ? 'Active now'
+                                        : 'Offline',
+                                    child: Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: showActiveStatus && isOnline
+                                            ? AppColors.chatAccentGreen
+                                            : Colors.red,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               if (isVerified) ...[
                                 const SizedBox(width: 5),
                                 const VerifiedBadge(size: 15),

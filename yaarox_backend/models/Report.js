@@ -4,7 +4,7 @@ const ReportSchema = new mongoose.Schema(
   {
     contentType: {
       type: String,
-      enum: ['post', 'reel', 'group'],
+      enum: ['post', 'reel', 'group', 'user'],
       required: true,
       lowercase: true,
       trim: true,

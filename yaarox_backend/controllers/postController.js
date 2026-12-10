@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import Post from '../models/Post.js';
 import User from '../models/User.js';
 import ShareEvent from '../models/ShareEvent.js';
-import { createNotification } from './notificationController.js';
+import { createNotification } from '../services/notificationService.js';
 import {
   MAX_CAPTION_LENGTH,
   normalizePostInput,
@@ -31,6 +31,10 @@ import {
   parseFeedLimit,
 } from '../utils/feedPagination.js';
 import { buildProtectedMediaUrl, isLocalMediaUrl } from '../utils/mediaAccess.js';
+import {
+  canViewProfileCategory,
+  canViewProfileContent,
+} from '../utils/profileAccess.js';
 
 // ✅ Helper function to normalize image URLs
 const normalizeImageUrl = (url) => {
@@ -174,7 +178,14 @@ export const createPost = async (req, res) => {
     await User.findByIdAndUpdate(userId, buildUserContentCountUpdate({ postsDelta: 1, reelsDelta: 0 }), { new: true });
 
     for (const mentionedUserId of mentionUserIds) {
-      await createNotification(mentionedUserId, userId, 'mention', newPost._id, null, 'You were mentioned in this post');
+      await createNotification({
+        userId: mentionedUserId,
+        fromUserId: userId,
+        type: 'POST_MENTION',
+        postId: newPost._id,
+        message: 'You were mentioned in a post.',
+        idempotencyKey: `post-mention:${newPost._id}:${mentionedUserId}`,
+      });
     }
 
     console.log('✅ Post created:', newPost._id);
@@ -208,6 +219,9 @@ export const togglePostPreference = async (req, res) => {
     const post = await Post.findById(postId);
     if (!post) {
       return res.status(404).json({ error: 'Post not found' });
+    }
+    if (!await canViewProfileContent(post.userId, userId, 'posts')) {
+      return res.status(403).json({ error: 'This profile has not shared its posts with you' });
     }
 
     const state = resolvePreferenceState({
@@ -311,7 +325,7 @@ export const getAllPosts = async (req, res) => {
       : baseFilter;
 
     let posts = await Post.find(queryFilter)
-      .populate('userId', 'username email profilePicture bio')
+      .populate('userId', 'username email profilePicture bio isPrivate followerPermissions')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort(feedSort)
@@ -321,7 +335,7 @@ export const getAllPosts = async (req, res) => {
     if (requestedInterests.length && !cursor && posts.length < limit + 1) {
       const existingPostIds = new Set(posts.map((post) => post._id.toString()));
       const fallbackPosts = await Post.find(visibilityFilter)
-        .populate('userId', 'username email profilePicture bio')
+        .populate('userId', 'username email profilePicture bio isPrivate followerPermissions')
         .populate('likedBy', 'username')
         .populate('comments.userId', 'username profilePicture')
         .sort(feedSort)
@@ -335,7 +349,9 @@ export const getAllPosts = async (req, res) => {
     }
 
     const page = buildFeedPage(posts, limit);
-    const normalizedPosts = page.items.map(post => normalizePost(post));
+    const normalizedPosts = page.items
+      .filter((post) => canViewProfileCategory(post.userId, viewerId, 'posts'))
+      .map((post) => normalizePost(post));
 
     console.log('✅ Fetched', posts.length, 'posts');
 
@@ -371,7 +387,7 @@ export const getUserPosts = async (req, res) => {
       : { userId: userStringId };
 
     const posts = await Post.find(query)
-      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType')
+      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType isPrivate followerPermissions')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
@@ -408,7 +424,7 @@ export const getUserPostsById = async (req, res) => {
       : { userId: userStringId };
 
     const posts = await Post.find(query)
-      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType')
+      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType isPrivate followerPermissions')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
@@ -421,7 +437,7 @@ export const getUserPostsById = async (req, res) => {
           ownerId,
           viewerId,
           viewerFollowingIds,
-        });
+        }) && canViewProfileCategory(post.userId, viewerId, 'posts');
       })
       .map(post => normalizePost(post));
 
@@ -443,14 +459,13 @@ export const getPost = async (req, res) => {
     const { postId } = req.params;
 
     const post = await Post.findById(postId)
-      .populate('userId', 'username email profilePicture bio')
+      .populate('userId', 'username email profilePicture bio isPrivate followerPermissions')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture');
 
     if (!post) {
       return res.status(404).json({ error: 'Post not found' });
     }
-
     const normalizedPost = normalizePost(post);
     const ownerId = normalizedPost.userId?._id || normalizedPost.userId;
     const viewerId = req.user?.id;
@@ -462,7 +477,7 @@ export const getPost = async (req, res) => {
       ownerId,
       viewerId,
       viewerFollowingIds,
-    });
+    }) && canViewProfileCategory(normalizedPost.userId, viewerId, 'posts');
 
     if (!canView) {
       return res.status(403).json({ error: 'You are not allowed to view this post' });
@@ -491,6 +506,9 @@ export const updatePost = async (req, res) => {
 
     if (!post) {
       return res.status(404).json({ error: 'Post not found' });
+    }
+    if (!await canViewProfileContent(post.userId, userId, 'posts')) {
+      return res.status(403).json({ error: 'This profile has not shared its posts with you' });
     }
 
     if (post.userId.toString() !== userId) {
@@ -585,6 +603,9 @@ export const likePost = async (req, res) => {
     if (!post) {
       return res.status(404).json({ error: 'Post not found' });
     }
+    if (!await canViewProfileContent(post.userId, userId, 'posts')) {
+      return res.status(403).json({ error: 'This profile has not shared its posts with you' });
+    }
 
     const isLiked = post.likedBy.includes(userId);
 
@@ -597,6 +618,16 @@ export const likePost = async (req, res) => {
     }
 
     post = await post.save();
+    if (!isLiked) {
+      await createNotification({
+        userId: post.userId,
+        fromUserId: userId,
+        type: 'POST_LIKE',
+        postId: post._id,
+        message: 'Someone liked your post.',
+        idempotencyKey: `post-like:${post._id}:${userId}:${post.updatedAt?.getTime?.() || Date.now()}`,
+      });
+    }
     post = await post.populate('userId', 'username email profilePicture bio');
     post = await post.populate('comments.userId', 'username profilePicture');
     post = await post.populate('likedBy', 'username');
@@ -631,6 +662,9 @@ export const addComment = async (req, res) => {
     if (!post) {
       return res.status(404).json({ error: 'Post not found' });
     }
+    if (!await canViewProfileContent(post.userId, userId, 'posts')) {
+      return res.status(403).json({ error: 'This profile has not shared its posts with you' });
+    }
 
     if (!post.allowComments) {
       return res.status(403).json({ error: 'Comments are disabled for this post' });
@@ -641,9 +675,19 @@ export const addComment = async (req, res) => {
       comment,
       createdAt: Date.now(),
     });
+    const newComment = post.comments[post.comments.length - 1];
     post.commentsCount = applyCommentCountDelta(post, 1).commentsCount;
 
     post = await post.save();
+    await createNotification({
+      userId: post.userId,
+      fromUserId: userId,
+      type: 'POST_COMMENT',
+      postId: post._id,
+      commentId: newComment?._id,
+      message: 'Someone commented on your post.',
+      idempotencyKey: `post-comment:${newComment?._id || `${post._id}:${userId}:${Date.now()}`}`,
+    });
     post = await post.populate('userId', 'username email profilePicture bio');
     post = await post.populate('comments.userId', 'username profilePicture');
     post = await post.populate('likedBy', 'username');
@@ -672,6 +716,9 @@ export const savePost = async (req, res) => {
     const existingPost = await Post.findById(postId);
     if (!existingPost) {
       return res.status(404).json({ error: 'Post not found' });
+    }
+    if (!await canViewProfileContent(existingPost.userId, userId, 'posts')) {
+      return res.status(403).json({ error: 'This profile has not shared its posts with you' });
     }
 
     const user = await User.findById(userId);
@@ -733,6 +780,12 @@ export const sharePost = async (req, res) => {
         error: 'Post not found',
       });
     }
+    if (!await canViewProfileContent(post.userId, userId, 'posts')) {
+      return res.status(403).json({
+        success: false,
+        error: 'This profile has not shared its posts with you',
+      });
+    }
 
     if (!post.allowShare) {
       return res.status(403).json({
@@ -758,7 +811,7 @@ export const sharePost = async (req, res) => {
     }
 
     // Create per-user share proof.
-    await ShareEvent.create({
+    const shareEvent = await ShareEvent.create({
       userId,
       contentId: post._id,
       contentType: 'post',
@@ -769,6 +822,14 @@ export const sharePost = async (req, res) => {
       Number(post.shareCount || 0) + 1;
 
     await post.save();
+    await createNotification({
+      userId: post.userId,
+      fromUserId: userId,
+      type: 'POST_SHARE',
+      postId: post._id,
+      message: 'Someone shared your post.',
+      idempotencyKey: `post-share:${shareEvent._id}`,
+    });
 
     return res.status(200).json({
       success: true,
@@ -827,6 +888,44 @@ export const getSavedPosts = async (req, res) => {
   }
 };
 
+export const getUserSavedPosts = async (req, res) => {
+  try {
+    const viewerId = req.user?.id;
+    const [owner, viewer] = await Promise.all([
+      User.findById(req.params.userId)
+      .populate({
+        path: 'savedPosts',
+        populate: [
+          { path: 'userId', select: 'username email profilePicture bio isPrivate followerPermissions' },
+          { path: 'likedBy', select: 'username' },
+          { path: 'comments.userId', select: 'username profilePicture' },
+        ],
+      }),
+      viewerId ? User.findById(viewerId).select('followingList') : null,
+    ]);
+    if (!owner) return res.status(404).json({ error: 'User not found' });
+    if (!canViewProfileCategory(owner, viewerId, 'savedPosts')) {
+      return res.status(403).json({ error: 'Saved posts are not shared with this account' });
+    }
+
+    const posts = (owner.savedPosts ?? []).filter((post) => {
+      const ownerId = post.userId?._id || post.userId;
+      return canViewProfileCategory(post.userId, viewerId, 'posts') &&
+        canUserViewContent({
+          visibility: post.visibility,
+          ownerId,
+          viewerId,
+          viewerFollowingIds: (viewer?.followingList ?? []).map((id) => id.toString()),
+        });
+    }).map((post) => normalizePost(post));
+
+    return res.status(200).json({ success: true, posts });
+  } catch (error) {
+    console.error('Get user saved posts error:', error.message);
+    return res.status(500).json({ error: 'Error fetching saved posts' });
+  }
+};
+
 // ✅ SEARCH POSTS
 export const searchPosts = async (req, res) => {
   try {
@@ -849,7 +948,7 @@ export const searchPosts = async (req, res) => {
         { location: { $exists: true, $type: 'object' } },
       ],
     })
-      .populate('userId', 'username email profilePicture bio')
+      .populate('userId', 'username email profilePicture bio isPrivate followerPermissions')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .limit(30)
@@ -869,7 +968,8 @@ export const searchPosts = async (req, res) => {
           .join(' ')
           .toLowerCase();
 
-        return haystack.includes(trimmedQuery.toLowerCase());
+        return haystack.includes(trimmedQuery.toLowerCase()) &&
+          canViewProfileCategory(post.userId, req.user?.id, 'posts');
       })
       .map((post) => normalizePost(post));
 
@@ -897,16 +997,12 @@ export const recordPostView = async (req, res) => {
     if (!post) {
       return res.status(404).json({ error: 'Post not found' });
     }
+    if (!await canViewProfileContent(post.userId, userId, 'posts')) {
+      return res.status(403).json({ error: 'This profile has not shared its posts with you' });
+    }
 
     const cooldownMs = getCooldownMs();
     const viewerIdentity = getViewerIdentity({ userId, sessionId });
-    const eligibility = evaluateViewEligibility({
-      contentType: 'post',
-      duration,
-      lastViewedAt: post.lastViewedAt,
-      cooldownMs,
-    });
-
     const recentView = await PostViewAnalytics.findOne({
       postId,
       $or: [
@@ -915,6 +1011,12 @@ export const recordPostView = async (req, res) => {
       ],
       createdAt: { $gte: new Date(Date.now() - cooldownMs) },
     }).sort({ createdAt: -1 });
+    const eligibility = evaluateViewEligibility({
+      contentType: 'post',
+      duration,
+      lastViewedAt: recentView?.createdAt,
+      cooldownMs,
+    });
 
     if (!eligibility.shouldCount || recentView) {
       post = await post.populate('userId', 'username email profilePicture bio');
@@ -950,8 +1052,8 @@ export const recordPostView = async (req, res) => {
     });
     const isNewUniqueView = !existingView;
 
+    post.views = (post.views || 0) + 1;
     if (isNewUniqueView) {
-      post.views = (post.views || 0) + 1;
       post.uniqueViews = (post.uniqueViews || 0) + 1;
       post.firstViewedAt = post.firstViewedAt || new Date();
       post.viewsBy = post.viewsBy || [];

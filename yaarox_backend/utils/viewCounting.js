@@ -36,7 +36,7 @@ export const evaluateViewEligibility = ({
   }
 
   if (contentType === 'reel') {
-    const metDuration = duration >= 2;
+    const metDuration = duration >= 1;
     const metPercentage = watchPercentage >= 25;
     if (!metDuration && !metPercentage) {
       return { shouldCount: false, reason: 'threshold-not-met', isRepeat: false };

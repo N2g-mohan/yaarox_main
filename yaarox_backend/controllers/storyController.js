@@ -4,6 +4,7 @@ import User from '../models/User.js';
 import { mediaConfig } from '../config/media.js';
 import { mediaStorage } from '../services/mediaStorage.js';
 import { isCloudinaryConfigured } from '../services/cloudinaryService.js';
+import { createNotification } from '../services/notificationService.js';
 
 const normalizeStory = (story) => {
   const value = story?.toObject ? story.toObject() : { ...story };
@@ -132,6 +133,14 @@ export const addStoryReply = async (req, res) => {
     story.replies.push({ userId, text });
     await story.save();
     const reply = story.replies[story.replies.length - 1];
+    await createNotification({
+      userId: story.userId,
+      fromUserId: userId,
+      type: 'STORY_REPLY',
+      storyId: story._id,
+      message: 'Someone replied to your story.',
+      idempotencyKey: `story-reply:${reply._id}`,
+    });
     await reply.populate('userId', 'username fullName profilePicture');
     return res.status(201).json({ success: true, reply });
   } catch (error) {
@@ -185,6 +194,16 @@ export const reactToStory = async (req, res) => {
       }
     }
     await story.save();
+    if (action === 'like' && !liked) {
+      await createNotification({
+        userId: story.userId,
+        fromUserId: userId,
+        type: 'STORY_REACTION',
+        storyId: story._id,
+        message: 'Someone reacted to your story.',
+        idempotencyKey: `story-reaction:${story._id}:${userId}:${story.updatedAt?.getTime?.() || Date.now()}`,
+      });
+    }
     return res.status(200).json({
       success: true,
       likes: story.likes,

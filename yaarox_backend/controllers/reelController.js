@@ -8,7 +8,7 @@ import { buildReelPayloadData } from '../utils/reelPayload.js';
 import { buildUserContentCountUpdate } from '../utils/userContentCounts.js';
 import { applySaveCountDelta, applyShareCountDelta, applyCommentCountDelta } from '../utils/contentCounters.js';
 import { normalizeVisibility, canUserViewContent } from '../utils/contentAccess.js';
-import { createNotification } from './notificationController.js';
+import { createNotification } from '../services/notificationService.js';
 import fs from 'fs/promises';
 
 import ReelViewAnalytics from '../models/ReelViewAnalytics.js';
@@ -28,6 +28,10 @@ import {
   parseFeedLimit,
 } from '../utils/feedPagination.js';
 import { buildProtectedMediaUrl, isLocalMediaUrl } from '../utils/mediaAccess.js';
+import {
+  canViewProfileCategory,
+  canViewProfileContent,
+} from '../utils/profileAccess.js';
 
 let memoryReels = [];
 let memoryCounter = 1;
@@ -95,7 +99,7 @@ const findReelRecords = async (filter = {}, options = {}) => {
 
   const query = Reel.find(filter)
     .sort(feedSort)
-    .populate('userId', 'username email profilePicture bio')
+    .populate('userId', 'username email profilePicture bio isPrivate followerPermissions')
     .populate('likedBy', 'username')
     .populate('comments.userId', 'username profilePicture');
 
@@ -110,7 +114,7 @@ const findReelRecordById = async (id) => {
   }
 
   return Reel.findById(id)
-    .populate('userId', 'username email profilePicture bio')
+    .populate('userId', 'username email profilePicture bio isPrivate followerPermissions')
     .populate('likedBy', 'username')
     .populate('comments.userId', 'username profilePicture');
 };
@@ -330,7 +334,7 @@ const populateReel = async (reel) => {
   }
 
   return Reel.findById(reel._id)
-    .populate('userId', 'username email profilePicture bio')
+    .populate('userId', 'username email profilePicture bio isPrivate followerPermissions')
     .populate('likedBy', 'username')
     .populate('comments.userId', 'username profilePicture');
 };
@@ -346,7 +350,14 @@ export const createReel = async (req, res) => {
       await User.findByIdAndUpdate(payload.userId, buildUserContentCountUpdate({ postsDelta: 0, reelsDelta: 1 }), { new: true });
     }
     for (const mentionedUserId of mentionUserIds) {
-      await createNotification(mentionedUserId, payload.userId, 'mention', null, reel._id, 'You were mentioned in this reel');
+      await createNotification({
+        userId: mentionedUserId,
+        fromUserId: payload.userId,
+        type: 'POST_MENTION',
+        reelId: reel._id,
+        message: 'You were mentioned in a reel.',
+        idempotencyKey: `reel-mention:${reel._id}:${mentionedUserId}`,
+      });
     }
     const populatedReel = await populateReel(reel);
     const normalizedReel = normalizeReel(populatedReel.toObject ? populatedReel.toObject() : populatedReel);
@@ -406,7 +417,14 @@ export const publishReel = async (req, res) => {
       await User.findByIdAndUpdate(payload.userId, buildUserContentCountUpdate({ postsDelta: 0, reelsDelta: 1 }), { new: true });
     }
     for (const mentionedUserId of mentionUserIds) {
-      await createNotification(mentionedUserId, payload.userId, 'mention', null, reel._id, 'You were mentioned in this reel');
+      await createNotification({
+        userId: mentionedUserId,
+        fromUserId: payload.userId,
+        type: 'POST_MENTION',
+        reelId: reel._id,
+        message: 'You were mentioned in a reel.',
+        idempotencyKey: `reel-mention:${reel._id}:${mentionedUserId}`,
+      });
     }
     const populatedReel = await populateReel(reel);
     const normalizedReel = normalizeReel(populatedReel.toObject ? populatedReel.toObject() : populatedReel);
@@ -472,7 +490,7 @@ export const getAllReels = async (req, res) => {
           ownerId,
           viewerId,
           viewerFollowingIds,
-        });
+        }) && canViewProfileCategory(reel.userId, viewerId, 'reels');
       });
     const page = buildFeedPage(visibleReels, limit);
     const normalizedReels = page.items.map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
@@ -507,7 +525,7 @@ export const getUserReels = async (req, res) => {
       : { userId: userStringId };
 
     const reels = await Reel.find(query)
-      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType')
+      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType isPrivate followerPermissions')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
@@ -538,7 +556,7 @@ export const getUserReelsById = async (req, res) => {
       : { userId: userStringId };
 
     const reels = await Reel.find(query)
-      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType')
+      .populate('userId', 'username email profilePicture bio isVerified verificationStatus verificationType isPrivate followerPermissions')
       .populate('likedBy', 'username')
       .populate('comments.userId', 'username profilePicture')
       .sort({ createdAt: -1 });
@@ -551,7 +569,7 @@ export const getUserReelsById = async (req, res) => {
           ownerId,
           viewerId,
           viewerFollowingIds,
-        });
+        }) && canViewProfileCategory(reel.userId, viewerId, 'reels');
       })
       .map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
 
@@ -574,21 +592,17 @@ export const getReel = async (req, res) => {
     if (!reel) {
       return sendError(res, 'Reel not found', 404);
     }
-
     const ownerId = reel.userId?._id || reel.userId;
     const canView = canUserViewContent({
       visibility: reel.visibility,
       ownerId,
       viewerId,
       viewerFollowingIds,
-    });
+    }) && canViewProfileCategory(reel.userId, viewerId, 'reels');
 
     if (!canView) {
       return sendError(res, 'You are not allowed to view this reel', 403);
     }
-
-    reel.views = (reel.views || 0) + 1;
-    await replaceReelRecord(reel);
 
     const normalizedReel = normalizeReel(reel.toObject ? reel.toObject() : reel);
 
@@ -703,6 +717,9 @@ export const likeReel = async (req, res) => {
     if (!reel) {
       return sendError(res, 'Reel not found', 404);
     }
+    if (!await canViewProfileContent(reel.userId, userId, 'reels')) {
+      return sendError(res, 'This profile has not shared its reels with you', 403);
+    }
 
     const isLiked = (reel.likedBy || []).some((id) => id.toString() === userId);
     if (isLiked) {
@@ -715,6 +732,16 @@ export const likeReel = async (req, res) => {
     }
 
     reel = await reel.save();
+    if (!isLiked) {
+      await createNotification({
+        userId: reel.userId,
+        fromUserId: userId,
+        type: 'REEL_LIKE',
+        reelId: reel._id,
+        message: 'Someone liked your reel.',
+        idempotencyKey: `reel-like:${reel._id}:${userId}:${reel.updatedAt?.getTime?.() || Date.now()}`,
+      });
+    }
     const populated = await populateReel(reel);
     const normalizedReel = normalizeReel(populated.toObject());
 
@@ -741,18 +768,31 @@ export const addComment = async (req, res) => {
     }
 
     let reel = await findReelRecordById(reelId);
-    if (!reel.allowComments) {
-      return sendError(res, 'Comments are disabled for this reel', 403);
-    }
     if (!reel) {
       return sendError(res, 'Reel not found', 404);
+    }
+    if (!canViewProfileCategory(reel.userId, userId, 'reels')) {
+      return sendError(res, 'This profile has not shared its reels with you', 403);
+    }
+    if (!reel.allowComments) {
+      return sendError(res, 'Comments are disabled for this reel', 403);
     }
 
     reel.comments = reel.comments || [];
     reel.comments.push({ userId, comment, createdAt: Date.now() });
+    const newComment = reel.comments[reel.comments.length - 1];
     reel.commentsCount = applyCommentCountDelta(reel, 1).commentsCount;
 
     reel = await replaceReelRecord(reel);
+    await createNotification({
+      userId: reel.userId,
+      fromUserId: userId,
+      type: 'REEL_COMMENT',
+      reelId: reel._id,
+      commentId: newComment?._id,
+      message: 'Someone commented on your reel.',
+      idempotencyKey: `reel-comment:${newComment?._id || `${reel._id}:${userId}:${Date.now()}`}`,
+    });
     const populated = await populateReel(reel);
     const normalizedReel = normalizeReel(populated.toObject ? populated.toObject() : populated);
 
@@ -796,6 +836,9 @@ export const shareReel = async (req, res) => {
         'Reel not found',
         404
       );
+    }
+    if (!canViewProfileCategory(reel.userId, userId, 'reels')) {
+      return sendError(res, 'This profile has not shared its reels with you', 403);
     }
 
     if (!reel.allowShare) {
@@ -891,6 +934,9 @@ export const saveReel = async (req, res) => {
     if (!reel) {
       return sendError(res, 'Reel not found', 404);
     }
+    if (!canViewProfileCategory(reel.userId, userId, 'reels')) {
+      return sendError(res, 'This profile has not shared its reels with you', 403);
+    }
 
     const user = !isMongoAvailable()
       ? findMemoryUserById(userId)
@@ -960,6 +1006,45 @@ export const getSavedReels = async (req, res) => {
   }
 };
 
+export const getUserSavedReels = async (req, res) => {
+  try {
+    const viewerId = req.user?.id;
+    const [owner, viewer] = await Promise.all([
+      User.findById(req.params.userId).populate({
+        path: 'savedReels',
+        populate: [
+          { path: 'userId', select: 'username email profilePicture bio isPrivate followerPermissions' },
+          { path: 'likedBy', select: 'username' },
+          { path: 'comments.userId', select: 'username profilePicture' },
+        ],
+      }),
+      viewerId ? User.findById(viewerId).select('followingList') : null,
+    ]);
+    if (!owner) return sendError(res, 'User not found', 404);
+    if (!canViewProfileCategory(owner, viewerId, 'savedReels')) {
+      return sendError(res, 'Saved reels are not shared with this account', 403);
+    }
+
+    const reels = (owner.savedReels ?? []).filter((reel) => {
+      const reelOwnerId = reel.userId?._id || reel.userId;
+      return canViewProfileCategory(reel.userId, viewerId, 'reels') &&
+        canUserViewContent({
+          visibility: reel.visibility,
+          ownerId: reelOwnerId,
+          viewerId,
+          viewerFollowingIds: (viewer?.followingList ?? []).map((id) => id.toString()),
+        });
+    }).map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
+
+    return sendSuccess(res, 'User saved reels fetched successfully.', reels, 200, {
+      reels,
+    });
+  } catch (error) {
+    console.error('Get user saved reels error:', error.message);
+    return sendError(res, 'Error fetching saved reels', 500);
+  }
+};
+
 export const recordReelView = async (req, res) => {
   try {
     const userId = req.user?.id || null;
@@ -980,17 +1065,12 @@ export const recordReelView = async (req, res) => {
     if (!reel) {
       return sendError(res, 'Reel not found', 404);
     }
+    if (!canViewProfileCategory(reel.userId, userId, 'reels')) {
+      return sendError(res, 'This profile has not shared its reels with you', 403);
+    }
 
     const cooldownMs = getCooldownMs();
     const viewerIdentity = getViewerIdentity({ userId, sessionId });
-    const eligibility = evaluateViewEligibility({
-      contentType: 'reel',
-      duration,
-      watchPercentage,
-      lastViewedAt: reel.lastViewedAt,
-      cooldownMs,
-    });
-
     const recentView = await ReelViewAnalytics.findOne({
       reelId,
       $or: [
@@ -999,6 +1079,13 @@ export const recordReelView = async (req, res) => {
       ],
       createdAt: { $gte: new Date(Date.now() - cooldownMs) },
     }).sort({ createdAt: -1 });
+    const eligibility = evaluateViewEligibility({
+      contentType: 'reel',
+      duration,
+      watchPercentage,
+      lastViewedAt: recentView?.createdAt,
+      cooldownMs,
+    });
 
     if (!eligibility.shouldCount || recentView) {
       const normalizedReel = normalizeReel(reel);
@@ -1027,8 +1114,8 @@ export const recordReelView = async (req, res) => {
       return entry.identity === viewerIdentity;
     });
     const isNewUniqueView = !existing;
+    reel.views = (reel.views || 0) + 1;
     if (isNewUniqueView) {
-      reel.views = (reel.views || 0) + 1;
       reel.uniqueViews = (reel.uniqueViews || 0) + 1;
       reel.firstViewedAt = reel.firstViewedAt || new Date();
       reel.viewHistory = reel.viewHistory || [];
@@ -1131,6 +1218,9 @@ export const toggleReelPreference = async (req, res) => {
     if (!reel) {
       return sendError(res, 'Reel not found', 404);
     }
+    if (!canViewProfileCategory(reel.userId, userId, 'reels')) {
+      return sendError(res, 'This profile has not shared its reels with you', 403);
+    }
 
     const state = resolvePreferenceState({
       currentInterested: (reel.interestedBy || []).some((id) => id.toString() === userId),
@@ -1231,7 +1321,9 @@ export const searchReels = async (req, res) => {
           return haystack.includes(query.toLowerCase());
         }).slice(0, 30);
 
-    const normalizedReels = (Array.isArray(reels) ? reels : []).map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
+    const normalizedReels = (Array.isArray(reels) ? reels : [])
+      .filter((reel) => canViewProfileCategory(reel.userId, req.user?.id, 'reels'))
+      .map((reel) => normalizeReel(reel.toObject ? reel.toObject() : reel));
 
     return sendSuccess(res, 'Reels fetched successfully.', normalizedReels, 200, { reels: normalizedReels });
   } catch (error) {

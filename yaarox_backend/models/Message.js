@@ -34,6 +34,24 @@ const GroupJoinRequestSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const DirectMuteSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    mutedUntil: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
+const HiddenMediaSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    messageIds: [
+      { type: mongoose.Schema.Types.ObjectId, ref: 'ChatMessage' },
+    ],
+  },
+  { _id: false },
+);
+
 const MessageSchema = new mongoose.Schema(
   {
     conversationId: {
@@ -67,6 +85,8 @@ const MessageSchema = new mongoose.Schema(
     },
     groupInviteTokenHash: { type: String, select: false, default: null },
     groupPinnedMessageIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'ChatMessage' }],
+    directMuteSettings: { type: [DirectMuteSchema], default: [] },
+    hiddenMediaBy: { type: [HiddenMediaSchema], default: [] },
     hiddenBy: [
       {
         type: mongoose.Schema.Types.ObjectId,

@@ -6,11 +6,15 @@ import {
   getAllConversations,
   deleteConversation,
   deleteMessage,
+  hideChatMedia,
   markAsRead,
   updateConversationPrivacy,
   getUnreadMessageCount,
   acknowledgeUnreadMessageInbox,
   streamUnreadMessageCount,
+  setConversationTyping,
+  muteConversation,
+  reportChatUser,
 } from '../controllers/messageController.js';
 import { protect } from '../middlewares/auth.js';
 import { uploadAudio, uploadImage, uploadVideo } from '../middlewares/multer.js';
@@ -93,9 +97,13 @@ router.post('/groups/:groupId/messages/:messageId/reactions', protect, sendMessa
 router.delete('/groups/:groupId/messages/:messageId', protect, sendMessageRateLimiter, deleteGroupMessage);
 router.delete('/groups/:groupId', protect, sendMessageRateLimiter, deleteGroup);
 router.get('/conversations', protect, chatListRateLimiter, getAllConversations); // Get all conversations
+router.put('/:otherUserId/mute', validateObjectId('otherUserId'), protect, sendMessageRateLimiter, muteConversation);
+router.post('/users/:userId/report', validateObjectId('userId'), protect, sendMessageRateLimiter, reportChatUser);
 router.post('/:otherUserId/privacy', validateObjectId('otherUserId'), protect, sendMessageRateLimiter, updateConversationPrivacy);
+router.put('/:otherUserId/typing', validateObjectId('otherUserId'), protect, setConversationTyping);
 router.get('/:otherUserId', validateObjectId('otherUserId'), protect, chatListRateLimiter, getConversation); // Get conversation with specific user
 router.delete('/:messageId', validateObjectId('messageId'), protect, sendMessageRateLimiter, deleteMessage); // Delete message
+router.post('/:messageId/hide-media', validateObjectId('messageId'), protect, sendMessageRateLimiter, hideChatMedia);
 router.delete('/conversation/:otherUserId', validateObjectId('otherUserId'), protect, sendMessageRateLimiter, deleteConversation); // Delete entire chat conversation
 router.put('/:messageId/read', validateObjectId('messageId'), protect, readMessageRateLimiter, markAsRead); // Mark message as read
 

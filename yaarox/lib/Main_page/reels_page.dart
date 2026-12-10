@@ -38,7 +38,9 @@ ImageProvider<Object>? safeNetworkImageProvider(dynamic imageValue) {
 }
 
 class ReelsPage extends StatefulWidget {
-  const ReelsPage({super.key});
+  final Map<String, dynamic>? initialReel;
+
+  const ReelsPage({super.key, this.initialReel});
 
   @override
   State<ReelsPage> createState() => _ReelsPageState();
@@ -57,6 +59,7 @@ class _ReelsPageState extends State<ReelsPage>
   Set<String> followedUsers = {};
   Set<String> _followersOfCurrentUser = {};
   Set<String> _savedReelIds = {};
+  final Set<String> _viewRecordedReelIds = {};
   late PageController _pageController;
   late ReelControllerRegistry _controllerRegistry;
   int _currentReelIndex = 0;
@@ -244,9 +247,10 @@ class _ReelsPageState extends State<ReelsPage>
           final videoUrl = r['videoUrl'];
           return videoUrl != null && videoUrl.toString().isNotEmpty;
         }).toList();
+        final prioritizedReels = _prioritizeInitialReel(validReels);
 
         setState(() {
-          _allReels = List<Map<String, dynamic>>.from(validReels);
+          _allReels = prioritizedReels;
           reels = _reelsForSelectedTab();
           isLoadingReels = false;
         });
@@ -278,6 +282,23 @@ class _ReelsPageState extends State<ReelsPage>
         ).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     }
+  }
+
+  List<Map<String, dynamic>> _prioritizeInitialReel(
+    List<Map<String, dynamic>> source,
+  ) {
+    final reels = List<Map<String, dynamic>>.from(source);
+    final initialReel = widget.initialReel;
+    final initialReelId = initialReel?['_id']?.toString() ?? '';
+    if (initialReel == null ||
+        initialReelId.isEmpty ||
+        initialReel['videoUrl']?.toString().isNotEmpty != true) {
+      return reels;
+    }
+
+    reels.removeWhere((reel) => reel['_id']?.toString() == initialReelId);
+    reels.insert(0, Map<String, dynamic>.from(initialReel));
+    return reels;
   }
 
   List<Map<String, dynamic>> _reelsForSelectedTab() {
@@ -328,7 +349,7 @@ class _ReelsPageState extends State<ReelsPage>
       return videoUrl != null && videoUrl.toString().isNotEmpty;
     }).toList();
     setState(() {
-      _allReels = List<Map<String, dynamic>>.from(validReels);
+      _allReels = _prioritizeInitialReel(validReels);
       reels = _reelsForSelectedTab();
     });
     _syncControllerWindow(_currentReelIndex);
@@ -618,6 +639,15 @@ class _ReelsPageState extends State<ReelsPage>
 
     final pos = controller.value.position;
     final dur = controller.value.duration;
+    if (controller.value.isPlaying &&
+        pos >= const Duration(seconds: 1) &&
+        _currentReelIndex >= 0 &&
+        _currentReelIndex < reels.length) {
+      final reelId = reels[_currentReelIndex]['_id']?.toString() ?? '';
+      if (reelId.isNotEmpty && _viewRecordedReelIds.add(reelId)) {
+        unawaited(_recordReelView(reelId));
+      }
+    }
     if (dur.inMilliseconds > 0 && pos >= dur) {
       if (_autoScrollEnabled) {
         if (_currentReelIndex < reels.length - 1) {
@@ -636,6 +666,30 @@ class _ReelsPageState extends State<ReelsPage>
         }
       }
     }
+  }
+
+  Future<void> _recordReelView(String reelId) async {
+    final response = await reelService.recordReelView(reelId, duration: 1);
+    if (!mounted || !response.success || response.data == null) return;
+
+    final updatedReel = Map<String, dynamic>.from(response.data!);
+    final updatedId = updatedReel['_id']?.toString() ?? reelId;
+    setState(() {
+      _allReels = _allReels
+          .map(
+            (reel) => reel['_id']?.toString() == updatedId
+                ? {...reel, ...updatedReel}
+                : reel,
+          )
+          .toList();
+      reels = reels
+          .map(
+            (reel) => reel['_id']?.toString() == updatedId
+                ? {...reel, ...updatedReel}
+                : reel,
+          )
+          .toList();
+    });
   }
 
   bool _isReelLiked(Map<String, dynamic> reel) {

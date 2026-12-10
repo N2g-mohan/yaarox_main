@@ -1,9 +1,18 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';
 import 'package:yaarox_app/theme/app_colors.dart';
+
 import '../../Api_services/api_config.dart';
 import '../../Api_services/post_service.dart';
+import '../../Api_services/user_service.dart';
+import '../../Screens/search_page.dart';
+import '../../Widgets/home_post_comments_sheet.dart';
+import '../../Widgets/home_post_card_widgets.dart';
 import '../profile_page.dart';
 
 class PostUserInfo {
@@ -36,9 +45,8 @@ PostUserInfo extractPostUserInfo(dynamic userValue) {
     );
   }
 
-  final stringValue = userValue?.toString() ?? '';
   return PostUserInfo(
-    userId: stringValue,
+    userId: userValue?.toString() ?? '',
     username: 'Unknown',
     profilePicture: null,
   );
@@ -46,8 +54,15 @@ PostUserInfo extractPostUserInfo(dynamic userValue) {
 
 class PostDetailPage extends StatefulWidget {
   final Map<String, dynamic> post;
+  final List<Map<String, dynamic>>? searchResults;
+  final bool showRelatedContent;
 
-  const PostDetailPage({super.key, required this.post});
+  const PostDetailPage({
+    super.key,
+    required this.post,
+    this.searchResults,
+    this.showRelatedContent = true,
+  });
 
   @override
   State<PostDetailPage> createState() => _PostDetailPageState();
@@ -55,852 +70,1419 @@ class PostDetailPage extends StatefulWidget {
 
 class _PostDetailPageState extends State<PostDetailPage> {
   late Map<String, dynamic> _postData;
-  late List<dynamic> imagesList;
-  late final PageController _imageController;
-  Timer? _imageTimer;
-  int _currentImageIndex = 0;
+  late List<Map<String, dynamic>> _mediaItems;
+  late final PageController _mediaController;
+  final GlobalKey _selectedPostSliverKey = GlobalKey();
+
+  int _currentMediaIndex = 0;
+  int _selectedPostIndex = 0;
+  List<Map<String, dynamic>> _authorPosts = [];
+  String? _currentUserId;
+  String? _loadError;
+  String? _authorPostsError;
+  bool _isLoadingPost = true;
+  bool _isLoadingAuthorPosts = true;
+  bool _isRandomSearchOrder = false;
+  Timer? _postViewTimer;
 
   @override
   void initState() {
     super.initState();
     _postData = Map<String, dynamic>.from(widget.post);
-    imagesList = _normalizeImages(_postData);
-    _imageController = PageController();
-    _startImageTimer();
-    _hydrateMissingPostDetails();
-    _recordPostView();
-  }
-
-  void _startImageTimer() {
-    _imageTimer?.cancel();
-    if (imagesList.length < 2) return;
-    _imageTimer = Timer.periodic(
-      const Duration(seconds: 3),
-      (_) => _advanceImage(),
-    );
-  }
-
-  void _advanceImage() {
-    if (!mounted || !_imageController.hasClients || imagesList.length < 2) {
-      return;
+    _mediaItems = _extractMediaItems(_postData);
+    final searchPosts = widget.searchResults
+        ?.map((post) => Map<String, dynamic>.from(post))
+        .toList();
+    if (searchPosts == null) {
+      _authorPosts = [Map<String, dynamic>.from(_postData)];
+      _isLoadingAuthorPosts = widget.showRelatedContent;
+    } else {
+      _authorPosts = searchPosts;
+      _selectedPostIndex = _authorPosts.indexWhere(
+        (post) => _idOf(post) == _idOf(_postData),
+      );
+      if (_selectedPostIndex < 0) {
+        _authorPosts.add(Map<String, dynamic>.from(_postData));
+        _selectedPostIndex = _authorPosts.length - 1;
+      } else {
+        _authorPosts[_selectedPostIndex] = {
+          ..._authorPosts[_selectedPostIndex],
+          ..._postData,
+        };
+      }
+      _isLoadingAuthorPosts = false;
     }
-
-    final nextIndex = (_currentImageIndex + 1) % imagesList.length;
-    _imageController.animateToPage(
-      nextIndex,
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeInOut,
-    );
+    _mediaController = PageController();
+    unawaited(_loadInitialData());
+    unawaited(_loadCurrentUserId());
   }
 
   @override
   void dispose() {
-    _imageTimer?.cancel();
-    _imageController.dispose();
+    _postViewTimer?.cancel();
+    _mediaController.dispose();
     super.dispose();
   }
 
-  Future<void> _hydrateMissingPostDetails() async {
-    final postId =
-        _postData['_id']?.toString() ?? _postData['id']?.toString() ?? '';
-    if (postId.isEmpty) return;
+  String get _postId =>
+      _postData['_id']?.toString() ?? _postData['id']?.toString() ?? '';
 
-    final userValue = _postData['userId'];
-    final missingProfile =
-        userValue == null ||
-        userValue is String ||
-        userValue.toString().trim().isEmpty;
+  Future<void> _loadCurrentUserId() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _currentUserId = preferences.getString('userId');
+    });
+  }
 
-    if (!missingProfile) return;
+  Future<void> _loadInitialData() async {
+    final postId = _postId;
+    if (postId.isEmpty) {
+      setState(() {
+        _isLoadingPost = false;
+        _loadError = 'This post does not have a valid ID.';
+        _isLoadingAuthorPosts = false;
+        _authorPostsError = 'Could not load more posts from this user.';
+      });
+      return;
+    }
 
     final response = await PostService().getPost(postId);
+    if (!mounted) return;
+
     final data = response.data;
-
-    if (response.success && data != null) {
-      if (mounted) {
-        final incoming = Map<String, dynamic>.from(data);
-        final existingUser = _postData['userId'];
-        final preservedAuthor = existingUser is Map
-            ? Map<String, dynamic>.from(existingUser)
-            : null;
-
-        if (preservedAuthor != null && incoming['userId'] is String) {
-          incoming['userId'] = preservedAuthor;
-        }
-
-        setState(() {
-          _postData = {..._postData, ...incoming};
-          imagesList = _normalizeImages(_postData);
-          _startImageTimer();
-        });
+    if (!response.success || data == null) {
+      setState(() {
+        _isLoadingPost = false;
+        _loadError = response.error ?? 'Unable to load this post.';
+      });
+      if (widget.showRelatedContent &&
+          widget.searchResults == null &&
+          extractPostUserInfo(_postData['userId']).userId.isNotEmpty) {
+        unawaited(_loadAuthorPosts());
       }
+      return;
     }
+
+    final fetchedId = data['_id']?.toString() ?? data['id']?.toString();
+    if (fetchedId != null && fetchedId != postId) {
+      setState(() {
+        _isLoadingPost = false;
+        _loadError = 'The server returned a different post.';
+        _isLoadingAuthorPosts = false;
+        _authorPostsError = 'Could not load more posts from this user.';
+      });
+      return;
+    }
+
+    _applyPost(data);
+    setState(() {
+      _isLoadingPost = false;
+      _loadError = null;
+    });
+    if (widget.showRelatedContent && widget.searchResults == null) {
+      unawaited(_loadAuthorPosts());
+    }
+    _postViewTimer?.cancel();
+    _postViewTimer = Timer(const Duration(seconds: 2), () {
+      unawaited(_recordPostView());
+    });
+  }
+
+  Future<void> _loadAuthorPosts() async {
+    if (!widget.showRelatedContent || widget.searchResults != null) return;
+    final authorId = extractPostUserInfo(_postData['userId']).userId;
+    if (authorId.isEmpty) {
+      setState(() {
+        _isLoadingAuthorPosts = false;
+        _authorPostsError = 'Could not identify the post author.';
+      });
+      return;
+    }
+
+    final response = await PostService().getUserPosts(
+      authorId,
+      forceRefresh: true,
+    );
+    if (!mounted) return;
+
+    if (!response.success || response.data == null) {
+      setState(() {
+        _isLoadingAuthorPosts = false;
+        _authorPostsError =
+            response.error ?? 'Unable to load more posts from this user.';
+      });
+      return;
+    }
+
+    final posts = response.data!
+        .map((post) => Map<String, dynamic>.from(post))
+        .toList();
+    var selectedIndex = posts.indexWhere((post) => _idOf(post) == _postId);
+    if (selectedIndex >= 0) {
+      posts[selectedIndex] = {...posts[selectedIndex], ..._postData};
+    } else {
+      final selectedDate = DateTime.tryParse(
+        _postData['createdAt']?.toString() ?? '',
+      );
+      final insertionIndex = selectedDate == null
+          ? -1
+          : posts.indexWhere((post) {
+              final postDate = DateTime.tryParse(
+                post['createdAt']?.toString() ?? '',
+              );
+              return postDate != null && postDate.isBefore(selectedDate);
+            });
+      selectedIndex = insertionIndex < 0 ? posts.length : insertionIndex;
+      posts.insert(selectedIndex, Map<String, dynamic>.from(_postData));
+    }
+
+    setState(() {
+      _authorPosts = posts;
+      _selectedPostIndex = selectedIndex;
+      _isLoadingAuthorPosts = false;
+      _authorPostsError = null;
+    });
+  }
+
+  void _setSearchOrder(bool randomOrder) {
+    final searchResults = widget.searchResults;
+    if (searchResults == null) return;
+
+    final selectedId = _postId;
+    final posts = searchResults
+        .map((post) => Map<String, dynamic>.from(post))
+        .toList();
+    if (randomOrder) posts.shuffle();
+
+    var selectedIndex = posts.indexWhere((post) => _idOf(post) == selectedId);
+    if (selectedIndex < 0) {
+      posts.add(Map<String, dynamic>.from(_postData));
+      selectedIndex = posts.length - 1;
+    } else {
+      posts[selectedIndex] = {...posts[selectedIndex], ..._postData};
+    }
+
+    setState(() {
+      _authorPosts = posts;
+      _selectedPostIndex = selectedIndex;
+      _isRandomSearchOrder = randomOrder;
+    });
   }
 
   Future<void> _recordPostView() async {
-    final postId =
-        _postData['_id']?.toString() ?? _postData['id']?.toString() ?? '';
-    if (postId.isEmpty) return;
-
-    final response = await PostService().recordPostView(postId);
-    final data = response.data;
-
-    if (response.success && data != null) {
-      if (mounted) {
-        final incoming = Map<String, dynamic>.from(data);
-        final existingUser = _postData['userId'];
-        final preservedAuthor = existingUser is Map
-            ? Map<String, dynamic>.from(existingUser)
-            : null;
-
-        if (preservedAuthor != null && incoming['userId'] is String) {
-          incoming['userId'] = preservedAuthor;
-        }
-
-        setState(() {
-          _postData = {..._postData, ...incoming};
-          imagesList = _normalizeImages(_postData);
-          _startImageTimer();
-        });
-      }
-    }
+    final response = await PostService().recordPostView(_postId);
+    if (!mounted || !response.success || response.data == null) return;
+    _applyPost(response.data!);
   }
 
-  String? _resolveImageUrl(dynamic rawValue) {
-    if (rawValue == null) return null;
+  void _applyPost(Map<String, dynamic> incomingPost) {
+    final incoming = Map<String, dynamic>.from(incomingPost);
+    final existingAuthor = _postData['userId'];
+    if (incoming['userId'] is String && existingAuthor is Map) {
+      incoming['userId'] = Map<String, dynamic>.from(existingAuthor);
+    }
+    final updatedPost = {..._postData, ...incoming};
 
-    if (rawValue is Map) {
-      final map = Map<String, dynamic>.from(rawValue);
-      final url = map['url'] ?? map['image'] ?? map['mediaUrl'] ?? map['src'];
-      if (url != null && url.toString().trim().isNotEmpty) {
-        return url.toString();
+    setState(() {
+      _postData = updatedPost;
+      _authorPosts = _authorPosts
+          .map((post) => _idOf(post) == _postId ? updatedPost : post)
+          .toList();
+      _mediaItems = _extractMediaItems(_postData);
+      if (_currentMediaIndex >= _mediaItems.length) {
+        _currentMediaIndex = 0;
       }
-      return null;
-    }
-
-    final text = rawValue.toString().trim();
-    if (text.isEmpty || text == 'null' || text == 'undefined') {
-      return null;
-    }
-
-    return text;
+    });
   }
 
-  List<dynamic> _normalizeImages(Map<String, dynamic> post) {
-    final List<dynamic> resolved = [];
+  List<dynamic> _readComments(Map<String, dynamic> post) {
+    final comments = post['comments'];
+    return comments is List ? List<dynamic>.from(comments) : <dynamic>[];
+  }
 
-    final imageField = post['images'];
-    if (imageField is List && imageField.isNotEmpty) {
-      for (final item in imageField) {
-        final url = _resolveImageUrl(item);
-        if (url != null) resolved.add(url);
+  List<Map<String, dynamic>> _extractMediaItems(Map<String, dynamic> post) {
+    final media = post['media'];
+    if (media is List && media.isNotEmpty) {
+      return media
+          .map((item) {
+            if (item is Map) return Map<String, dynamic>.from(item);
+            return <String, dynamic>{'url': item};
+          })
+          .where((item) => _mediaUrl(item).isNotEmpty)
+          .toList();
+    }
+
+    for (final fieldName in ['images', 'image']) {
+      final value = post[fieldName];
+      if (value is List && value.isNotEmpty) {
+        final items = value
+            .map((item) {
+              if (item is Map) return Map<String, dynamic>.from(item);
+              return <String, dynamic>{'url': item};
+            })
+            .where((item) => _mediaUrl(item).isNotEmpty)
+            .toList();
+        if (items.isNotEmpty) return items;
+      } else if (value != null && value.toString().trim().isNotEmpty) {
+        return [
+          if (value is Map)
+            Map<String, dynamic>.from(value)
+          else
+            <String, dynamic>{'url': value},
+        ];
       }
-      if (resolved.isNotEmpty) return resolved;
     }
 
-    final mediaField = post['media'];
-    if (mediaField is List && mediaField.isNotEmpty) {
-      for (final item in mediaField) {
-        final url = _resolveImageUrl(item);
-        if (url != null) resolved.add(url);
-      }
-      if (resolved.isNotEmpty) return resolved;
+    final videoUrl = post['videoUrl']?.toString();
+    if (videoUrl != null && videoUrl.trim().isNotEmpty) {
+      return [
+        {'url': videoUrl, 'type': 'video'},
+      ];
     }
-
-    final image = post['image'];
-    if (image is List && image.isNotEmpty) {
-      for (final item in image) {
-        final url = _resolveImageUrl(item);
-        if (url != null) resolved.add(url);
-      }
-      if (resolved.isNotEmpty) return resolved;
-    }
-
-    if (image != null && image.toString().isNotEmpty) {
-      final url = _resolveImageUrl(image);
-      if (url != null) return [url];
-    }
-
     return [];
+  }
+
+  String _mediaUrl(Map<String, dynamic> item) {
+    final value =
+        item['url'] ??
+        item['mediaUrl'] ??
+        item['videoUrl'] ??
+        item['image'] ??
+        item['src'];
+    return value?.toString().trim() ?? '';
+  }
+
+  bool _isVideo(Map<String, dynamic> item) {
+    final mediaType =
+        '${item['type'] ?? ''} ${item['mediaType'] ?? ''} ${item['mimeType'] ?? ''} ${item['format'] ?? ''}'
+            .toLowerCase();
+    if (mediaType.contains('video') || item['videoUrl'] != null) return true;
+    return RegExp(
+      r'\.(mp4|mov|m4v|webm|mkv)(?:[?#].*)?$',
+      caseSensitive: false,
+    ).hasMatch(_mediaUrl(item));
+  }
+
+  int _numberValue(dynamic value) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
   }
 
   @override
   Widget build(BuildContext context) {
-    final userInfo = extractPostUserInfo(_postData['userId']);
-    final username = userInfo.username;
-    final profilePic = userInfo.profilePicture;
-    final createdAt = _postData['createdAt']?.toString() ?? '';
-    final title = _postData['caption'] ?? _postData['title'] ?? '';
-    final description = _postData['description'] ?? '';
-    final likes = _postData['likes'] ?? 0;
-    final comments = (_postData['comments'] as List?)?.length ?? 0;
-    final views = _postData['views'] ?? 0;
-
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-
-        Navigator.pop(context, _postData);
+        if (!didPop) Navigator.pop(context, _postData);
       },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: Stack(
           children: [
             const Positioned.fill(child: _PostDetailBackground()),
-
             SafeArea(
               bottom: false,
               child: Column(
                 children: [
-                  _buildLuxuryAppBar(),
-
+                  _buildHeader(),
+                  if (_isLoadingPost)
+                    const LinearProgressIndicator(
+                      minHeight: 2,
+                      color: AppColors.homeLuxuryPurpleLight,
+                      backgroundColor: AppColors.homeLuxuryCard,
+                    ),
                   Expanded(
-                    child: ScrollConfiguration(
-                      behavior: const _NoStretchScrollBehavior(),
-                      child: ListView(
-                        physics: const ClampingScrollPhysics(),
-                        padding: const EdgeInsets.only(bottom: 34),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 760,
+                    child: CustomScrollView(
+                      center: _selectedPostSliverKey,
+                      physics: const ClampingScrollPhysics(),
+                      slivers: [
+                        if (_loadError != null)
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                            sliver: SliverToBoxAdapter(
+                              child: _buildLoadError(),
+                            ),
+                          ),
+                        if ((widget.showRelatedContent ||
+                                widget.searchResults != null) &&
+                            _selectedPostIndex > 0)
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate((
+                                context,
+                                index,
+                              ) {
+                                final postIndex =
+                                    _selectedPostIndex - index - 1;
+                                return _buildTimelinePost(
+                                  _authorPosts[postIndex],
+                                );
+                              }, childCount: _selectedPostIndex),
+                            ),
+                          ),
+                        SliverPadding(
+                          key: _selectedPostSliverKey,
+                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                          sliver: SliverToBoxAdapter(child: _buildPostCard()),
+                        ),
+                        if ((widget.showRelatedContent ||
+                                widget.searchResults != null) &&
+                            _selectedPostIndex + 1 < _authorPosts.length)
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) => _buildTimelinePost(
+                                  _authorPosts[_selectedPostIndex + index + 1],
                                 ),
-                                child: Column(
-                                  children: [
-                                    _buildAuthorCard(
-                                      username: username.toString(),
-                                      profilePic: profilePic,
-                                      createdAt: createdAt,
-                                    ),
-                                    const SizedBox(height: 16),
-                                    _buildPostImageSection(),
-                                    const SizedBox(height: 16),
-                                    _buildPostContentCard(
-                                      title: title.toString(),
-                                      description: description.toString(),
-                                      likes: likes,
-                                      comments: comments,
-                                      views: views,
-                                    ),
-                                  ],
-                                ),
+                                childCount:
+                                    _authorPosts.length -
+                                    _selectedPostIndex -
+                                    1,
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLuxuryAppBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-      child: SizedBox(
-        height: 58,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => Navigator.pop(context, _postData),
-                  borderRadius: BorderRadius.circular(18),
-                  child: Ink(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: AppColors.darkGoldSurface.withValues(alpha: 0.90),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: AppColors.darkGoldGold.withValues(alpha: 0.18),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.26),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8),
-                        ),
+                        if (widget.showRelatedContent ||
+                            widget.searchResults != null)
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 18),
+                            sliver: SliverToBoxAdapter(
+                              child: _buildTimelineFooter(),
+                            ),
+                          ),
                       ],
                     ),
-                    child: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      color: AppColors.darkGoldTextPrimary,
-                      size: 19,
-                    ),
                   ),
-                ),
+                ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
 
-            const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'POST DETAILS',
-                  style: TextStyle(
-                    color: AppColors.darkGoldTextPrimary,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.7,
-                  ),
-                ),
-                SizedBox(height: 4),
-                _GoldIndicator(),
-              ],
+  Widget _buildHeader() {
+    return SizedBox(
+      height: 58,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              onPressed: () => Navigator.pop(context, _postData),
+              icon: const Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.homeLuxuryTextPrimary,
+                size: 19,
+              ),
             ),
-
+          ),
+          const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'POST DETAILS',
+                style: TextStyle(
+                  color: AppColors.homeLuxuryTextPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.4,
+                ),
+              ),
+              SizedBox(height: 4),
+              _HomeAccentLine(),
+            ],
+          ),
+          if (widget.searchResults != null)
             Align(
               alignment: Alignment.centerRight,
-              child: Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  color: AppColors.darkGoldSurface.withValues(alpha: 0.62),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: AppColors.darkGoldBorder.withValues(alpha: 0.72),
+              child: PopupMenuButton<bool>(
+                tooltip: 'Search result order',
+                onSelected: _setSearchOrder,
+                itemBuilder: (context) => [
+                  CheckedPopupMenuItem<bool>(
+                    value: false,
+                    checked: !_isRandomSearchOrder,
+                    child: const Text('Line by line'),
                   ),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: AppColors.darkGoldGold,
-                  size: 20,
+                  CheckedPopupMenuItem<bool>(
+                    value: true,
+                    checked: _isRandomSearchOrder,
+                    child: const Text('Random order'),
+                  ),
+                ],
+                icon: const Icon(
+                  Icons.tune_rounded,
+                  color: AppColors.homeLuxuryTextPrimary,
                 ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildAuthorCard({
-    required String username,
-    required dynamic profilePic,
-    required String createdAt,
-  }) {
-    final bool hasProfileImage =
-        profilePic != null && profilePic.toString().isNotEmpty;
-    final userId = extractPostUserInfo(_postData['userId']).userId;
-
-    return GestureDetector(
-      onTap: () {
-        if (userId.isNotEmpty) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => ProfilePage(viewUserId: userId),
-            ),
-          );
-        }
-      },
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              AppColors.darkGoldSurfaceLight.withValues(alpha: 0.96),
-              AppColors.darkGoldSurface.withValues(alpha: 0.94),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: AppColors.darkGoldGold.withValues(alpha: 0.16),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.27),
-              blurRadius: 28,
-              offset: const Offset(0, 14),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: [AppColors.darkGoldGold, AppColors.darkGoldGoldLight],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.darkGoldGold.withValues(alpha: 0.22),
-                    blurRadius: 18,
-                    offset: const Offset(0, 7),
-                  ),
-                ],
-              ),
-              child: CircleAvatar(
-                radius: 25,
-                backgroundColor: AppColors.darkGoldSurfaceLight,
-                backgroundImage: hasProfileImage
-                    ? NetworkImage(getAbsoluteImageUrl(profilePic))
-                    : null,
-                child: !hasProfileImage
-                    ? const Icon(
-                        Icons.person_rounded,
-                        color: AppColors.darkGoldTextSecondary,
-                        size: 25,
-                      )
-                    : null,
-              ),
-            ),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    username,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.darkGoldTextPrimary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15.5,
-                      letterSpacing: 0.1,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.schedule_rounded,
-                        size: 14,
-                        color: AppColors.darkGoldTextSecondary.withValues(
-                          alpha: 0.75,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Text(
-                          createdAt,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.darkGoldTextSecondary.withValues(
-                              alpha: 0.78,
-                            ),
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: AppColors.darkGoldGold.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(
-                  color: AppColors.darkGoldGold.withValues(alpha: 0.14),
-                ),
-              ),
-              child: const Icon(
-                Icons.article_outlined,
-                color: AppColors.darkGoldGold,
-                size: 18,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPostImageSection() {
+  Widget _buildLoadError() {
     return Container(
-      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.darkGoldSurface,
-        borderRadius: BorderRadius.circular(27),
-        border: Border.all(
-          color: AppColors.darkGoldBorder.withValues(alpha: 0.82),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.30),
-            blurRadius: 34,
-            offset: const Offset(0, 16),
+        color: AppColors.homeLuxuryCard,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.homeLuxuryCardBorder),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline_rounded, color: Colors.orangeAccent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _loadError!,
+              style: const TextStyle(
+                color: AppColors.homeLuxuryTextSecondaryAlt,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _isLoadingPost = true;
+                _loadError = null;
+              });
+              unawaited(_loadInitialData());
+            },
+            child: const Text(
+              'Retry',
+              style: TextStyle(color: AppColors.homeLuxuryPurpleLight),
+            ),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: Column(
-          children: [
-            AspectRatio(
-              aspectRatio: 1 / 1,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (imagesList.isNotEmpty)
-                    PageView.builder(
-                      controller: _imageController,
-                      itemCount: imagesList.length,
-                      onPageChanged: (index) {
-                        setState(() {
-                          _currentImageIndex = index;
-                        });
-                        _startImageTimer();
-                      },
-                      itemBuilder: (context, index) {
-                        final rawImage = imagesList[index];
-                        final imageUrl = getAbsoluteImageUrl(
-                          _resolveImageUrl(rawImage),
-                        );
-
-                        return Image.network(
-                          imageUrl,
-                          fit: BoxFit.cover,
-                          width: double.infinity,
-                          loadingBuilder: (context, child, progress) {
-                            if (progress == null) {
-                              return child;
-                            }
-
-                            return Container(
-                              color: AppColors.darkGoldSurfaceLight,
-                              child: Center(
-                                child: SizedBox(
-                                  width: 34,
-                                  height: 34,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: AppColors.darkGoldGold,
-                                    backgroundColor: AppColors.darkGoldGold
-                                        .withValues(alpha: 0.16),
-                                    value: progress.expectedTotalBytes != null
-                                        ? progress.cumulativeBytesLoaded /
-                                              progress.expectedTotalBytes!
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                          errorBuilder: (context, error, stackTrace) {
-                            return _buildImageFallback();
-                          },
-                        );
-                      },
-                    )
-                  else
-                    _buildImageFallback(),
-
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: 85,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.transparent,
-                              Colors.black.withValues(alpha: 0.58),
-                            ],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  if (imagesList.length > 1)
-                    Positioned(
-                      top: 14,
-                      right: 14,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.58),
-                          borderRadius: BorderRadius.circular(100),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.12),
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.20),
-                              blurRadius: 14,
-                              offset: const Offset(0, 7),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.collections_outlined,
-                              color: AppColors.darkGoldTextPrimary,
-                              size: 14,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              '${_currentImageIndex + 1}/${imagesList.length}',
-                              style: const TextStyle(
-                                color: AppColors.darkGoldTextPrimary,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  if (imagesList.length > 1)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 17,
-                      child: _buildPageIndicators(),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
-  Widget _buildImageFallback() {
-    return Container(
-      color: AppColors.darkGoldSurfaceLight,
-      child: Center(
-        child: Container(
-          width: 78,
-          height: 78,
-          decoration: BoxDecoration(
-            color: AppColors.darkGoldSurface,
-            borderRadius: BorderRadius.circular(25),
-            border: Border.all(color: AppColors.darkGoldBorder),
-          ),
-          child: Icon(
-            Icons.image_not_supported_outlined,
-            size: 34,
-            color: AppColors.darkGoldTextSecondary.withValues(alpha: 0.72),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildPostCard() {
+    final userInfo = extractPostUserInfo(_postData['userId']);
+    final description = _postData['description']?.toString().trim() ?? '';
 
-  Widget _buildPageIndicators() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(imagesList.length, (index) {
-        final bool isSelected = _currentImageIndex == index;
-
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-          margin: const EdgeInsets.symmetric(horizontal: 3),
-          width: isSelected ? 22 : 7,
-          height: 7,
-          decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.darkGoldGold
-                : Colors.white.withValues(alpha: 0.42),
-            borderRadius: BorderRadius.circular(100),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: AppColors.darkGoldGold.withValues(alpha: 0.32),
-                      blurRadius: 9,
-                    ),
-                  ]
-                : null,
-          ),
-        );
-      }),
-    );
-  }
-
-  Widget _buildPostContentCard({
-    required String title,
-    required String description,
-    required dynamic likes,
-    required int comments,
-    required dynamic views,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 21, 20, 20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppColors.darkGoldSurfaceLight.withValues(alpha: 0.96),
-            AppColors.darkGoldSurface.withValues(alpha: 0.95),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(27),
-        border: Border.all(
-          color: AppColors.darkGoldBorder.withValues(alpha: 0.86),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.28),
-            blurRadius: 32,
-            offset: const Offset(0, 15),
-          ),
-        ],
-      ),
+    return HomePostCardSurface(
+      color: AppColors.homeLuxuryCard,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (title.isNotEmpty)
-            Text(
-              title,
-              style: const TextStyle(
-                color: AppColors.darkGoldTextPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                height: 1.28,
-                letterSpacing: 0.1,
-              ),
-            ),
-
-          if (title.isNotEmpty && description.isNotEmpty)
-            const SizedBox(height: 12),
-
-          if (description.isNotEmpty)
-            Text(
-              description,
-              style: const TextStyle(
-                color: AppColors.darkGoldTextSecondary,
-                fontSize: 14,
-                fontWeight: FontWeight.w400,
-                height: 1.6,
-              ),
-            ),
-
-          if (title.isNotEmpty || description.isNotEmpty)
-            const SizedBox(height: 22),
-
-          Container(
-            height: 1,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.transparent,
-                  AppColors.darkGoldBorder.withValues(alpha: 0.95),
-                  Colors.transparent,
+          _buildAuthorHeader(userInfo, createdAt: _postData['createdAt']),
+          if (_mediaItems.isNotEmpty) _buildPostMedia(),
+          if (_captionText.isNotEmpty || description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_captionText.isNotEmpty)
+                    _PostCaption(
+                      text: _captionText,
+                      hashtags: _postData['hashtags'],
+                      onHashtagTap: _openHashtag,
+                      onMentionTap: _openMention,
+                    ),
+                  if (description.isNotEmpty) ...[
+                    if (_captionText.isNotEmpty) const SizedBox(height: 8),
+                    Text(
+                      description,
+                      style: const TextStyle(
+                        color: AppColors.homeLuxuryTextSecondaryAlt,
+                        fontSize: 13,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
-          ),
+          _buildPostActions(_postData),
+        ],
+      ),
+    );
+  }
 
-          const SizedBox(height: 18),
+  String get _captionText =>
+      (_postData['caption'] ?? _postData['title'])?.toString().trim() ?? '';
 
-          Row(
+  Widget _buildTimelinePost(Map<String, dynamic> post) {
+    final userInfo = extractPostUserInfo(post['userId']);
+    final mediaItems = _extractMediaItems(post);
+    final caption = (post['caption'] ?? post['title'])?.toString().trim() ?? '';
+    final description = post['description']?.toString().trim() ?? '';
+    final postId = post['_id']?.toString() ?? post['id']?.toString() ?? '';
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: HomePostCardSurface(
+        color: AppColors.homeLuxuryCard,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildAuthorHeader(userInfo, createdAt: post['createdAt']),
+            if (mediaItems.isNotEmpty) _buildTimelineMedia(mediaItems, postId),
+            if (caption.isNotEmpty || description.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (caption.isNotEmpty)
+                      _PostCaption(
+                        text: caption,
+                        hashtags: post['hashtags'],
+                        onHashtagTap: _openHashtag,
+                        onMentionTap: _openMention,
+                      ),
+                    if (description.isNotEmpty) ...[
+                      if (caption.isNotEmpty) const SizedBox(height: 8),
+                      Text(
+                        description,
+                        style: const TextStyle(
+                          color: AppColors.homeLuxuryTextSecondaryAlt,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            _buildPostActions(post),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTimelineMedia(List<Map<String, dynamic>> items, String postId) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 5),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(23),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              Expanded(
-                child: _buildStatItem(
-                  icon: Icons.favorite_rounded,
-                  value: '$likes',
-                  label: 'Likes',
+              PageView.builder(
+                key: ValueKey(postId),
+                itemCount: items.length,
+                itemBuilder: (context, index) => _buildMediaItem(items[index]),
+              ),
+              if (items.length > 1)
+                Positioned(
+                  top: 13,
+                  right: 13,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.48),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.13),
+                      ),
+                    ),
+                    child: Text(
+                      '${items.length} media',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMediaItem(Map<String, dynamic> item) {
+    final url = getAbsoluteImageUrl(_mediaUrl(item));
+    if (url.isEmpty) return _buildMediaFallback();
+    if (_isVideo(item)) return _PostDetailVideo(url: url);
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (context, error, stackTrace) => _buildMediaFallback(),
+    );
+  }
+
+  Widget _buildTimelineFooter() {
+    if (_isLoadingAuthorPosts) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 22),
+        child: Center(
+          child: CircularProgressIndicator(
+            color: AppColors.homeLuxuryPurpleLight,
+          ),
+        ),
+      );
+    }
+
+    final error = _authorPostsError;
+    if (error != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 24, 12, 30),
+        child: Column(
+          children: [
+            Text(
+              error,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppColors.homeLuxuryTextSecondaryAlt,
+                fontSize: 12,
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _isLoadingAuthorPosts = true;
+                  _authorPostsError = null;
+                });
+                unawaited(_loadAuthorPosts());
+              },
+              child: const Text(
+                'Retry',
+                style: TextStyle(color: AppColors.homeLuxuryPurpleLight),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 28),
+      child: Center(
+        child: Text(
+          'No more posts',
+          style: TextStyle(
+            color: AppColors.homeLuxuryTextMutedAlt,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAuthorHeader(
+    PostUserInfo userInfo, {
+    required dynamic createdAt,
+  }) {
+    final profilePicture = userInfo.profilePicture?.toString() ?? '';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: InkWell(
+        onTap: userInfo.userId.isEmpty
+            ? null
+            : () => _openProfile(userInfo.userId),
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.025),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                padding: const EdgeInsets.all(2),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [
+                      AppColors.homeLuxuryPurple,
+                      AppColors.homeLuxuryPink,
+                      AppColors.homeLuxuryOrange,
+                    ],
+                  ),
+                ),
+                child: CircleAvatar(
+                  backgroundColor: AppColors.homeLuxuryCard,
+                  backgroundImage: profilePicture.isEmpty
+                      ? null
+                      : NetworkImage(getAbsoluteImageUrl(profilePicture)),
+                  child: profilePicture.isEmpty
+                      ? const Icon(
+                          Icons.person_rounded,
+                          color: AppColors.homeLuxuryTextSecondaryAlt,
+                        )
+                      : null,
                 ),
               ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 11),
               Expanded(
-                child: _buildStatItem(
-                  icon: Icons.chat_bubble_rounded,
-                  value: '$comments',
-                  label: 'Comments',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      userInfo.username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.homeLuxuryTextPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _formatTimestamp(createdAt),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.homeLuxuryTextMutedAlt,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: _buildStatItem(
-                  icon: Icons.visibility_rounded,
-                  value: '$views',
-                  label: 'Views',
-                ),
+              const Icon(
+                Icons.more_horiz_rounded,
+                color: AppColors.homeLuxuryTextSecondaryAlt,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatTimestamp(dynamic value) {
+    final date = DateTime.tryParse(value?.toString() ?? '');
+    if (date == null) return value?.toString() ?? '';
+    final difference = DateTime.now().difference(date.toLocal());
+    if (difference.inMinutes < 1) return 'Just now';
+    if (difference.inHours < 1) return '${difference.inMinutes}m ago';
+    if (difference.inDays < 1) return '${difference.inHours}h ago';
+    if (difference.inDays < 7) return '${difference.inDays}d ago';
+    return '${date.toLocal().year}-${date.toLocal().month.toString().padLeft(2, '0')}-${date.toLocal().day.toString().padLeft(2, '0')}';
+  }
+
+  Widget _buildPostMedia() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 5),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(23),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                onDoubleTap: () => _toggleLike(_postData),
+                child: PageView.builder(
+                  controller: _mediaController,
+                  itemCount: _mediaItems.length,
+                  onPageChanged: (index) {
+                    setState(() {
+                      _currentMediaIndex = index;
+                    });
+                  },
+                  itemBuilder: (context, index) {
+                    final item = _mediaItems[index];
+                    final url = getAbsoluteImageUrl(_mediaUrl(item));
+                    if (url.isEmpty) return _buildMediaFallback();
+                    return _isVideo(item)
+                        ? _PostDetailVideo(url: url)
+                        : Image.network(
+                            url,
+                            fit: BoxFit.cover,
+                            width: double.infinity,
+                            height: double.infinity,
+                            loadingBuilder: (context, child, progress) {
+                              if (progress == null) return child;
+                              return Container(
+                                color: AppColors.homeLuxuryCardLight,
+                                alignment: Alignment.center,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: AppColors.homeLuxuryPurpleLight,
+                                  value: progress.expectedTotalBytes == null
+                                      ? null
+                                      : progress.cumulativeBytesLoaded /
+                                            progress.expectedTotalBytes!,
+                                ),
+                              );
+                            },
+                            errorBuilder: (context, error, stackTrace) =>
+                                _buildMediaFallback(),
+                          );
+                  },
+                ),
+              ),
+              const IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.transparent,
+                        Color(0x55000000),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (_mediaItems.length > 1)
+                Positioned(top: 13, right: 13, child: _mediaCounter()),
+              if (_mediaItems.length > 1)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 14,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(_mediaItems.length, (index) {
+                      final selected = index == _currentMediaIndex;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: selected ? 18 : 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.42),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _mediaCounter() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.48),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.13)),
+      ),
+      child: Text(
+        '${_currentMediaIndex + 1}/${_mediaItems.length}',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMediaFallback() {
+    return Container(
+      color: AppColors.homeLuxuryCardLight,
+      alignment: Alignment.center,
+      child: const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.broken_image_outlined,
+            color: AppColors.homeLuxuryTextMutedAlt,
+            size: 42,
+          ),
+          SizedBox(height: 10),
+          Text(
+            'Media could not be loaded',
+            style: TextStyle(
+              color: AppColors.homeLuxuryTextMutedAlt,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildStatItem({
-    required IconData icon,
-    required String value,
-    required String label,
-  }) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 74),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.darkGoldBackground.withValues(alpha: 0.46),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.darkGoldBorder.withValues(alpha: 0.85),
-        ),
+  Widget _buildPostActions(Map<String, dynamic> post) {
+    final isLiked = _isPostLiked(post);
+    final isSaved = post['isSaved'] == true;
+    final allowComments = post['allowComments'] != false;
+    final allowLikes = post['allowLikes'] != false;
+    final allowShare = post['allowShare'] != false;
+
+    return HomePostActions(
+      isLiked: isLiked,
+      isSaved: isSaved,
+      likesCount: _numberValue(post['likes'] ?? post['likeCount']),
+      commentsCount: _numberValue(
+        post['commentsCount'] ??
+            post['commentCount'] ??
+            _readComments(post).length,
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      savesCount: _numberValue(post['saveCount'] ?? post['saves']),
+      sharesCount: _numberValue(post['shareCount'] ?? post['shares']),
+      allowComments: allowComments,
+      allowLikes: allowLikes,
+      allowShare: allowShare,
+      onLike: () => _toggleLike(post),
+      onComment: () => _openCommentsPopup(post),
+      onShare: () => _sharePost(post),
+      onSave: () => _savePost(post),
+    );
+  }
+
+  String _idOf(Map<String, dynamic> post) =>
+      post['_id']?.toString() ?? post['id']?.toString() ?? '';
+
+  bool _isPostLiked(Map<String, dynamic> post) {
+    if (post['isLiked'] == true) return true;
+    final userId = _currentUserId;
+    final likedBy = post['likedBy'];
+    if (userId == null || userId.isEmpty || likedBy is! List) return false;
+    return likedBy.any((item) {
+      if (item is Map) {
+        return (item['_id'] ?? item['id'])?.toString() == userId;
+      }
+      return item?.toString() == userId;
+    });
+  }
+
+  void _applyPostFor(
+    Map<String, dynamic> target,
+    Map<String, dynamic> incomingPost,
+  ) {
+    final targetId = _idOf(target);
+    if (targetId == _postId) {
+      _applyPost(incomingPost);
+      return;
+    }
+
+    final incoming = Map<String, dynamic>.from(incomingPost);
+    if (incoming['userId'] is String && target['userId'] is Map) {
+      incoming['userId'] = Map<String, dynamic>.from(target['userId'] as Map);
+    }
+    setState(() {
+      _authorPosts = _authorPosts.map((post) {
+        return _idOf(post) == targetId ? {...post, ...incoming} : post;
+      }).toList();
+    });
+  }
+
+  Future<void> _toggleLike(Map<String, dynamic> targetPost) async {
+    if (targetPost['allowLikes'] == false) {
+      _showMessage('Likes are disabled for this post.');
+      return;
+    }
+    final response = await PostService().likePost(_idOf(targetPost));
+    if (!mounted) return;
+    if (response.success && response.data != null) {
+      _applyPostFor(targetPost, response.data!);
+    } else {
+      _showMessage(response.error ?? 'Failed to update the like.');
+    }
+  }
+
+  Future<void> _savePost(Map<String, dynamic> targetPost) async {
+    final response = await PostService().savePost(_idOf(targetPost));
+    if (!mounted) return;
+    final data = response.data;
+    if (response.success && data != null) {
+      final post = data['post'];
+      final updatedPost = post is Map
+          ? Map<String, dynamic>.from(post)
+          : Map<String, dynamic>.from(targetPost);
+      updatedPost['isSaved'] = data['isSaved'] ?? updatedPost['isSaved'];
+      updatedPost['saveCount'] = data['saveCount'] ?? updatedPost['saveCount'];
+      _applyPostFor(targetPost, {...updatedPost});
+    } else {
+      _showMessage(response.error ?? 'Failed to save this post.');
+    }
+  }
+
+  Future<void> _sharePost(Map<String, dynamic> targetPost) async {
+    if (targetPost['allowShare'] == false) {
+      _showMessage('Sharing is disabled for this post.');
+      return;
+    }
+
+    final postId = _idOf(targetPost);
+    final response = await PostService().sharePost(postId);
+    if (!mounted) return;
+    if (!response.success) {
+      _showMessage(response.error ?? 'Failed to share this post.');
+      return;
+    }
+
+    final data = response.data;
+    if (data != null) {
+      final post = data['post'];
+      if (post is Map) {
+        _applyPostFor(targetPost, Map<String, dynamic>.from(post));
+      } else if (data['shareCount'] != null) {
+        _applyPostFor(targetPost, {
+          ...targetPost,
+          'shareCount': data['shareCount'],
+        });
+      }
+    }
+
+    final caption =
+        (targetPost['caption'] ?? targetPost['title'])?.toString() ?? '';
+    final shareText =
+        '${caption.isEmpty ? '' : '$caption\n\n'}See this on YaaroX: https://yaarox.app/post/$postId';
+    try {
+      await SharePlus.instance.share(ShareParams(text: shareText));
+    } catch (error) {
+      if (mounted) _showMessage('Unable to open sharing: $error');
+    }
+  }
+
+  Future<void> _openCommentsPopup(Map<String, dynamic> targetPost) async {
+    if (targetPost['allowComments'] == false) {
+      _showMessage('Comments are disabled for this post.');
+      return;
+    }
+
+    final comment = await showHomePostCommentsSheet(
+      context: context,
+      comments: _readComments(targetPost),
+    );
+    if (!mounted || comment == null) return;
+
+    final response = await PostService().addComment(_idOf(targetPost), comment);
+    if (!mounted) return;
+    if (!response.success || response.data == null) {
+      _showMessage(response.error ?? 'Failed to add your comment.');
+      return;
+    }
+
+    _applyPostFor(targetPost, response.data!);
+    _showMessage('Comment added.');
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openMention(String username) async {
+    final response = await UserService().searchUsers(username);
+    if (!mounted) return;
+    if (!response.success || response.data == null) {
+      _showMessage(response.error ?? 'Unable to find @$username.');
+      return;
+    }
+
+    Map<String, dynamic>? target;
+    for (final user in response.data!) {
+      if (user['username']?.toString().toLowerCase() ==
+          username.toLowerCase()) {
+        target = user;
+        break;
+      }
+    }
+    final userId = target?['_id']?.toString() ?? target?['id']?.toString();
+    if (userId == null || userId.isEmpty) {
+      _showMessage('No profile found for @$username.');
+      return;
+    }
+    _openProfile(userId);
+  }
+
+  void _openHashtag(String hashtag) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            SearchPage(initialQuery: hashtag, initialSearchType: 'Posts'),
+      ),
+    );
+  }
+
+  void _openProfile(String userId) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ProfilePage(viewUserId: userId)),
+    );
+  }
+}
+
+class _PostCaption extends StatefulWidget {
+  const _PostCaption({
+    required this.text,
+    required this.hashtags,
+    required this.onHashtagTap,
+    required this.onMentionTap,
+  });
+
+  final String text;
+  final dynamic hashtags;
+  final ValueChanged<String> onHashtagTap;
+  final ValueChanged<String> onMentionTap;
+
+  @override
+  State<_PostCaption> createState() => _PostCaptionState();
+}
+
+class _PostCaptionState extends State<_PostCaption> {
+  static const TextStyle _style = TextStyle(
+    color: AppColors.homeLuxuryTextPrimary,
+    fontSize: 16,
+    fontWeight: FontWeight.w900,
+    letterSpacing: -0.25,
+    height: 1.3,
+  );
+
+  final List<TapGestureRecognizer> _recognizers = [];
+  bool _expanded = false;
+
+  @override
+  void didUpdateWidget(covariant _PostCaption oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text ||
+        oldWidget.hashtags != widget.hashtags) {
+      _disposeRecognizers();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  void _disposeRecognizers() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  List<String> _hashtags() {
+    final value = widget.hashtags;
+    if (value is Iterable) {
+      return value
+          .map((item) => item?.toString().trim() ?? '')
+          .where((item) => item.isNotEmpty)
+          .toList();
+    }
+    if (value is String && value.trim().isNotEmpty) {
+      return value
+          .split(RegExp(r'[\s,]+'))
+          .where((item) => item.isNotEmpty)
+          .toList();
+    }
+    return [];
+  }
+
+  TextSpan _buildTextSpan() {
+    _disposeRecognizers();
+    var text = widget.text;
+    final additions = _hashtags()
+        .map((tag) => tag.startsWith('#') ? tag : '#$tag')
+        .where(
+          (tag) =>
+              !RegExp(RegExp.escape(tag), caseSensitive: false).hasMatch(text),
+        )
+        .toList();
+    if (additions.isNotEmpty) text = '$text ${additions.join(' ')}';
+
+    final spans = <InlineSpan>[];
+    final expression = RegExp(r'([#@][A-Za-z0-9_.]+)');
+    var offset = 0;
+    for (final match in expression.allMatches(text)) {
+      if (match.start > offset) {
+        spans.add(TextSpan(text: text.substring(offset, match.start)));
+      }
+      final token = match.group(0)!;
+      final recognizer = TapGestureRecognizer()
+        ..onTap = () {
+          if (token.startsWith('#')) {
+            widget.onHashtagTap(token.substring(1));
+          } else {
+            widget.onMentionTap(token.substring(1));
+          }
+        };
+      _recognizers.add(recognizer);
+      spans.add(
+        TextSpan(
+          text: token,
+          style: const TextStyle(color: AppColors.homeLuxuryPurpleLight),
+          recognizer: recognizer,
+        ),
+      );
+      offset = match.end;
+    }
+    if (offset < text.length) spans.add(TextSpan(text: text.substring(offset)));
+    return TextSpan(style: _style, children: spans);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textSpan = _buildTextSpan();
+        final painter = TextPainter(
+          text: textSpan,
+          textDirection: Directionality.of(context),
+          maxLines: 3,
+          ellipsis: '...',
+        )..layout(maxWidth: constraints.maxWidth);
+        final overflows = painter.didExceedMaxLines;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text.rich(
+              textSpan,
+              maxLines: _expanded ? null : 3,
+              overflow: _expanded
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
+            ),
+            if (overflows)
+              GestureDetector(
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _expanded ? 'Read less' : 'Read more',
+                    style: _style.copyWith(
+                      color: AppColors.homeLuxuryPurpleLight,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PostDetailVideo extends StatefulWidget {
+  const _PostDetailVideo({required this.url});
+
+  final String url;
+
+  @override
+  State<_PostDetailVideo> createState() => _PostDetailVideoState();
+}
+
+class _PostDetailVideoState extends State<_PostDetailVideo> {
+  VideoPlayerController? _controller;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_initialize());
+  }
+
+  Future<void> _initialize() async {
+    final controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+    _controller = controller;
+    try {
+      await controller.initialize();
+      await controller.setLooping(true);
+      if (mounted) setState(() {});
+    } catch (error) {
+      await controller.dispose();
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _controller = null;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (_failed) {
+      return const ColoredBox(
+        color: AppColors.homeLuxuryCardLight,
+        child: Center(
+          child: Icon(
+            Icons.videocam_off_outlined,
+            color: AppColors.homeLuxuryTextMutedAlt,
+            size: 42,
+          ),
+        ),
+      );
+    }
+    if (controller == null || !controller.value.isInitialized) {
+      return const ColoredBox(
+        color: AppColors.homeLuxuryCardLight,
+        child: Center(
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: AppColors.homeLuxuryPurpleLight,
+          ),
+        ),
+      );
+    }
+
+    final videoSize = controller.value.size;
+    return GestureDetector(
+      onTap: () {
+        if (controller.value.isPlaying) {
+          controller.pause();
+        } else {
+          controller.play();
+        }
+        setState(() {});
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        alignment: Alignment.center,
         children: [
-          Icon(icon, color: AppColors.darkGoldGold, size: 19),
-          const SizedBox(height: 7),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.darkGoldTextPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
+          FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: videoSize.width,
+              height: videoSize.height,
+              child: VideoPlayer(controller),
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: AppColors.darkGoldTextSecondary.withValues(alpha: 0.73),
-              fontSize: 10.5,
-              fontWeight: FontWeight.w500,
+          if (!controller.value.isPlaying)
+            const Icon(
+              Icons.play_circle_fill_rounded,
+              color: Colors.white,
+              size: 58,
             ),
-          ),
         ],
       ),
     );
@@ -912,65 +1494,25 @@ class _PostDetailBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                AppColors.darkGoldBackground,
-                AppColors.chatBackgroundDeepCharcoal,
-                AppColors.darkGoldBackground,
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: SizedBox.expand(),
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            AppColors.homeLuxuryBackground,
+            AppColors.homeLuxuryBackgroundSecondary,
+            AppColors.homeLuxuryBackground,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
-
-        Positioned(
-          top: -120,
-          right: -95,
-          child: Container(
-            width: 275,
-            height: 275,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  AppColors.darkGoldGold.withValues(alpha: 0.12),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-        ),
-
-        Positioned(
-          bottom: 40,
-          left: -140,
-          child: Container(
-            width: 320,
-            height: 320,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: RadialGradient(
-                colors: [
-                  AppColors.chatAccentBlue.withValues(alpha: 0.07),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
+      child: SizedBox.expand(),
     );
   }
 }
 
-class _GoldIndicator extends StatelessWidget {
-  const _GoldIndicator();
+class _HomeAccentLine extends StatelessWidget {
+  const _HomeAccentLine();
 
   @override
   Widget build(BuildContext context) {
@@ -979,34 +1521,10 @@ class _GoldIndicator extends StatelessWidget {
       height: 3,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [AppColors.darkGoldGold, AppColors.darkGoldGoldLight],
+          colors: [AppColors.homeLuxuryPurple, AppColors.homeLuxuryPink],
         ),
         borderRadius: BorderRadius.circular(100),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.darkGoldGold.withValues(alpha: 0.35),
-            blurRadius: 8,
-          ),
-        ],
       ),
     );
-  }
-}
-
-class _NoStretchScrollBehavior extends ScrollBehavior {
-  const _NoStretchScrollBehavior();
-
-  @override
-  Widget buildOverscrollIndicator(
-    BuildContext context,
-    Widget child,
-    ScrollableDetails details,
-  ) {
-    return child;
-  }
-
-  @override
-  ScrollPhysics getScrollPhysics(BuildContext context) {
-    return const ClampingScrollPhysics();
   }
 }

@@ -85,6 +85,46 @@ const UserSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    isPrivate: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    hiddenUserIds: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        index: true,
+      },
+    ],
+    followRequests: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    followerPermissions: [
+      {
+        userId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'User',
+          required: true,
+        },
+        permissions: {
+          type: [String],
+          enum: [
+            'posts',
+            'reels',
+            'savedPosts',
+            'savedReels',
+            'tagged',
+            'followers',
+            'following',
+          ],
+          default: [],
+        },
+      },
+    ],
     following: {
       type: Number,
       default: 0,
@@ -115,6 +155,15 @@ const UserSchema = new mongoose.Schema(
       default: true,
       index: true,
     },
+    showActiveStatus: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
+    lastActiveAt: {
+      type: Date,
+      default: null,
+    },
     groupPrivacy: {
       canBeAddedBy: {
         type: String,
@@ -124,6 +173,11 @@ const UserSchema = new mongoose.Schema(
     },
     blockedGroupIds: {
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Message' }],
+      default: [],
+      select: false,
+    },
+    blockedUserIds: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
       default: [],
       select: false,
     },
@@ -138,6 +192,49 @@ const UserSchema = new mongoose.Schema(
       min: 1,
       max: 10080,
     },
+    notificationPreferences: {
+      inApp: {
+        follows: { type: Boolean, default: true },
+        posts: { type: Boolean, default: true },
+        reels: { type: Boolean, default: true },
+        stories: { type: Boolean, default: true },
+        groups: { type: Boolean, default: true },
+        account: { type: Boolean, default: true },
+        security: { type: Boolean, default: true },
+        system: { type: Boolean, default: true },
+      },
+      push: {
+        follows: { type: Boolean, default: true },
+        posts: { type: Boolean, default: true },
+        reels: { type: Boolean, default: true },
+        stories: { type: Boolean, default: true },
+        groups: { type: Boolean, default: true },
+        account: { type: Boolean, default: true },
+        security: { type: Boolean, default: true },
+        system: { type: Boolean, default: true },
+      },
+      pushEnabled: { type: Boolean, default: true },
+      sound: { type: Boolean, default: true },
+      vibration: { type: Boolean, default: true },
+      previewPrivacy: {
+        type: String,
+        enum: ['always', 'when_unlocked', 'never'],
+        default: 'always',
+      },
+      quietHours: {
+        enabled: { type: Boolean, default: false },
+        start: { type: String, default: '22:00' },
+        end: { type: String, default: '08:00' },
+        timeZone: { type: String, default: 'UTC' },
+      },
+    },
+    notificationDevices: [
+      {
+        token: { type: String, required: true },
+        platform: { type: String, enum: ['android', 'ios', 'web'], required: true },
+        updatedAt: { type: Date, default: Date.now },
+      },
+    ],
     messageInboxViewedAt: {
       type: Date,
       default: null,

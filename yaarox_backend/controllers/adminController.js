@@ -11,6 +11,7 @@ import DailyAnalytics from '../models/DailyAnalytics.js';
 import { buildUserContentCountUpdate } from '../utils/userContentCounts.js';
 import { normalizeVerificationStatus, isVerifiedStatus } from '../utils/verificationStatus.js';
 import { isSystemSuperAdmin } from '../middlewares/auth.js';
+import { createNotification } from '../services/notificationService.js';
 
 const getJwtSecret = () => {
   const jwtSecret = process.env.JWT_SECRET;
@@ -512,6 +513,7 @@ export const toggleUserVerify = async (req, res) => {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
+    const wasVerified = user.verificationStatus === 'verified' || user.isVerified === true;
     const update = {
       verifiedBy: req.user?._id || req.user?.id || user._id,
       verificationRejectedReason: '',
@@ -554,6 +556,15 @@ export const toggleUserVerify = async (req, res) => {
 
     Object.assign(user, update);
     await user.save();
+
+    if (normalizedAction === 'approve' && !wasVerified) {
+      await createNotification({
+        userId: user._id,
+        type: 'ACCOUNT_VERIFIED',
+        message: 'Your YaaroX account is now verified.',
+        idempotencyKey: `account-verified:${user._id}:${user.verifiedAt?.getTime?.() || Date.now()}`,
+      });
+    }
 
     await createAudit(req, `VERIFICATION_${normalizedAction.toUpperCase()}`, 'User', userId, `Verification ${normalizedAction} applied`, {
       targetUsername: user.username,

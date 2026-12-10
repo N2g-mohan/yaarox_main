@@ -14,6 +14,7 @@ class AuthService {
   static final GlobalKey<NavigatorState> navigatorKey =
       GlobalKey<NavigatorState>();
   static VoidCallback? onSessionExpired;
+  static Future<void> Function()? onBeforeLogout;
 
   factory AuthService() {
     return _instance;
@@ -261,7 +262,27 @@ class AuthService {
   /// ✅ LOGOUT
   Future<ApiResponse<Map<String, dynamic>>> logout() async {
     try {
+      try {
+        await onBeforeLogout?.call();
+      } catch (error) {
+        debugPrint('Push token logout cleanup failed: $error');
+      }
       final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+      if (token != null && token.isNotEmpty) {
+        try {
+          await http.put(
+            Uri.parse('$_baseUrl/presence'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'isActive': false}),
+          );
+        } catch (error) {
+          debugPrint('Presence logout update failed: $error');
+        }
+      }
       const authKeys = [
         'token',
         'refreshToken',
@@ -411,7 +432,8 @@ class AuthService {
         if (replacementToken == null || replacementToken.isEmpty) {
           return ApiResponse(
             success: false,
-            error: 'Account was reactivated but the session could not be renewed.',
+            error:
+                'Account was reactivated but the session could not be renewed.',
           );
         }
         final prefs = await SharedPreferences.getInstance();
@@ -444,6 +466,7 @@ class AuthService {
   Future<ApiResponse<Map<String, dynamic>>> updateChatSecurity({
     bool? chatScreenshotProtection,
     bool? chatSeenStatus,
+    bool? showActiveStatus,
     bool? chatAutoDelete,
     int? chatAutoDeleteMinutes,
   }) async {
@@ -464,6 +487,9 @@ class AuthService {
       }
       if (chatSeenStatus != null) {
         payload['chatSeenStatus'] = chatSeenStatus;
+      }
+      if (showActiveStatus != null) {
+        payload['showActiveStatus'] = showActiveStatus;
       }
       if (chatAutoDelete != null) {
         payload['chatAutoDelete'] = chatAutoDelete;
@@ -508,6 +534,51 @@ class AuthService {
       );
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> getChatSecuritySettings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('token');
+      if (token == null || token.isEmpty) {
+        return ApiResponse(
+          success: false,
+          error: 'No authentication token found',
+        );
+      }
+
+      final response = await http.get(
+        Uri.parse('$_baseUrl/chat-security'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.getChatSecuritySettings',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+      final body = Map<String, dynamic>.from(jsonDecode(response.body));
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(body['chatSecurity'] as Map? ?? {}),
+        );
+      }
+      return ApiResponse(
+        success: false,
+        error: body['error']?.toString() ?? 'Unable to load chat settings',
+        statusCode: response.statusCode,
+      );
+    } catch (error) {
+      return ApiResponse(
+        success: false,
+        error: 'Unable to load chat settings: $error',
+      );
     }
   }
 
@@ -566,6 +637,52 @@ class AuthService {
           error: error['error'] ?? 'Failed to update profile',
         );
       }
+    } catch (e) {
+      return ApiResponse(success: false, error: 'Connection error: $e');
+    }
+  }
+
+  Future<ApiResponse<Map<String, dynamic>>> updateProfileVisibility(
+    bool isPrivate,
+  ) async {
+    try {
+      final token = await getValidToken();
+      if (token == null) {
+        return ApiResponse(success: false, error: 'Authentication required');
+      }
+
+      final response = await http.put(
+        Uri.parse('$_baseUrl/profile-visibility'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'isPrivate': isPrivate}),
+      );
+      if (response.statusCode == 401) {
+        await handleUnauthorizedResponse(
+          response,
+          context: 'AuthService.updateProfileVisibility',
+        );
+        return ApiResponse(
+          success: false,
+          error: 'Session expired. Please login again.',
+        );
+      }
+      if (response.statusCode == 200) {
+        return ApiResponse(
+          success: true,
+          data: Map<String, dynamic>.from(jsonDecode(response.body)),
+        );
+      }
+      final errorBody = jsonDecode(response.body);
+      return ApiResponse(
+        success: false,
+        error: errorBody is Map && errorBody['error'] != null
+            ? errorBody['error'].toString()
+            : 'Unable to update profile visibility (${response.statusCode})',
+        statusCode: response.statusCode,
+      );
     } catch (e) {
       return ApiResponse(success: false, error: 'Connection error: $e');
     }

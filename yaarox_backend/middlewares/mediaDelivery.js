@@ -6,6 +6,7 @@ import User from '../models/User.js';
 import { uploadsDir } from './multer.js';
 import { canUserViewContent } from '../utils/contentAccess.js';
 import { resolveSafeLocalMediaPath } from '../utils/mediaAccess.js';
+import { canViewProfileCategory } from '../utils/profileAccess.js';
 
 const findMediaOwner = async (mediaUrl) => {
   if (mongoose.connection.readyState !== 1) {
@@ -16,7 +17,8 @@ const findMediaOwner = async (mediaUrl) => {
     Post.findOne({ 'media.url': mediaUrl }).select('visibility userId'),
     Reel.findOne({ $or: [{ videoUrl: mediaUrl }, { thumbnailUrl: mediaUrl }] }).select('visibility userId'),
   ]);
-  return post || reel;
+  return post ? { record: post, category: 'posts' } :
+    reel ? { record: reel, category: 'reels' } : null;
 };
 
 export const serveLocalMedia = async (req, res) => {
@@ -26,16 +28,20 @@ export const serveLocalMedia = async (req, res) => {
 
   try {
     await fs.access(mediaPath);
-    const record = await findMediaOwner(mediaUrl);
-    if (record) {
+    const mediaOwner = await findMediaOwner(mediaUrl);
+    if (mediaOwner) {
+      const { record, category } = mediaOwner;
       const viewerId = req.user?.id || req.user?._id;
-      const viewer = viewerId ? await User.findById(viewerId).select('followingList') : null;
+      const [viewer, owner] = await Promise.all([
+        viewerId ? User.findById(viewerId).select('followingList') : null,
+        User.findById(record.userId).select('isPrivate followerPermissions'),
+      ]);
       const allowed = canUserViewContent({
         visibility: record.visibility,
         ownerId: record.userId,
         viewerId,
         viewerFollowingIds: (viewer?.followingList || []).map((id) => id.toString()),
-      });
+      }) && canViewProfileCategory(owner, viewerId, category);
 
       if (!allowed) return res.status(403).json({ error: 'You are not allowed to access this media' });
     }

@@ -726,7 +726,9 @@ class PostService {
   }
 
   /// ✅ GET SAVED POSTS
-  Future<ApiResponse<List<Map<String, dynamic>>>> getSavedPosts() async {
+  Future<ApiResponse<List<Map<String, dynamic>>>> getSavedPosts({
+    String? userId,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token');
@@ -739,7 +741,9 @@ class PostService {
       }
 
       final response = await http.get(
-        Uri.parse('$_baseUrl/saved'),
+        Uri.parse(
+          userId == null ? '$_baseUrl/saved' : '$_baseUrl/user/$userId/saved',
+        ),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',

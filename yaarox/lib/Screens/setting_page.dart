@@ -14,21 +14,28 @@ import '../Api_services/interest_service.dart';
 import '../Models/interest_categories.dart';
 import 'interest_preferences_page.dart';
 import '../Api_services/feedback_service.dart';
+import '../Api_services/notification_service.dart';
 import '../Screens/chat_page.dart';
 import 'account_lifecycle_page.dart';
 import 'legal_pages.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, this.openChatSettings = false});
+  const SettingsPage({
+    super.key,
+    this.openChatSettings = false,
+    this.openNotificationSettings = false,
+  });
 
   final bool openChatSettings;
+  final bool openNotificationSettings;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  String accountType = 'Private account';
+  bool _isPrivateAccount = false;
+  bool _isProfileVisibilityLoading = true;
   String messagePermission = 'All';
   String likesPermission = 'Friends';
   String tagsPermission = 'Friends';
@@ -42,6 +49,31 @@ class _SettingsPageState extends State<SettingsPage> {
   bool pushNotifications = true;
   bool notificationSound = true;
   bool vibration = true;
+  bool _isNotificationSettingsLoading = true;
+  bool _quietHoursEnabled = false;
+  String _quietHoursStart = '22:00';
+  String _quietHoursEnd = '08:00';
+  String _previewPrivacy = 'always';
+  final Map<String, bool> _inAppNotificationPreferences = {
+    'follows': true,
+    'posts': true,
+    'reels': true,
+    'stories': true,
+    'groups': true,
+    'account': true,
+    'security': true,
+    'system': true,
+  };
+  final Map<String, bool> _pushNotificationPreferences = {
+    'follows': true,
+    'posts': true,
+    'reels': true,
+    'stories': true,
+    'groups': true,
+    'account': true,
+    'security': true,
+    'system': true,
+  };
   bool autoplayVideos = true;
   bool dataSaver = false;
   bool biometricLock = false;
@@ -61,14 +93,20 @@ class _SettingsPageState extends State<SettingsPage> {
   final Map<int, bool> sectionExpanded = <int, bool>{};
   final ScrollController _settingsScrollController = ScrollController();
   final GlobalKey _chatSettingsKey = GlobalKey();
+  final GlobalKey _notificationSettingsKey = GlobalKey();
+  final NotificationService _notificationService = NotificationService();
 
   @override
   void initState() {
     super.initState();
     for (int i = 1; i <= 11; i++) {
-      sectionExpanded[i] = widget.openChatSettings && i == 11;
+      sectionExpanded[i] =
+          (widget.openChatSettings && i == 11) ||
+          (widget.openNotificationSettings && i == 7);
     }
     _loadChatSettings();
+    _loadProfileVisibility();
+    _loadNotificationPreferences();
     _loadVerificationRequestState();
     _loadInterests();
 
@@ -84,6 +122,98 @@ class _SettingsPageState extends State<SettingsPage> {
         alignment: 0.08,
       );
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.openNotificationSettings) return;
+      final context = _notificationSettingsKey.currentContext;
+      if (context == null) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 700),
+        curve: Curves.easeOutCubic,
+        alignment: 0.08,
+      );
+    });
+  }
+
+  Future<void> _loadNotificationPreferences() async {
+    final response = await _notificationService.getPreferences();
+    if (!mounted) return;
+    if (!response.success) {
+      setState(() => _isNotificationSettingsLoading = false);
+      return;
+    }
+
+    final preferences = response.data ?? {};
+    final inApp = preferences['inApp'] is Map
+        ? Map<String, dynamic>.from(preferences['inApp'] as Map)
+        : <String, dynamic>{};
+    final push = preferences['push'] is Map
+        ? Map<String, dynamic>.from(preferences['push'] as Map)
+        : <String, dynamic>{};
+    final quietHours = preferences['quietHours'] is Map
+        ? Map<String, dynamic>.from(preferences['quietHours'] as Map)
+        : <String, dynamic>{};
+    setState(() {
+      pushNotifications = preferences['pushEnabled'] != false;
+      notificationSound = preferences['sound'] != false;
+      vibration = preferences['vibration'] != false;
+      _previewPrivacy = preferences['previewPrivacy']?.toString() ?? 'always';
+      _quietHoursEnabled = quietHours['enabled'] == true;
+      _quietHoursStart = quietHours['start']?.toString() ?? '22:00';
+      _quietHoursEnd = quietHours['end']?.toString() ?? '08:00';
+      for (final category in _inAppNotificationPreferences.keys.toList()) {
+        _inAppNotificationPreferences[category] = inApp[category] != false;
+        _pushNotificationPreferences[category] = push[category] != false;
+      }
+      _isNotificationSettingsLoading = false;
+    });
+  }
+
+  Future<void> _loadProfileVisibility() async {
+    final response = await AuthService().getProfile(forceRefresh: true);
+    if (!mounted) return;
+    if (!response.success || response.data == null) {
+      setState(() => _isProfileVisibilityLoading = false);
+      _showMessage(response.error ?? 'Unable to load profile visibility.');
+      return;
+    }
+    setState(() {
+      _isPrivateAccount = response.data?['isPrivate'] == true;
+      _isProfileVisibilityLoading = false;
+    });
+  }
+
+  Future<void> _updateProfileVisibility(bool isPrivate) async {
+    if (_isProfileVisibilityLoading) return;
+    final previousValue = _isPrivateAccount;
+    setState(() => _isPrivateAccount = isPrivate);
+    final response = await AuthService().updateProfileVisibility(isPrivate);
+    if (!mounted) return;
+    if (!response.success) {
+      setState(() => _isPrivateAccount = previousValue);
+      _showMessage(response.error ?? 'Unable to update profile visibility.');
+      return;
+    }
+    _showMessage(
+      isPrivate
+          ? 'Your account is now private.'
+          : 'Your account is now public.',
+    );
+  }
+
+  Future<void> _saveNotificationPreferences(
+    Map<String, dynamic> preferences,
+  ) async {
+    final response = await _notificationService.savePreferences(preferences);
+    if (!mounted || response.success) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          response.error ?? 'Unable to save notification settings.',
+        ),
+      ),
+    );
+    _loadNotificationPreferences();
   }
 
   @override
@@ -99,11 +229,41 @@ class _SettingsPageState extends State<SettingsPage> {
       screenshotProtection =
           prefs.getBool('chat_screenshot_prevention') ?? false;
       seenStatus = prefs.getBool('chat_seen_status') ?? true;
+      activeStatus = prefs.getBool('active_status') ?? true;
       autoDeleteChats = prefs.getBool('chat_auto_delete') ?? false;
       _chatDisappearingLabel =
           prefs.getString('chat_auto_delete_label') ?? 'Off';
       _chatAutoDeleteMinutes = prefs.getInt('chat_auto_delete_minutes');
     });
+
+    final chatSecurity = await AuthService().getChatSecuritySettings();
+    if (mounted && chatSecurity.success && chatSecurity.data != null) {
+      final settings = chatSecurity.data!;
+      setState(() {
+        screenshotProtection = settings['chatScreenshotProtection'] == true;
+        seenStatus = settings['chatSeenStatus'] != false;
+        activeStatus = settings['showActiveStatus'] != false;
+        autoDeleteChats = settings['chatAutoDelete'] == true;
+        _chatAutoDeleteMinutes = (settings['chatAutoDeleteMinutes'] as num?)
+            ?.toInt();
+        _chatDisappearingLabel =
+            autoDeleteChats && _chatAutoDeleteMinutes != null
+            ? _formatDurationLabel(Duration(minutes: _chatAutoDeleteMinutes!))
+            : 'Off';
+      });
+      await prefs.setBool('chat_screenshot_prevention', screenshotProtection);
+      await prefs.setBool('chat_seen_status', seenStatus);
+      await prefs.setBool('active_status', activeStatus);
+      await prefs.setBool('chat_auto_delete', autoDeleteChats);
+      await prefs.setString('chat_auto_delete_label', _chatDisappearingLabel);
+      final autoDeleteMinutes = _chatAutoDeleteMinutes;
+      if (autoDeleteChats && autoDeleteMinutes != null) {
+        await prefs.setInt('chat_auto_delete_minutes', autoDeleteMinutes);
+      } else {
+        await prefs.remove('chat_auto_delete_minutes');
+      }
+    }
+
     final groupPrivacy = await MessageService().getGroupPrivacy();
     if (mounted && groupPrivacy.success) {
       final settings = groupPrivacy.data?['groupPrivacy'];
@@ -126,10 +286,23 @@ class _SettingsPageState extends State<SettingsPage> {
     _showMessage('Group invitation privacy updated.');
   }
 
-  Future<void> _saveChatSettings() async {
+  Future<bool> _saveChatSettings() async {
+    final response = await AuthService().updateChatSecurity(
+      chatScreenshotProtection: screenshotProtection,
+      chatSeenStatus: seenStatus,
+      showActiveStatus: activeStatus,
+      chatAutoDelete: autoDeleteChats,
+      chatAutoDeleteMinutes: autoDeleteChats ? _chatAutoDeleteMinutes : null,
+    );
+    if (!response.success) {
+      _showMessage(response.error ?? 'Unable to save chat settings.');
+      return false;
+    }
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('chat_screenshot_prevention', screenshotProtection);
     await prefs.setBool('chat_seen_status', seenStatus);
+    await prefs.setBool('active_status', activeStatus);
     await prefs.setBool('chat_auto_delete', autoDeleteChats);
     await prefs.setString(
       'chat_auto_delete_label',
@@ -140,13 +313,7 @@ class _SettingsPageState extends State<SettingsPage> {
     } else {
       await prefs.remove('chat_auto_delete_minutes');
     }
-
-    await AuthService().updateChatSecurity(
-      chatScreenshotProtection: screenshotProtection,
-      chatSeenStatus: seenStatus,
-      chatAutoDelete: autoDeleteChats,
-      chatAutoDeleteMinutes: autoDeleteChats ? _chatAutoDeleteMinutes : null,
-    );
+    return true;
   }
 
   Future<void> _loadInterests() async {
@@ -1135,7 +1302,9 @@ class _SettingsPageState extends State<SettingsPage> {
                             autoDeleteChats = true;
                             _chatAutoDeleteMinutes = custom.inMinutes;
                           });
-                          await _saveChatSettings();
+                          if (!await _saveChatSettings()) {
+                            await _loadChatSettings();
+                          }
                         }
                         return;
                       }
@@ -1145,7 +1314,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         _chatAutoDeleteMinutes =
                             (option['duration'] as Duration?)?.inMinutes;
                       });
-                      await _saveChatSettings();
+                      if (!await _saveChatSettings()) {
+                        await _loadChatSettings();
+                      }
                     },
                   );
                 }),
@@ -1701,6 +1872,129 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Widget _notificationCategoryRow(String title, String key) {
+    final critical = key == 'security';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: AppColors.charcoalSurfaceSoft,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: AppColors.charcoalTextPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (critical)
+                    const Text(
+                      'Always enabled for your safety',
+                      style: TextStyle(
+                        color: AppColors.charcoalTextSecondary,
+                        fontSize: 10,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 62,
+              child: Switch.adaptive(
+                value: _inAppNotificationPreferences[key] ?? true,
+                onChanged: critical || _isNotificationSettingsLoading
+                    ? null
+                    : (value) {
+                        setState(
+                          () => _inAppNotificationPreferences[key] = value,
+                        );
+                        _saveNotificationPreferences({
+                          'inApp': {key: value},
+                        });
+                      },
+                activeThumbColor: AppColors.charcoalGoldSoft,
+              ),
+            ),
+            SizedBox(
+              width: 62,
+              child: Switch.adaptive(
+                value: _pushNotificationPreferences[key] ?? true,
+                onChanged: critical || _isNotificationSettingsLoading
+                    ? null
+                    : (value) {
+                        setState(
+                          () => _pushNotificationPreferences[key] = value,
+                        );
+                        _saveNotificationPreferences({
+                          'push': {key: value},
+                        });
+                      },
+                activeThumbColor: AppColors.charcoalGoldSoft,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _selectQuietHour({required bool start}) async {
+    final current = start ? _quietHoursStart : _quietHoursEnd;
+    final parts = current.split(':');
+    final initialTime = TimeOfDay(
+      hour: int.tryParse(parts.first) ?? 22,
+      minute: int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0,
+    );
+    final value = await showTimePicker(
+      context: context,
+      initialTime: initialTime,
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: const ColorScheme.dark(
+            primary: AppColors.charcoalGoldSoft,
+            surface: AppColors.charcoalSurface,
+            onSurface: AppColors.charcoalTextPrimary,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (value == null || !mounted) return;
+    final formatted =
+        '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+    setState(() {
+      if (start) {
+        _quietHoursStart = formatted;
+      } else {
+        _quietHoursEnd = formatted;
+      }
+    });
+    _saveNotificationPreferences({
+      'quietHours': {
+        'enabled': _quietHoursEnabled,
+        'start': _quietHoursStart,
+        'end': _quietHoursEnd,
+        'timeZone': _localTimeZone,
+      },
+    });
+  }
+
+  String get _localTimeZone {
+    final offset = DateTime.now().timeZoneOffset;
+    final minutes = offset.inMinutes.abs();
+    final sign = offset.isNegative ? '-' : '+';
+    return 'UTC$sign${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
+  }
+
   Widget _permissionHeader(String title, String subtitle) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 18, 4, 2),
@@ -1836,33 +2130,6 @@ class _SettingsPageState extends State<SettingsPage> {
                     const SizedBox(height: 20),
 
                     _sectionContainer(
-                      index: 1,
-                      title: 'Account type',
-                      subtitle: 'Choose who can view your account',
-                      icon: Icons.account_circle_outlined,
-                      children: [
-                        _radioTile(
-                          groupValue: accountType,
-                          value: 'Private account',
-                          title: 'Private account',
-                          onChanged: (val) {
-                            if (val == null) return;
-                            setState(() => accountType = val);
-                          },
-                        ),
-                        _radioTile(
-                          groupValue: accountType,
-                          value: 'Public Account',
-                          title: 'Public account',
-                          onChanged: (val) {
-                            if (val == null) return;
-                            setState(() => accountType = val);
-                          },
-                        ),
-                      ],
-                    ),
-
-                    _sectionContainer(
                       index: 2,
                       title: 'Privacy controls',
                       subtitle: 'Control interactions and visibility',
@@ -1933,9 +2200,18 @@ class _SettingsPageState extends State<SettingsPage> {
                     _sectionContainer(
                       index: 4,
                       title: 'Profile visibility',
-                      subtitle: 'Manage discoverability and activity status',
+                      subtitle:
+                          'Choose who can view your profile and activity status',
                       icon: Icons.visibility_outlined,
                       children: [
+                        _toggleTile(
+                          title: 'Private account',
+                          subtitle: _isPrivateAccount
+                              ? 'Only approved followers can view the sections you allow.'
+                              : 'Anyone can view your public profile and content.',
+                          value: _isPrivateAccount,
+                          onChanged: _updateProfileVisibility,
+                        ),
                         _toggleTile(
                           title: 'Hide from search',
                           value: hideFromSearch,
@@ -1952,9 +2228,24 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         _toggleTile(
                           title: 'Show active status',
+                          subtitle:
+                              'Let people you chat with see when you are active and last active.',
                           value: activeStatus,
-                          onChanged: (val) =>
-                              setState(() => activeStatus = val),
+                          onChanged: (val) async {
+                            final previousValue = activeStatus;
+                            setState(() => activeStatus = val);
+                            if (!await _saveChatSettings() && mounted) {
+                              setState(() => activeStatus = previousValue);
+                              return;
+                            }
+                            if (mounted) {
+                              _showMessage(
+                                val
+                                    ? 'Active status enabled.'
+                                    : 'Active status hidden.',
+                              );
+                            }
+                          },
                         ),
                         _buildInterestSettingsTile(),
                       ],
@@ -2043,26 +2334,214 @@ class _SettingsPageState extends State<SettingsPage> {
                     _sectionContainer(
                       index: 7,
                       title: 'Notifications',
-                      subtitle: 'Choose alerts and interaction permissions',
+                      subtitle:
+                          'Manage in-app alerts, push delivery and privacy',
                       icon: Icons.notifications_none_rounded,
+                      sectionKey: _notificationSettingsKey,
                       children: [
                         _toggleTile(
                           title: 'Push notifications',
+                          subtitle:
+                              'Critical security alerts remain enabled for your safety.',
                           value: pushNotifications,
-                          onChanged: (val) =>
-                              setState(() => pushNotifications = val),
+                          onChanged: (val) {
+                            setState(() => pushNotifications = val);
+                            _saveNotificationPreferences({'pushEnabled': val});
+                          },
                         ),
                         _toggleTile(
                           title: 'Notification sound',
                           value: notificationSound,
-                          onChanged: (val) =>
-                              setState(() => notificationSound = val),
+                          onChanged: (val) {
+                            setState(() => notificationSound = val);
+                            _saveNotificationPreferences({'sound': val});
+                          },
                         ),
                         _toggleTile(
                           title: 'Vibration',
                           value: vibration,
-                          onChanged: (val) => setState(() => vibration = val),
+                          onChanged: (val) {
+                            setState(() => vibration = val);
+                            _saveNotificationPreferences({'vibration': val});
+                          },
                         ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(5, 16, 5, 4),
+                          child: Row(
+                            children: const [
+                              Expanded(
+                                child: Text(
+                                  'CATEGORY PREFERENCES',
+                                  style: TextStyle(
+                                    color: AppColors.charcoalGoldSoft,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 62,
+                                child: Text(
+                                  'In-App',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: AppColors.charcoalTextSecondary,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: 62,
+                                child: Text(
+                                  'Push',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: AppColors.charcoalTextSecondary,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_isNotificationSettingsLoading)
+                          const Padding(
+                            padding: EdgeInsets.all(14),
+                            child: CircularProgressIndicator(
+                              color: AppColors.charcoalGoldSoft,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        else ...[
+                          _notificationCategoryRow(
+                            'Follow notifications',
+                            'follows',
+                          ),
+                          _notificationCategoryRow(
+                            'Post notifications',
+                            'posts',
+                          ),
+                          _notificationCategoryRow(
+                            'Reel notifications',
+                            'reels',
+                          ),
+                          _notificationCategoryRow(
+                            'Story notifications',
+                            'stories',
+                          ),
+                          _notificationCategoryRow(
+                            'Group notifications',
+                            'groups',
+                          ),
+                          _notificationCategoryRow(
+                            'Account notifications',
+                            'account',
+                          ),
+                          _notificationCategoryRow(
+                            'Security alerts',
+                            'security',
+                          ),
+                          _notificationCategoryRow(
+                            'System announcements',
+                            'system',
+                          ),
+                        ],
+                        Padding(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.charcoalSurfaceSoft,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Preview privacy',
+                                    style: TextStyle(
+                                      color: AppColors.charcoalTextPrimary,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                DropdownButtonHideUnderline(
+                                  child: DropdownButton<String>(
+                                    value: _previewPrivacy,
+                                    dropdownColor: AppColors.charcoalSurface,
+                                    style: const TextStyle(
+                                      color: AppColors.charcoalGoldSoft,
+                                      fontSize: 12,
+                                    ),
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'always',
+                                        child: Text('Always'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'when_unlocked',
+                                        child: Text('Unlocked'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'never',
+                                        child: Text('Private'),
+                                      ),
+                                    ],
+                                    onChanged: (value) {
+                                      if (value == null) return;
+                                      setState(() => _previewPrivacy = value);
+                                      _saveNotificationPreferences({
+                                        'previewPrivacy': value,
+                                      });
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        _toggleTile(
+                          title: 'Quiet hours',
+                          subtitle:
+                              'Pause non-critical push alerts during these hours.',
+                          value: _quietHoursEnabled,
+                          onChanged: (value) {
+                            setState(() => _quietHoursEnabled = value);
+                            _saveNotificationPreferences({
+                              'quietHours': {
+                                'enabled': value,
+                                'start': _quietHoursStart,
+                                'end': _quietHoursEnd,
+                                'timeZone': _localTimeZone,
+                              },
+                            });
+                          },
+                        ),
+                        if (_quietHoursEnabled)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _clickableTile(
+                                  'Start · $_quietHoursStart',
+                                  icon: Icons.schedule_rounded,
+                                  onTap: () => _selectQuietHour(start: true),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _clickableTile(
+                                  'End · $_quietHoursEnd',
+                                  icon: Icons.schedule_rounded,
+                                  onTap: () => _selectQuietHour(start: false),
+                                ),
+                              ),
+                            ],
+                          ),
                         _permissionHeader('MESSAGES', 'Who can message you?'),
                         _radioTile(
                           groupValue: messagePermission,
@@ -2177,8 +2656,15 @@ class _SettingsPageState extends State<SettingsPage> {
                               'Block the chat screenshot action for other user in the conversation.',
                           value: screenshotProtection,
                           onChanged: (val) async {
+                            final previousValue = screenshotProtection;
                             setState(() => screenshotProtection = val);
-                            await _saveChatSettings();
+                            if (!await _saveChatSettings() && mounted) {
+                              setState(
+                                () => screenshotProtection = previousValue,
+                              );
+                              return;
+                            }
+                            if (!mounted) return;
                             _showMessage(
                               val
                                   ? 'Screenshot prevention enabled.'
@@ -2192,8 +2678,13 @@ class _SettingsPageState extends State<SettingsPage> {
                               'Control whether other users see when you read their chat messages.',
                           value: seenStatus,
                           onChanged: (val) async {
+                            final previousValue = seenStatus;
                             setState(() => seenStatus = val);
-                            await _saveChatSettings();
+                            if (!await _saveChatSettings() && mounted) {
+                              setState(() => seenStatus = previousValue);
+                              return;
+                            }
+                            if (!mounted) return;
                             _showMessage(
                               val
                                   ? 'Seen status enabled.'

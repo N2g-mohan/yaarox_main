@@ -5,6 +5,7 @@ import ChatMessage from '../models/ChatMessage.js';
 import User from '../models/User.js';
 import Report from '../models/Report.js';
 import { publishConversationUpdate, publishGroupTyping, publishUnreadMessageCount } from '../services/unreadMessageEvents.js';
+import { createNotification } from '../services/notificationService.js';
 import { createClientMessageKey, normalizeMessageInput, validateChatMessagePayload } from '../utils/chatValidation.js';
 
 const GROUP_PREFIX = 'group:';
@@ -220,6 +221,24 @@ export const sendGroupMessage = async (req, res) => {
     group.updatedAt = new Date();
     await group.save();
     await publishGroupUpdate(group);
+    const mentionedUsernames = [...new Set(
+      [...String(payload.content || '').matchAll(/@([A-Za-z0-9._]{3,30})/g)]
+        .map((match) => match[1]),
+    )];
+    if (mentionedUsernames.length) {
+      const mentionedUsers = await User.find({
+        username: { $in: mentionedUsernames },
+        _id: { $in: (group.groupMembers || []).map((entry) => entry.userId) },
+      }).select('_id');
+      await Promise.all(mentionedUsers.map((mentionedUser) => createNotification({
+        userId: mentionedUser._id,
+        fromUserId: userId,
+        type: 'GROUP_MENTION',
+        groupId: group._id,
+        message: 'Someone mentioned you in a group.',
+        idempotencyKey: `group-mention:${message._id}:${mentionedUser._id}`,
+      })));
+    }
     return res.status(201).json({ success: true, data: message });
   } catch (error) {
     console.error('Send group message error:', error.message);
@@ -350,6 +369,14 @@ export const setGroupMemberRole = async (req, res) => {
     target.role = role;
     await group.save();
     await publishGroupUpdate(group);
+    await createNotification({
+      userId: target.userId,
+      fromUserId: req.user.id,
+      type: 'GROUP_ROLE_CHANGED',
+      groupId: group._id,
+      message: 'Your role in a group has changed.',
+      idempotencyKey: `group-role:${group._id}:${target.userId}:${Date.now()}`,
+    });
     return res.status(200).json({ success: true, group: groupPayload(group) });
   } catch (error) {
     console.error('Set group role error:', error.message);
@@ -458,6 +485,16 @@ export const reviewGroupJoinRequest = async (req, res) => {
     }
     await group.save();
     await publishGroupUpdate(group);
+    if (req.body?.action === 'approve') {
+      await createNotification({
+        userId: requesterId,
+        fromUserId: req.user.id,
+        type: 'GROUP_JOIN_APPROVED',
+        groupId: group._id,
+        message: 'Your request to join a group was approved.',
+        idempotencyKey: `group-approved:${group._id}:${requesterId}:${Date.now()}`,
+      });
+    }
     return res.status(200).json({ success: true, group: groupPayload(group) });
   } catch (error) {
     console.error('Review group join request error:', error.message);
@@ -479,6 +516,16 @@ export const inviteGroupMember = async (req, res) => {
     if (!existing) group.groupInvitations.push({ userId: targetId, invitedBy: req.user.id });
     await group.save();
     await publishConversationUpdate(targetId, group.conversationId);
+    if (!existing) {
+      await createNotification({
+        userId: targetId,
+        fromUserId: req.user.id,
+        type: 'GROUP_INVITATION',
+        groupId: group._id,
+        message: 'You were invited to join a group.',
+        idempotencyKey: `group-invitation:${group._id}:${targetId}:${Date.now()}`,
+      });
+    }
     return res.status(201).json({ success: true, message: 'Invitation sent' });
   } catch (error) {
     console.error('Invite group member error:', error.message);

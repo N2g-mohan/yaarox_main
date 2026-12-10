@@ -4,7 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'firebase_options.dart';
+
 import 'Api_services/auth_service.dart';
+import 'Api_services/push_notification_service.dart';
 import 'Providers/posts_provider.dart';
 import 'Providers/reels_provider.dart';
 import 'Providers/upload_status_controller.dart';
@@ -13,16 +19,25 @@ import 'Repositories/feed_cache.dart';
 import 'Main_page/home_page.dart';
 import 'Login_signup/login_page.dart';
 import 'Screens/splash/splash_screen.dart';
-
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'l10n/app_localizations.dart';
 
 List<CameraDescription> cameras = [];
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+
+    debugPrint('Firebase initialized successfully');
+  } catch (e) {
+    debugPrint('Firebase initialization error: $e');
+  }
+
   runApp(const YaaroXApp());
+
   unawaited(_initializeStartupServices());
 }
 
@@ -31,6 +46,12 @@ Future<void> _initializeStartupServices() async {
     await SharedPreferences.getInstance();
   } catch (e) {
     debugPrint('SharedPreferences initialization warning: $e');
+  }
+
+  try {
+    await PushNotificationService.instance.initialize();
+  } catch (e) {
+    debugPrint('Push notification initialization warning: $e');
   }
 
   try {
@@ -47,8 +68,11 @@ class YaaroXApp extends StatelessWidget {
   Widget build(BuildContext context) {
     AuthService.onSessionExpired = () {
       unawaited(FeedCache.clearAllCaches());
+
       final ctx = AuthService.navigatorKey.currentContext;
+
       if (ctx == null || !Navigator.of(ctx).mounted) return;
+
       Navigator.of(ctx).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const LoginPage()),
         (route) => false,
@@ -103,7 +127,6 @@ class StartupGate extends StatelessWidget {
   }
 }
 
-/// Auth wrapper to check if user is logged in
 class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
 
@@ -114,16 +137,21 @@ class AuthWrapper extends StatefulWidget {
 class _AuthWrapperState extends State<AuthWrapper> {
   bool? _isLoggedIn;
   bool _splashMinimumDurationElapsed = false;
+
   Timer? _splashMinimumTimer;
 
   @override
   void initState() {
     super.initState();
+
     _checkAuthStatus();
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+
       _splashMinimumTimer = Timer(const Duration(milliseconds: 600), () {
         if (!mounted) return;
+
         setState(() {
           _splashMinimumDurationElapsed = true;
         });

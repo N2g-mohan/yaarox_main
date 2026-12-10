@@ -2,14 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import ChatMessage from '../models/ChatMessage.js';
 import Message from '../models/Message.js';
+import Report from '../models/Report.js';
 import User from '../models/User.js';
 import {
   deleteMessage,
   getConversation,
   getAllConversations,
+  hideChatMedia,
   markAsRead,
+  muteConversation,
+  reportChatUser,
+  setConversationTyping,
+  sendMessage,
 } from '../controllers/messageController.js';
 import { subscribeToUnreadMessageEvents } from '../services/unreadMessageEvents.js';
+import { setUserPresence } from '../services/userPresence.js';
 
 const userId = '64b64c9946f7a9c10a000001';
 const otherUserId = '64b64c9946f7a9c10a000002';
@@ -27,6 +34,216 @@ const createResponse = () => ({
     this.body = body;
     return this;
   },
+});
+
+test('direct conversation typing events are delivered to the other participant', async (t) => {
+  const receiverEvents = [];
+  const receiverResponse = {
+    writableEnded: false,
+    destroyed: false,
+    write: (event) => receiverEvents.push(event),
+  };
+  const unsubscribe = subscribeToUnreadMessageEvents(
+    otherUserId,
+    receiverResponse,
+  );
+  t.after(unsubscribe);
+
+  const response = createResponse();
+  const request = {
+    user: { id: userId },
+    params: { otherUserId },
+    body: { isTyping: true },
+  };
+  await setConversationTyping(
+    request,
+    response,
+  );
+  request.body.isTyping = false;
+  await setConversationTyping(request, response);
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(receiverEvents.length, 2);
+  assert.match(receiverEvents[0], /event: conversation-typing/);
+  assert.match(receiverEvents[0], new RegExp(conversationId));
+  assert.match(receiverEvents[0], /"isTyping":true/);
+  assert.match(receiverEvents[1], /"isTyping":false/);
+});
+
+test('direct chat mute and user report actions persist', async (t) => {
+  const originalMessageFindOne = Message.findOne;
+  const originalUserFindById = User.findById;
+  const originalReportCreate = Report.create;
+  t.after(() => {
+    Message.findOne = originalMessageFindOne;
+    User.findById = originalUserFindById;
+    Report.create = originalReportCreate;
+  });
+
+  const conversation = {
+    conversationId,
+    participants: [userId, otherUserId],
+    directMuteSettings: [],
+    async save() {},
+  };
+  Message.findOne = async () => conversation;
+
+  const muteResponse = createResponse();
+  await muteConversation(
+    {
+      user: { id: userId },
+      params: { otherUserId },
+      body: { durationHours: 8 },
+    },
+    muteResponse,
+  );
+
+  assert.equal(muteResponse.statusCode, 200);
+  assert.equal(conversation.directMuteSettings.length, 1);
+  assert.equal(String(conversation.directMuteSettings[0].userId), userId);
+
+  User.findById = async () => ({ _id: otherUserId });
+  let createdReport;
+  Report.create = async (report) => {
+    createdReport = report;
+    return report;
+  };
+
+  const reportResponse = createResponse();
+  await reportChatUser(
+    {
+      user: { id: userId },
+      params: { userId: otherUserId },
+      body: { reason: 'Spam', details: 'Repeated unwanted messages' },
+    },
+    reportResponse,
+  );
+
+  assert.equal(reportResponse.statusCode, 201);
+  assert.equal(createdReport.contentType, 'user');
+  assert.equal(createdReport.contentId, otherUserId);
+  assert.equal(createdReport.reason, 'Spam');
+});
+
+test('hiding chat media only affects the current user', async (t) => {
+  const originalChatFindById = ChatMessage.findById;
+  const originalMessageFindOne = Message.findOne;
+  t.after(() => {
+    ChatMessage.findById = originalChatFindById;
+    Message.findOne = originalMessageFindOne;
+  });
+
+  const conversation = {
+    conversationId,
+    participants: [userId, otherUserId],
+    hiddenMediaBy: [],
+    async save() {},
+  };
+  ChatMessage.findById = async () => ({
+    conversationId,
+    senderId: otherUserId,
+    messageType: 'image',
+  });
+  Message.findOne = async () => conversation;
+
+  const response = createResponse();
+  await hideChatMedia(
+    {
+      user: { id: userId },
+      params: { messageId },
+    },
+    response,
+  );
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(conversation.hiddenMediaBy.length, 1);
+  assert.equal(String(conversation.hiddenMediaBy[0].userId), userId);
+  assert.deepEqual(
+    conversation.hiddenMediaBy[0].messageIds.map((id) => String(id)),
+    [messageId],
+  );
+});
+
+test('sending a message notifies both participants with a conversation update', async (t) => {
+  const originals = {
+    chatFindOne: ChatMessage.findOne,
+    chatSave: ChatMessage.prototype.save,
+    countDocuments: ChatMessage.countDocuments,
+    findOneAndUpdate: Message.findOneAndUpdate,
+    messageFind: Message.find,
+    userFindById: User.findById,
+  };
+  t.after(() => {
+    ChatMessage.findOne = originals.chatFindOne;
+    ChatMessage.prototype.save = originals.chatSave;
+    ChatMessage.countDocuments = originals.countDocuments;
+    Message.findOneAndUpdate = originals.findOneAndUpdate;
+    Message.find = originals.messageFind;
+    User.findById = originals.userFindById;
+  });
+
+  const senderEvents = [];
+  const receiverEvents = [];
+  const senderResponse = {
+    writableEnded: false,
+    destroyed: false,
+    write: (event) => senderEvents.push(event),
+  };
+  const receiverResponse = {
+    writableEnded: false,
+    destroyed: false,
+    write: (event) => receiverEvents.push(event),
+  };
+  const unsubscribeSender = subscribeToUnreadMessageEvents(userId, senderResponse);
+  const unsubscribeReceiver = subscribeToUnreadMessageEvents(otherUserId, receiverResponse);
+  t.after(unsubscribeSender);
+  t.after(unsubscribeReceiver);
+
+  User.findById = () => ({
+    setOptions() {
+      return this;
+    },
+    select(fields) {
+      if (fields === 'accountStatus role') {
+        return Promise.resolve({ accountStatus: 'active', role: 'user' });
+      }
+      return { lean: async () => ({ messageInboxViewedAt: null }) };
+    },
+  });
+  ChatMessage.findOne = async () => null;
+  Message.findOneAndUpdate = async () => ({});
+  Message.find = () => ({
+    select() {
+      return this;
+    },
+    lean: async () => [],
+  });
+  ChatMessage.countDocuments = async () => 0;
+  ChatMessage.prototype.save = async function save() {
+    return this;
+  };
+
+  const response = createResponse();
+  await sendMessage(
+    {
+      user: { id: userId },
+      body: { receiverId: otherUserId, content: 'Hello', messageType: 'text' },
+    },
+    response,
+  );
+
+  assert.equal(response.statusCode, 201);
+  assert.equal(
+    senderEvents.filter((event) => event.includes('event: conversation-updated'))
+      .length,
+    1,
+  );
+  assert.equal(
+    receiverEvents.filter((event) => event.includes('event: conversation-updated'))
+      .length,
+    1,
+  );
+  assert.match(receiverEvents[0], new RegExp(conversationId));
 });
 
 test('deleting the latest message restores the previous media preview', async (t) => {
@@ -270,11 +487,14 @@ test('conversation list only reports seen for its latest read outgoing message',
     find: Message.find,
     countDocuments: ChatMessage.countDocuments,
     chatFindOne: ChatMessage.findOne,
+    userUpdateOne: User.updateOne,
   };
-  t.after(() => {
+  t.after(async () => {
+    await setUserPresence(otherUserId, false);
     Message.find = originals.find;
     ChatMessage.countDocuments = originals.countDocuments;
     ChatMessage.findOne = originals.chatFindOne;
+    User.updateOne = originals.userUpdateOne;
   });
 
   const lastSeenTime = new Date('2025-01-01T10:00:00.000Z');
@@ -294,6 +514,7 @@ test('conversation list only reports seen for its latest read outgoing message',
         role: 'user',
         chatSeenStatus: true,
         accountStatus: 'active',
+        showActiveStatus: true,
       },
     ],
     lastMessage: 'Latest message',
@@ -304,9 +525,17 @@ test('conversation list only reports seen for its latest read outgoing message',
     sort() {
       return this;
     },
+    select() {
+      return this;
+    },
+    lean: async () => [{
+      conversationId,
+      participants: [userId, otherUserId],
+    }],
     populate: async () => [conversation],
   });
   ChatMessage.countDocuments = async () => 0;
+  User.updateOne = async () => {};
   ChatMessage.findOne = () => ({
     sort() {
       return this;
@@ -328,6 +557,29 @@ test('conversation list only reports seen for its latest read outgoing message',
     unreadLatestResponse.body.conversations[0].lastMessageStatusAt,
     sentTime,
   );
+  assert.equal(unreadLatestResponse.body.conversations[0].isOnline, false);
+  assert.equal(
+    unreadLatestResponse.body.conversations[0].showActiveStatus,
+    true,
+  );
+
+  await setUserPresence(otherUserId, true);
+  const onlineResponse = createResponse();
+  await getAllConversations({ user: { id: userId } }, onlineResponse);
+  assert.equal(onlineResponse.body.conversations[0].isOnline, true);
+
+  conversation.participants[1].showActiveStatus = false;
+  const hiddenPresenceResponse = createResponse();
+  await getAllConversations(
+    { user: { id: userId } },
+    hiddenPresenceResponse,
+  );
+  assert.equal(
+    hiddenPresenceResponse.body.conversations[0].showActiveStatus,
+    false,
+  );
+  assert.equal(hiddenPresenceResponse.body.conversations[0].isOnline, false);
+  conversation.participants[1].showActiveStatus = true;
 
   latestMessage = { ...latestMessage, isRead: true };
   const readLatestResponse = createResponse();
